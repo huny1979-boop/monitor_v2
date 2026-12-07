@@ -1,0 +1,2621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEOYONCNF 서열 입고 관제 시스템</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; }
+    .font-mono-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    @keyframes flashLoop {
+      0%, 100% { background-color: rgba(225, 29, 72, 0.12); }
+      50% { background-color: rgba(225, 29, 72, 0.78); }
+    }
+    .flash-continuous { animation: flashLoop 0.9s ease-in-out infinite; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .pulse-danger { animation: pulseDot 1s infinite; }
+    .hidden { display: none !important; }
+    #mob-extra-btn { display: none; }
+    @media (max-width: 1023px) {
+      #mob-extra-btn { display: block; }
+      body:not(.show-extra) #pilot-mode-banner,
+      body:not(.show-extra) #kpi-bar,
+      body:not(.show-extra) #head-actions,
+      body:not(.show-extra) #status-legend,
+      body:not(.show-extra) .head-sub { display: none !important; }
+      #slot-tabs, #slot-tabs-yesterday { flex-wrap: nowrap !important; overflow-x: auto; }
+      #slot-tabs > *, #slot-tabs-yesterday > * { flex-shrink: 0; white-space: nowrap; min-height: 44px; }
+    }
+  </style>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="./firebase_config.js"></script>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
+
+  <!-- Continuous Red Flash Overlay -->
+  <div id="alarm-flash-overlay" class="hidden fixed inset-0 z-[90] pointer-events-none flash-continuous"></div>
+
+  <!-- Login / Account Switch Modal -->
+  <div id="login-modal" class="hidden fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-4 h-4 text-white"></i>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">계정 로그인 및 권한 전환</p>
+            <h3 class="text-base font-extrabold">사용자 로그인</h3>
+          </div>
+        </div>
+        <button id="login-modal-close-btn" type="button" onclick="closeLoginModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="handleLoginSubmit(event)" class="p-5 space-y-4">
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">아이디 (ID)</label>
+            <input id="login-id-input" type="text" placeholder="예: ADMIN, KR01, J001, MY01, GUEST" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">비밀번호</label>
+            <input id="login-pw-input" type="password" minlength="6" placeholder="6자 이상 입력" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <label class="inline-flex items-center gap-1.5 mt-1.5 text-xs text-slate-600 cursor-pointer">
+              <input type="checkbox" onchange="document.getElementById('login-pw-input').type=this.checked?'text':'password'" class="w-4 h-4" />
+              <span>비밀번호 표시</span>
+            </label>
+          </div>
+          <p id="login-error-msg" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-900 flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
+          <span>Firebase Authentication 계정으로 로그인합니다. (아이디만 입력 시 @seoyoncnf.local 자동 연결)</span>
+        </div>
+
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold shadow">
+          로그인 (자동로그인 저장)
+        </button>
+
+
+      </form>
+    </div>
+  </div>
+
+  <!-- Add User Modal (ADMIN only) -->
+  <div id="add-user-modal" class="hidden fixed inset-0 z-[105] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-base font-extrabold">새 사용자 추가</h3>
+        <button type="button" onclick="closeAddUserModal()" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="handleAddUser(event)" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">아이디</label>
+            <input id="new-user-id" type="text" required placeholder="예: user04" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">성명 / 부서</label>
+            <input id="new-user-name" type="text" required placeholder="예: 최담당 (생산)" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">초기 비밀번호 (6자 이상 · 첫 로그인 시 변경)</label>
+          <input id="new-user-pw" type="password" value="123456" minlength="6" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+        </div>
+        <p class="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          추가된 사용자는 기본 권한이 모두 미체크 상태로 생성되며, 사용자 관리 표에서 체크박스로 필요한 권한만 부여할 수 있습니다.
+        </p>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeAddUserModal()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold">취소</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold">사용자 등록</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Alert Popup Modal (90/150m + Order Version Change) -->
+  <div id="alert-popup-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-2xl border-4 border-rose-600 shadow-2xl overflow-hidden">
+      <div class="bg-rose-600 text-white px-5 py-4 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="siren" class="w-6 h-6 animate-bounce shrink-0"></i>
+          <div>
+            <p id="alert-kicker" class="text-[11px] font-bold uppercase tracking-wider text-rose-100">결품 위험 경보 (10분 단위 반복 알림)</p>
+            <h3 id="alert-heading" class="text-lg font-extrabold">서열 · 출하 미완료 초과 발생!</h3>
+          </div>
+        </div>
+        <span id="alarm-countdown-badge" class="px-2.5 py-1 rounded-lg bg-slate-950/40 text-xs font-mono-code font-extrabold shrink-0">경보중 (60초)</span>
+      </div>
+      <div class="p-5 space-y-3">
+        <p id="alarm-status-desc" class="text-xs text-slate-600 font-semibold">
+          담당자가 <b>확인(알림 해제)</b>을 누를 때까지 경고음과 빨간색 점멸이 계속됩니다. (미해제 시 1분 후 자동 정지)
+        </p>
+        <div id="alert-modal-list" class="space-y-2 max-h-52 overflow-y-auto"></div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button id="alert-ack-btn" type="button" onclick="acknowledgeAlert()" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow">
+            확인 (알림 해제)
+          </button>
+          <button type="button" onclick="closeAlertModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Missing Confirmation Modal -->
+  <div id="missing-order-modal" class="hidden fixed inset-0 z-[95] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border-2 border-amber-500 shadow-2xl overflow-hidden">
+      <div class="bg-amber-500 text-slate-950 px-5 py-3.5 flex items-center gap-2">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        <h3 class="text-base font-extrabold">오더 미수신 확인 필요</h3>
+      </div>
+      <div class="p-5 space-y-3">
+        <div id="missing-order-body" class="space-y-2.5"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="confirmMissingOrder()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">담당자 확인 완료</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detailed Item Drilldown Modal -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] font-bold text-cyan-400">ERP 오더 상세 현황 &amp; ALC 사양 내역</p>
+          <h3 id="detail-title" class="text-lg font-extrabold">11라인 · F/C</h3>
+        </div>
+        <button type="button" onclick="closeDetailModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="detail-body" class="p-5 space-y-4 text-sm max-h-[80vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Left Sidebar -->
+  <aside class="order-2 lg:order-1 w-full lg:w-60 bg-slate-950 text-white flex flex-col shrink-0 border-r border-slate-800 lg:h-screen lg:overflow-y-auto">
+    <div class="p-5 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+        <i data-lucide="monitor" class="w-5 h-5 text-white"></i>
+      </div>
+      <div>
+        <p class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">실시간 서열 입고 관제</p>
+        <h1 class="text-sm font-extrabold">SEOYONCNF 서열 입고 관제</h1>
+      </div>
+    </div>
+
+    <!-- Current Logged-in User Card -->
+    <div class="p-3 border-b border-slate-800">
+      <div class="bg-slate-900 rounded-xl p-3 space-y-2 border border-slate-800">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold text-slate-400 flex items-center gap-1.5">
+              <span>접속 계정</span>
+              <span id="sidebar-autologin-badge" class="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold">자동로그인</span>
+            </p>
+            <p id="sidebar-user-name" class="text-xs font-extrabold text-white truncate">user01 (김서열)</p>
+          </div>
+          <span id="sidebar-role-badge" class="px-2 py-0.5 rounded-md bg-slate-700 text-slate-200 text-[10px] font-extrabold shrink-0">일반</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="openLoginModal(false)" class="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+            <i data-lucide="repeat" class="w-3 h-3"></i><span>계정 전환</span>
+          </button>
+          <button type="button" onclick="logoutUser()" class="py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-800/80 text-rose-200 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+            <i data-lucide="log-out" class="w-3 h-3"></i><span>로그아웃</span>
+          </button>
+        </div>
+        <button type="button" onclick="openChangePwModal()" class="w-full py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+          <i data-lucide="key-round" class="w-3 h-3 text-amber-300"></i><span>내 비밀번호 변경</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="p-3 space-y-1 flex-1">
+      <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center gap-2.5">
+        <i data-lucide="layout-grid" class="w-4 h-4"></i><span>서열 입고 관제 (메인)</span>
+      </button>
+      <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-semibold text-sm flex items-center justify-between gap-2">
+        <span class="flex items-center gap-2.5"><i data-lucide="history" class="w-4 h-4"></i><span>실시간 처리 · 경보 이력</span></span>
+        <span id="nav-log-count" class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono-code">3</span>
+      </button>
+      <button type="button" onclick="switchTab('calendar')" id="nav-calendar" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-semibold text-sm flex items-center gap-2.5">
+        <i data-lucide="calendar-days" class="w-4 h-4"></i><span>특근 · 장기휴무 설정</span>
+      </button>
+      <button type="button" onclick="switchTab('config')" id="nav-config" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-semibold text-sm flex items-center gap-2.5">
+        <i data-lucide="sliders" class="w-4 h-4"></i><span>라인 · 품목 확장 설정</span>
+      </button>
+      <!-- ADMIN ONLY TAB -->
+      <button type="button" onclick="switchTab('settings')" id="nav-settings" class="hidden w-full px-3.5 py-2.5 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10">
+        <span class="flex items-center gap-2.5"><i data-lucide="settings" class="w-4 h-4"></i><span>설정 (사용자·권한)</span></span>
+        <span class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black">ADMIN</span>
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-slate-800 space-y-3 text-xs">
+      <div class="bg-slate-900 rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">ERP GUI 수집</span>
+          <span class="text-emerald-400 font-bold flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>정상 (3분 주기)</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div><p id="sim-clock-side" class="text-[11px] text-cyan-300 font-mono-code">시각: 2026-12-07 10:52</p><p id="erp-last-sync" class="text-[10px] text-slate-400 font-mono-code">동기화: 10:52:14</p></div>
+          <button type="button" onclick="requestImmediateCollect()" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0">즉시 수집</button>
+        </div>
+        <div class="pt-1 border-t border-slate-800 space-y-1">
+          <button type="button" onclick="openOrderCompleteModal()" class="w-full py-1.5 px-2 rounded bg-sky-700 hover:bg-sky-600 text-[11px] font-extrabold text-white">오더 배포 현황 (10분 단위)</button>
+        </div>
+        <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
+          <span class="text-slate-300 font-semibold">PC 경고 팝업·소리</span>
+          <label class="inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="sound-enable-chk" checked class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 peer-checked:bg-blue-600 rounded-full relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+        </div>
+      </div>
+      <div class="bg-blue-950/60 border border-blue-800/60 rounded-xl p-2.5 text-[11px] text-blue-200">
+        <span id="fb-mode-banner"><b>DB 상태:</b> Firebase 설정 확인 중...</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="order-1 lg:order-2 flex-1 p-3 lg:p-3.5 lg:h-screen lg:overflow-hidden flex flex-col min-w-0">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="flex flex-col gap-2 lg:h-full">
+      <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="live-status-pill" class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 text-[10px] font-black">DB 연결 확인 중</span>
+          <h2 class="text-lg font-extrabold text-slate-900">SEOYONCNF 서열 입고 관제</h2>
+          <span class="head-sub px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">가동 06:45~익일 00:10 (비가동 00:10~06:45)</span>
+          <span id="mode-status-badge" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-extrabold border border-amber-300">시범 운영 중 (무경보·색상만)</span>
+          <span id="header-admin-hint" class="head-sub px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-extrabold border border-amber-300 cursor-pointer hover:bg-amber-200" onclick="openLoginModal(false)">
+            ADMIN 로그인 시 설정 표시
+          </span>
+        </div>
+        <div id="head-actions" class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="requestImmediateCollect()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>즉시 수집 요청</span>
+          </button>
+          <button type="button" onclick="openHandoverModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[11px] font-extrabold shadow-sm flex items-center gap-1">
+            <i data-lucide="sunrise" class="w-3.5 h-3.5"></i><span>06:45 이전 미완료 인계</span>
+          </button>
+          <button type="button" onclick="openExcelDownloadModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>2시간 오더 엑셀</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="mob-extra-btn" type="button" onclick="this.textContent = document.body.classList.toggle('show-extra') ? '요약·안내 접기' : '요약·안내 보기'" class="w-full min-h-[48px] rounded-xl bg-slate-800 text-white text-sm font-extrabold">요약·안내 보기</button>
+
+      <!-- Operation Mode Banner (Slim) -->
+      <div id="pilot-mode-banner" class="bg-amber-50 border border-amber-300 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div class="flex items-center gap-1.5 text-amber-950 font-bold">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+          <span>현재 <b>시범 운영(무음)</b> 상태입니다. 초과 색상은 표시되지만 경보 팝업·경고음은 울리지 않습니다. (<b>ADMIN</b> 정식 전환 시 전체 경보 시작)</span>
+        </div>
+        <span id="pilot-usage-pill" class="px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 font-extrabold text-[10px]">실사용 클릭: 0건</span>
+      </div>
+
+      <!-- Compact Inline KPI Bar -->
+      <div id="kpi-bar" class="grid grid-cols-2 lg:grid-cols-6 gap-2 shrink-0">
+        <div class="bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-extrabold text-sky-800">전체 진행률</span>
+          <span id="kpi-progress" class="text-base font-extrabold text-sky-700">0%</span>
+        </div>
+        <div class="bg-white rounded-xl px-3 py-1.5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-500">활성 단위</span>
+          <span id="kpi-total" class="text-base font-extrabold text-slate-900">30건</span>
+        </div>
+        <div class="bg-white rounded-xl px-3 py-1.5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-500">서열 대기</span>
+          <span id="kpi-wait" class="text-base font-extrabold text-blue-600">0건</span>
+        </div>
+        <div class="bg-white rounded-xl px-3 py-1.5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-500">서열 완료</span>
+          <span id="kpi-seqdone" class="text-base font-extrabold text-amber-600">0건</span>
+        </div>
+        <div class="bg-white rounded-xl px-3 py-1.5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-500">출하 완료</span>
+          <span id="kpi-done" class="text-base font-extrabold text-emerald-600">0건</span>
+        </div>
+        <div class="bg-rose-50 rounded-xl px-3 py-1.5 border border-rose-200 shadow-sm flex items-center justify-between">
+          <span class="text-[11px] font-bold text-rose-700">초과 위험</span>
+          <span id="kpi-danger" class="text-base font-extrabold text-rose-600">0건</span>
+        </div>
+      </div>
+
+      <!-- Order Slot Selector (전일 + 금일 날짜 표기) & High-Contrast Legend -->
+      <div class="bg-white rounded-xl px-3 py-2 border border-slate-200 shadow-sm flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 shrink-0">
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap bg-amber-50/80 border border-amber-200 rounded-lg px-2 py-1" id="slot-tabs-yesterday"></div>
+          <div class="flex items-center gap-1.5 flex-wrap bg-blue-50/80 border border-blue-200 rounded-lg px-2 py-1" id="slot-tabs"></div>
+        </div>
+        <div id="status-legend" class="flex flex-wrap items-center gap-1 text-[11px] font-extrabold shrink-0">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>출하완료</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950"><span class="w-1.5 h-1.5 rounded-full bg-slate-900"></span>서열완료</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 text-white"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>진행중</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white ring-1 ring-rose-300"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300 animate-ping"></span>초과경고</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 border border-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>오더없음</span>
+        </div>
+      </div>
+
+      <!-- Matrix Grid (Fits all 7 lines in 1 screen) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex-1 flex flex-col min-h-0">
+        <div class="px-3.5 py-1.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <span class="text-xs font-extrabold">라인 × 품목 실시간 관제판 (카드 버튼 1클릭 처리 · 카드 클릭 시 상세창)</span>
+          <span id="active-slot-info" class="text-[11px] font-mono-code text-cyan-300">기준: 2회차 (08:50 배포)</span>
+        </div>
+        <div id="matrix-container" class="divide-y divide-slate-200 flex-1 grid grid-rows-7 min-h-0"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REALTIME AUDIT LOGS -->
+    <section id="tab-logs" class="hidden lg:overflow-y-auto lg:flex-1 space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden max-w-5xl">
+        <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold">실시간 처리 · 경보 · 버전 변경 이력</h2>
+            <p class="text-xs text-slate-300">카드 완료 처리, 취소, 경보 해제, 정식 전환 등 모든 작업 이력이 시간순으로 기록됩니다.</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 font-extrabold">시각</th>
+                <th class="px-4 py-3 font-extrabold">작업자</th>
+                <th class="px-4 py-3 font-extrabold">구분</th>
+                <th class="px-4 py-3 font-extrabold">상세 내용</th>
+              </tr>
+            </thead>
+            <tbody id="audit-log-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CALENDAR -->
+    <section id="tab-calendar" class="hidden lg:overflow-y-auto lg:flex-1 space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm max-w-5xl space-y-5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">라인별 특근 · 명절 장기휴무 구간 설정</h2>
+            <p class="text-xs text-slate-500 mt-0.5">라인별 토요 특근 여부를 지정하거나, 명절/휴가 기간의 <b>[날짜+회차]</b> 미배포 구간을 다중 등록할 수 있습니다.</p>
+          </div>
+          <span id="calendar-perm-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold"></span>
+        </div>
+
+        <!-- Line Saturday Overtime Table (Weekly / Date-Based) -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-extrabold">주말 특근 설정 (토요일 기본 가동/선택 OFF · 일요일 기본 휴무/특근 시 ON)</span>
+              <p class="text-[10px] text-slate-300 mt-0.5">생산일 D+1 00:10 오더는 익 영업일 00:10으로 등록됩니다. (예: 금요일 생산·토요 휴무 시 토요일 00:10분은 월요일 00:10에 등록)</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] text-cyan-300 font-bold">대상 주말(토/일):</label>
+              <input id="overtime-sat-date" onchange="renderCalendarTab()" type="date" value="2026-12-05" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono-code font-bold" />
+            </div>
+          </div>
+          <div id="overtime-line-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 p-3 bg-slate-50"></div>
+        </div>
+
+        <!-- Holiday Multi-Range Form (Calendar Date + Slot Buttons + Line Selector) -->
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-extrabold text-slate-800">1. 시작 날짜 (달력 선택)</label>
+                <input id="hol-start-date" type="date" value="2026-12-31" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code" />
+              </div>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1.5">시작 오더 회차 (버튼 선택)</p>
+                <div id="hol-start-slot-btns" class="grid grid-cols-4 gap-1.5"></div>
+              </div>
+            </div>
+
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-extrabold text-slate-800">2. 종료 날짜 (달력 선택)</label>
+                <input id="hol-end-date" type="date" value="2027-01-03" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code" />
+              </div>
+              <div>
+                <p class="text-[11px] font-bold text-slate-500 mb-1.5">종료 오더 회차 (버튼 선택)</p>
+                <div id="hol-end-slot-btns" class="grid grid-cols-4 gap-1.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1.5 flex-1">
+              <label class="block text-xs font-extrabold text-slate-800">3. 대상 라인 (전체 라인 또는 특정 라인 다중 선택)</label>
+              <div id="hol-target-line-btns" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <button id="calendar-add-btn" type="button" onclick="handleCalendarAdd()" class="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0">휴무(미배포) 구간 추가</button>
+          </div>
+        </div>
+
+        <!-- Registered Holiday Ranges -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-100 px-4 py-2.5 text-xs font-extrabold text-slate-700 border-b border-slate-200">등록된 비가동(미배포) 구간 목록</div>
+          <div id="holiday-range-list" class="divide-y divide-slate-200 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DYNAMIC CONFIG -->
+    <section id="tab-config" class="hidden lg:overflow-y-auto lg:flex-1 space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm max-w-5xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">라인 · 품목 동적 확장 설정</h2>
+            <p class="text-xs text-slate-500">코드 수정 없이 라인(예: 21-3라인)과 품목을 켜고 끄면 ERP 수집기에도 자동 반영됩니다.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="config-perm-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold"></span>
+            <button id="config-add-btn" type="button" onclick="handleLineAdd()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ 새 라인 추가</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-900 text-white">
+              <tr>
+                <th class="px-3 py-2.5">라인명</th>
+                <th class="px-3 py-2.5">ERP 매핑</th>
+                <th class="px-3 py-2.5">시트패드</th>
+                <th class="px-3 py-2.5">헤드레스트</th>
+                <th class="px-3 py-2.5 text-center">관제 상태</th>
+              </tr>
+            </thead>
+            <tbody id="line-config-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ADMIN SETTINGS & USER PERMISSIONS -->
+    <section id="tab-settings" class="hidden lg:overflow-y-auto lg:flex-1 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] font-black">ADMIN 전용</span>
+            <span class="text-xs font-bold text-slate-500">관리자 계정으로 로그인한 경우에만 표시됩니다</span>
+          </div>
+          <h2 class="text-xl lg:text-2xl font-extrabold text-slate-900 mt-1">시스템 설정 및 사용자 권한 관리</h2>
+        </div>
+      </div>
+
+      <!-- Operation Mode Switch Card (ADMIN ONLY - 3안) -->
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">3안 · ADMIN 전용 제어</span>
+              <h3 class="text-base font-extrabold">적용 시작 / 전체 사용자 정식 전환</h3>
+            </div>
+            <p class="text-xs text-slate-300 mt-0.5">초기 배포 시에는 시범 운영(무경보)으로 동작하며, 관리자(ADMIN)가 정식 전환을 누르면 <b>전체 사용자 PC</b>에 정식 경보가 일괄 적용됩니다.</p>
+          </div>
+          <span id="admin-mode-pill" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">현재: 시범 운영 (무경보)</span>
+        </div>
+        <div class="p-5 flex flex-wrap items-center justify-between gap-4 bg-slate-50">
+          <div class="space-y-1 text-xs">
+            <p id="admin-mode-detail" class="font-bold text-slate-800">현재 상태: <span class="text-amber-700">시범 운영 중 (오더 초과 색상만 표시 · 팝업/경고음 무음)</span></p>
+            <p id="admin-usage-summary" class="text-slate-500">현장 버튼 클릭 감지: <b class="text-slate-900">0건</b> (관리자 정식 전환 시 전체 사용자 PC에 즉시 경보 활성화)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-switch-official" type="button" onclick="setGlobalOperationMode('OFFICIAL')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow flex items-center gap-1.5">
+              <i data-lucide="rocket" class="w-4 h-4"></i><span>전체 사용자 정식 전환</span>
+            </button>
+            <button id="btn-switch-pilot" type="button" onclick="setGlobalOperationMode('PILOT')" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">
+              시범 모드로 되돌리기
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- User Management & Granular Permission Checkboxes -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold">사용자 관리 (항목별 권한 부여 체크박스)</h3>
+            <p class="text-xs text-slate-300 mt-0.5">각 항목의 체크박스가 <b>체크되어야만</b> 해당 사용자에게 실행 권한이 부여됩니다. (체크 즉시 반영)</p>
+          </div>
+          <button type="button" onclick="openAddUserModal()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow">
+            <i data-lucide="user-plus" class="w-4 h-4"></i><span>+ 사용자 추가</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-3 font-extrabold">아이디 / 성명</th>
+                <th class="px-2 py-3 text-center font-extrabold">구분</th>
+                                <th class="px-3 py-3 font-extrabold">관제 범위<br><span class="text-[10px] font-normal text-slate-500">표시 라인·품목</span></th>
+                <th class="px-2 py-3 text-center font-extrabold">서열완료</th>
+                <th class="px-2 py-3 text-center font-extrabold">출하완료</th>
+                <th class="px-2 py-3 text-center font-extrabold">완료취소</th>
+                <th class="px-2 py-3 text-center font-extrabold">특근·휴무</th>
+                <th class="px-2 py-3 text-center font-extrabold">라인·품목</th>
+                <th class="px-2 py-3 text-center font-extrabold">경보해제</th>
+                <th class="px-3 py-3 text-center font-extrabold">관리 / 전환</th>
+              </tr>
+            </thead>
+            <tbody id="user-perm-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- General System Settings -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-blue-600"></i><span>경보 기준 및 수집 주기 설정</span>
+          </h3>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">서열완료 제한 (분)</label>
+              <input id="cfg-seq-limit" type="number" value="90" onchange="seqLimitMin=Math.max(10,Number(this.value)||90); renderMatrix();" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">출하완료 제한 (분)</label>
+              <input id="cfg-ship-limit" type="number" value="150" onchange="shipLimitMin=Math.max(seqLimitMin+10,Number(this.value)||150); renderMatrix();" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">경고음 자동정지 (초)</label>
+              <input type="number" value="60" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">미완료 재알림 주기 (분)</label>
+              <input type="number" value="10" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i><span>하이브리드 연결 및 동기화 정보</span>
+          </h3>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="font-bold text-slate-700">DB (관제 전용 신규 Firebase)</span>
+              <span class="font-mono-code font-bold text-amber-700">[확인 필요] · /shortage_monitor_v1</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="font-bold text-slate-700">ERP GUI 자동 수집 주기</span>
+              <span class="font-mono-code font-bold text-emerald-700">3분 간격</span>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-slate-500">변경된 설정은 전체 관제 PC에 실시간 동기화됩니다.</span>
+              <button type="button" onclick="saveSystemSettingsToFirebase()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold">설정 저장</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+
+
+
+
+  <!-- 내 비밀번호 변경 모달 (모든 사용자) -->
+  <div id="change-pw-modal" class="hidden fixed inset-0 z-[108] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="cpw-title" class="text-sm font-extrabold flex items-center gap-2"><i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i><span>내 비밀번호 변경</span></h3>
+        <button id="cpw-close-x" type="button" onclick="closeChangePwModal()" class="p-1 rounded hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="handleChangeMyPw(event)" class="p-5 space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">현재 아이디</label>
+          <input id="cpw-id" type="text" readonly class="w-full px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 font-extrabold text-slate-700" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">현재 비밀번호</label>
+          <input id="cpw-old" type="password" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">새 비밀번호</label>
+          <input id="cpw-new" type="password" minlength="6" placeholder="6자 이상" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold" />
+          <label class="inline-flex items-center gap-1.5 mt-1 text-[11px] text-slate-600 cursor-pointer"><input type="checkbox" onchange="const t=this.checked?'text':'password'; document.getElementById('cpw-old').type=t; document.getElementById('cpw-new').type=t;" /><span>비밀번호 표시</span></label>
+        </div>
+        <p id="cpw-err" class="hidden text-rose-600 font-bold"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="cpw-cancel-btn" type="button" onclick="closeChangePwModal()" class="px-3.5 py-2 rounded-lg bg-slate-200 font-bold">취소</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold">변경 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADMIN 전용 계정 수정 (이름·비밀번호·관제범위) 모달 -->
+  <div id="edit-user-modal" class="hidden fixed inset-0 z-[108] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm font-extrabold flex items-center gap-2"><i data-lucide="user-cog" class="w-4 h-4 text-amber-400"></i><span>계정 정보 및 관제 범위 수정 (ADMIN)</span></h3>
+        <button type="button" onclick="closeEditUserModal()" class="p-1 rounded hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="handleSaveEditUser(event)" class="p-5 space-y-3.5 text-xs">
+        <input id="edit-u-idx" type="hidden" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">아이디</label>
+            <input id="edit-u-id" type="text" readonly class="w-full px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 font-extrabold text-slate-700" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">비밀번호 관리</label>
+            <div class="px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 font-bold">ADMIN은 초기화(123456)만 가능</div>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">사용자 성명 / 설명</label>
+          <input id="edit-u-name" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">표시 품목군</label>
+          <select id="edit-u-cat" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold">
+            <option value="ALL">전체 (시트패드 + 헤드레스트)</option>
+            <option value="PAD">시트패드만 (PAD)</option>
+            <option value="HR">헤드레스트만 (H/R)</option>
+          </select>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-bold text-slate-700">표시 라인 선택</label>
+            <label class="inline-flex items-center gap-1 font-bold text-blue-700 cursor-pointer">
+              <input id="edit-u-all-lines" type="checkbox" onchange="toggleEditAllLines(this.checked)" /><span>전체 라인</span>
+            </label>
+          </div>
+          <div id="edit-u-line-checks" class="grid grid-cols-4 gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditUserModal()" class="px-3.5 py-2 rounded-lg bg-slate-200 font-bold">취소</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- 이전 미완료 오더 전체보기 모달 (+N건 더보기) -->
+  <div id="prev-pending-modal" class="hidden fixed inset-0 z-[98] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-[#0F294A] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm font-extrabold flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-amber-400"></i><span>이전 미완료 오더 전체 목록</span></h3>
+        <button type="button" onclick="closePrevPendingModal()" class="p-1 rounded hover:bg-white/10 text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="prev-pending-modal-list" class="p-4 space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- 06:45 전일 야간 미완료 인계 팝업 모달 -->
+  <div id="handover-modal" class="hidden fixed inset-0 z-[97] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border-2 border-amber-500 overflow-hidden">
+      <div class="bg-[#0F294A] text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sunrise" class="w-5 h-5 text-amber-400"></i>
+          <h3 class="text-base font-extrabold">06:45 가동 재개 · 전일 미완료 인계 현황</h3>
+        </div>
+        <button type="button" onclick="closeHandoverModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div id="handover-modal-body" class="space-y-3"></div>
+        <p class="text-[11px] text-slate-500">매일 오전 06:45 가동 재개 시 이전 미완료 건이 남아있을 경우 주간조 인계 누락 방지를 위해 1회 자동 안내됩니다.</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="jumpToYesterdayCarryover()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold">미완료 회차 선택</button>
+          <button type="button" onclick="closeHandoverModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold">확인</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 오더 배포 현황 팝업 모달 (10분 단위 +50분까지 마지막 순번) -->
+  <div id="order-complete-modal" class="hidden fixed inset-0 z-[96] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border-2 border-sky-600 overflow-hidden">
+      <div class="bg-[#0F294A] text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="list-ordered" class="w-5 h-5 text-sky-300"></i>
+          <h3 id="order-complete-title" class="text-base font-extrabold">오더 배포 현황 (10분 단위 마지막 순번)</h3>
+        </div>
+        <button type="button" onclick="closeOrderCompleteModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div id="order-complete-body" class="space-y-3"></div>
+        <p class="text-[11px] text-slate-500">실제 운영 시 각 회차 배포 시각부터 10분 단위(+10분 ~ +50분)로 라인별 마지막 순번이 자동 기록·표시되어 지연 배포 및 추가 유입 여부를 확인할 수 있습니다.</p>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-500 font-semibold">파란색 배지: 직전 10분 대비 순번 증가 · 회색: 변동 없음(수신 안정화)</span>
+          <button type="button" onclick="closeOrderCompleteModal()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow shrink-0">확인</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2시간 오더 엑셀 다운로드 모달 -->
+  <div id="excel-download-modal" class="hidden fixed inset-0 z-[102] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-[#0F294A] text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5 text-emerald-400"></i>
+          <h3 class="text-base font-extrabold">2시간 오더 엑셀 다운로드</h3>
+        </div>
+        <button type="button" onclick="closeExcelDownloadModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <!-- 날짜 선택 + 전체 다운로드 -->
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <label for="excel-order-date" class="text-xs font-extrabold text-slate-700">오더 날짜 선택</label>
+            <input id="excel-order-date" type="date" value="2026-12-07" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900" />
+            <button type="button" onclick="setExcelDateToday()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">오늘</button>
+          </div>
+          <button type="button" onclick="downloadOrderExcel('ALL', 'ALL')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow flex items-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i><span>선택 날짜 전체 오더 다운로드 (.xlsx)</span>
+          </button>
+        </div>
+
+        <!-- 라인별 선택 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-800">1. 라인 선택 (개별 다운로드용)</span>
+            <span class="text-[11px] text-slate-500">라인을 고른 뒤 아래 오더시간 버튼을 누르면 즉시 다운로드됩니다.</span>
+          </div>
+          <div id="excel-line-btns" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- 오더시간별(회차별) 개별 다운로드 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-800">2. 오더시간별(회차별) 다운로드</span>
+            <button type="button" onclick="downloadSelectedLineAllSlots()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold">선택 라인 전체 회차 받기</button>
+          </div>
+          <div id="excel-slot-btns" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+
+        <div id="excel-dl-status" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-bold text-emerald-800 flex items-center gap-2">
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+          <span id="excel-dl-status-text"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SLOTS = [
+      { id: '00:10', label: '1회차 00:10' }, { id: '08:50', label: '2회차 08:50' },
+      { id: '10:50', label: '3회차 10:50' }, { id: '13:30', label: '4회차 13:30' },
+      { id: '15:30', label: '5회차 15:30' }, { id: '17:30', label: '6회차 17:30' },
+      { id: '19:30', label: '7회차 19:30' }, { id: '22:10', label: '8회차 22:10' }
+    ];
+    let activeSlot = '08:50';
+    let currentTab = 'dashboard';
+    let operationMode = 'PILOT';
+    let officialSwitchedAt = null;
+    let pilotClickCount = 0;
+    let alarmBeepTimer = null, alarmCountdownTimer = null, alarmAutoStopTimer = null, remainingSec = 60;
+
+    const PERM_KEYS = [
+      { key: 'canSeq', label: '서열완료' },
+      { key: 'canShip', label: '출하완료' },
+      { key: 'canUndo', label: '완료취소' },
+      { key: 'canCalendar', label: '특근·휴무' },
+      { key: 'canLineConfig', label: '라인·품목' },
+      { key: 'canAckAlert', label: '경보해제' }
+    ];
+
+    let simNow = new Date();
+    let seqLimitMin = 90;
+    let shipLimitMin = 150;
+    const USERS = [
+      {
+        id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
+        scope: { lines: 'ALL', category: 'ALL' },
+        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true }
+      },
+      {
+        id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
+        scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+      },
+      {
+        id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
+        scope: { lines: 'ALL', category: 'HR' },
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+      },
+      {
+        id: 'MY01', name: '민유종합물류', role: 'USER', forceChange: false,
+        scope: { lines: ['31라인', '32라인'], category: 'PAD' },
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+      },
+      {
+        id: 'GUEST', name: 'GUEST', role: 'USER', forceChange: false,
+        scope: { lines: 'ALL', category: 'ALL' },
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false }
+      }
+    ];
+
+    const SAVED_USER_KEY = 'seoyon_monitor_saved_user_final';
+    let currentUserId = null;
+
+    const AUDIT_LOGS = [
+      { time: '10:52:14', actor: 'ERP 수집기', type: '수집', detail: '2회차(08:50) System8 직서열 오더 동기화 완료 (총 30단위)' },
+      { time: '10:19:02', actor: 'MY01 (민유종합물류)', type: '출하완료', detail: '32라인 R/C 출하(입고) 완료 처리' },
+      { time: '09:50:11', actor: 'KR01 (케이알오토)', type: '서열완료', detail: '11라인 R/C 서열 완료 처리 (80 EA)' }
+    ];
+
+    const OVERTIME_LINES = [
+      { line: '11라인', sat: true }, { line: '12라인', sat: true },
+      { line: '21라인', sat: false }, { line: '22라인', sat: true },
+      { line: '22-3라인', sat: false }, { line: '31라인', sat: true },
+      { line: '32라인', sat: true }
+    ];
+
+    // 주말(토/일) 날짜별 특근 설정 (토요일은 기본 ON / 일요일은 기본 OFF·특근 시만 ON)
+    const OVERTIME_BY_DATE = {
+      '2026-12-05': Object.fromEntries(OVERTIME_LINES.map(o => [o.line, o.sat])),
+      '2026-12-06': Object.fromEntries(OVERTIME_LINES.map(o => [o.line, false]))
+    };
+    function getSelectedSaturday() {
+      return document.getElementById('overtime-sat-date').value;
+    }
+    function isWeekendStr(d) {
+      if (!d) return false;
+      const day = new Date(d + 'T12:00:00').getDay();
+      return day === 6 || day === 0;
+    }
+    function addDaysStr(dateStr, delta) {
+      const d = new Date(dateStr + 'T12:00:00');
+      d.setDate(d.getDate() + delta);
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    function isOperatingDay(lineName, dateStr) {
+      const cfg = LINE_CONFIGS.find(c => c.line === lineName);
+      if (cfg && !cfg.active) return false;
+      const day = new Date(dateStr + 'T12:00:00').getDay();
+      const map = OVERTIME_BY_DATE[dateStr];
+      if (day === 0) return !!(map && map[lineName] === true); // 일요일은 기본 휴무, 특근 ON일 때만 가동
+      if (day === 6) return !(map && map[lineName] === false); // 토요일은 기본 특근 간주, OFF 설정 시 휴무
+      return true;
+    }
+    function getNextOperatingDay(lineName, prodDateStr) {
+      for (let i = 1; i <= 14; i++) {
+        const cand = addDaysStr(prodDateStr, i);
+        if (isOperatingDay(lineName, cand)) return cand;
+      }
+      return addDaysStr(prodDateStr, 1);
+    }
+    // 00:10 회차는 직전 가동일(D)의 D+1 00:10 발행분이 익 영업일에 등록된 것인지 판별
+    function getSourceProdDayFor0010(lineName, targetDateStr) {
+      if (!isOperatingDay(lineName, targetDateStr)) return null;
+      for (let i = 1; i <= 14; i++) {
+        const prev = addDaysStr(targetDateStr, -i);
+        if (isOperatingDay(lineName, prev)) {
+          return getNextOperatingDay(lineName, prev) === targetDateStr ? prev : null;
+        }
+      }
+      return null;
+    }
+
+    const HOLIDAY_RANGES = [
+      { start: '12/31 22:10', end: '01/03 15:30', target: '전체 라인' },
+      { start: '01/03 19:30', end: '01/05 00:10', target: '전체 라인' }
+    ];
+
+    const LINE_CONFIGS = [
+      { line: '11라인', erp: '1-1', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R, RR+CTR H/R', active: true },
+      { line: '12라인', erp: '1-2', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R, RR+CTR H/R', active: true },
+      { line: '21라인', erp: '2-1', pad: '미적용', hr: 'RR+CTR H/R', active: true },
+      { line: '22라인', erp: '2-2', pad: 'F/C, F/B, R/C, R/B', hr: 'RR+CTR H/R', active: true },
+      { line: '22-3라인', erp: '2-T', pad: '3/C, 3/B', hr: '미적용', active: true },
+      { line: '31라인', erp: '3-1', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R', active: true },
+      { line: '32라인', erp: '3-2', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R', active: true },
+      { line: '21-3라인', erp: '2-J', pad: '미적용', hr: 'JX1 H/R', active: false }
+    ];
+
+    function getCurrentUser() {
+      if (!currentUserId) return { id: 'GUEST', name: '로그아웃됨', role: 'NONE', perms: {} };
+      return USERS.find(u => u.id === currentUserId) || { id: 'GUEST', name: '로그아웃됨', role: 'NONE', perms: {} };
+    }
+    function hasPerm(permKey) {
+      const u = getCurrentUser();
+      return !!(u && u.perms && u.perms[permKey]);
+    }
+
+    const BASE_MATRIX_TEMPLATE = [
+      { line: '11라인', erp: '1-1', car: 'NX4', items: [
+        { type: 'PAD', name: 'F/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '09:35', seqBy: '김서열', inAt: '10:12', inBy: '이출하', elapsed: 82 },
+        { type: 'PAD', name: 'F/B', cat: 'PAD', status: 'DONE', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '09:38', seqBy: '김서열', inAt: '10:15', inBy: '이출하', elapsed: 85 },
+        { type: 'PAD', name: 'R/C', cat: 'PAD', status: 'SEQ_DONE', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '09:50', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'PAD', name: 'R/B', cat: 'PAD', status: 'OVER_90', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'HR', name: 'FRT H/R', cat: 'HR', status: 'SEQ_DONE', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '09:42', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'HR', name: 'RR+CTR H/R', cat: 'HR', status: 'WAIT', orderNo: '20261201-004', ver: 1, qty: 80, deploy: '08:50:20', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 45 }
+      ]},
+      { line: '12라인', erp: '1-2', car: 'MQ4', items: [
+        { type: 'PAD', name: 'F/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:30', seqBy: '김서열', inAt: '10:05', inBy: '이출하', elapsed: 75 },
+        { type: 'PAD', name: 'F/B', cat: 'PAD', status: 'DONE', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:31', seqBy: '김서열', inAt: '10:06', inBy: '이출하', elapsed: 76 },
+        { type: 'PAD', name: 'R/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:40', seqBy: '김서열', inAt: '10:18', inBy: '이출하', elapsed: 88 },
+        { type: 'PAD', name: 'R/B', cat: 'PAD', status: 'SEQ_DONE', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:45', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'HR', name: 'FRT H/R', cat: 'HR', status: 'DONE', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:33', seqBy: '김서열', inAt: '10:11', inBy: '이출하', elapsed: 81 },
+        { type: 'HR', name: 'RR+CTR H/R', cat: 'HR', status: 'OVER_150', orderNo: '20261201-003', ver: 1, qty: 58, deploy: '08:50:18', seqAt: '09:40', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 154 }
+      ]},
+      { line: '21라인', erp: '2-1', car: 'DL3', items: [
+        { type: 'HR', name: 'RR+CTR H/R', cat: 'HR', status: 'DONE', orderNo: '20261201-005', ver: 1, qty: 60, deploy: '08:51:35', seqAt: '09:50', seqBy: '김서열', inAt: '10:30', inBy: '이출하', elapsed: 99 }
+      ]},
+      { line: '22라인', erp: '2-2', car: 'CN7', items: [
+        { type: 'PAD', name: 'F/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-006', ver: 1, qty: 79, deploy: '08:52:05', seqAt: '09:45', seqBy: '김서열', inAt: '10:20', inBy: '이출하', elapsed: 88 },
+        { type: 'PAD', name: 'F/B', cat: 'PAD', status: 'DONE', orderNo: '20261201-006', ver: 1, qty: 79, deploy: '08:52:05', seqAt: '09:46', seqBy: '김서열', inAt: '10:21', inBy: '이출하', elapsed: 89 },
+        { type: 'PAD', name: 'R/C', cat: 'PAD', status: 'SEQ_DONE', orderNo: '20261201-006', ver: 1, qty: 79, deploy: '08:52:05', seqAt: '10:02', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'PAD', name: 'R/B', cat: 'PAD', status: 'WAIT', orderNo: '20261201-006', ver: 1, qty: 79, deploy: '08:52:05', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 62 },
+        { type: 'HR', name: 'RR+CTR H/R', cat: 'HR', status: 'DONE', orderNo: '20261201-006', ver: 1, qty: 79, deploy: '08:52:05', seqAt: '09:50', seqBy: '김서열', inAt: '10:22', inBy: '이출하', elapsed: 90 }
+      ]},
+      { line: '22-3라인', erp: '2-T', car: 'MV', items: [
+        { type: 'PAD', name: '3/C', cat: 'PAD', status: 'NONE', orderNo: '-', ver: 0, qty: 0, deploy: '-', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 0 },
+        { type: 'PAD', name: '3/B', cat: 'PAD', status: 'NONE', orderNo: '-', ver: 0, qty: 0, deploy: '-', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 0 }
+      ]},
+      { line: '31라인', erp: '3-1', car: 'SX2', items: [
+        { type: 'PAD', name: 'F/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-003', ver: 2, qty: 83, deploy: '08:51:04', seqAt: '09:30', seqBy: '김서열', inAt: '10:05', inBy: '이출하', elapsed: 74 },
+        { type: 'PAD', name: 'F/B', cat: 'PAD', status: 'DONE', orderNo: '20261201-003', ver: 2, qty: 83, deploy: '08:51:04', seqAt: '09:32', seqBy: '김서열', inAt: '10:08', inBy: '이출하', elapsed: 77 },
+        { type: 'PAD', name: 'R/C', cat: 'PAD', status: 'SEQ_DONE', orderNo: '20261201-003', ver: 2, qty: 83, deploy: '08:51:04', seqAt: '09:48', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'PAD', name: 'R/B', cat: 'PAD', status: 'WAIT', orderNo: '20261201-003', ver: 2, qty: 83, deploy: '08:51:04', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 55 },
+        { type: 'HR', name: 'FRT H/R', cat: 'HR', status: 'DONE', orderNo: '20261201-003', ver: 2, qty: 83, deploy: '08:51:04', seqAt: '09:41', seqBy: '김서열', inAt: '10:15', inBy: '이출하', elapsed: 84 }
+      ]},
+      { line: '32라인', erp: '3-2', car: 'GN7', items: [
+        { type: 'PAD', name: 'F/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-004', ver: 2, qty: 85, deploy: '08:51:23', seqAt: '09:36', seqBy: '김서열', inAt: '10:14', inBy: '이출하', elapsed: 83 },
+        { type: 'PAD', name: 'F/B', cat: 'PAD', status: 'DONE', orderNo: '20261201-004', ver: 2, qty: 85, deploy: '08:51:23', seqAt: '09:38', seqBy: '김서열', inAt: '10:15', inBy: '이출하', elapsed: 84 },
+        { type: 'PAD', name: 'R/C', cat: 'PAD', status: 'DONE', orderNo: '20261201-004', ver: 2, qty: 85, deploy: '08:51:23', seqAt: '09:42', seqBy: '김서열', inAt: '10:19', inBy: '이출하', elapsed: 88 },
+        { type: 'PAD', name: 'R/B', cat: 'PAD', status: 'SEQ_DONE', orderNo: '20261201-004', ver: 2, qty: 85, deploy: '08:51:23', seqAt: '09:55', seqBy: '김서열', inAt: '-', inBy: '-', elapsed: 96 },
+        { type: 'HR', name: 'FRT H/R', cat: 'HR', status: 'DONE', orderNo: '20261201-004', ver: 2, qty: 85, deploy: '08:51:23', seqAt: '09:44', seqBy: '김서열', inAt: '10:22', inBy: '이출하', elapsed: 91 }
+      ]}
+    ];
+
+    function _fmtLocalDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+    const TODAY_STR = _fmtLocalDate(new Date());
+    const PREV_DATES_DESC = [1,2,3].map(n => { const d = new Date(); d.setDate(d.getDate()-n); return _fmtLocalDate(d); });
+    const SLOT_DATA_STORE = {};
+
+    window.LIVE_ORDERS = window.LIVE_ORDERS || {};
+    window.LIVE_STATUS_OVERRIDES = window.LIVE_STATUS_OVERRIDES || {};
+    window.LIVE_DIST_SNAPSHOTS = window.LIVE_DIST_SNAPSHOTS || {};
+
+    function safeFbKey(s) {
+      return String(s || '').replace(/[.#$\[\]\/]/g, '_');
+    }
+
+    function buildMatrixFor(dateStr, slotId) {
+      return BASE_MATRIX_TEMPLATE.map((row) => {
+        const liveLine = window.LIVE_ORDERS?.[dateStr]?.[slotId]?.[row.line] || null;
+        const lineOverrides = window.LIVE_STATUS_OVERRIDES?.[dateStr]?.[slotId]?.[safeFbKey(row.line)]
+          || window.LIVE_STATUS_OVERRIDES?.[dateStr]?.[slotId]?.[row.line] || {};
+        return {
+          line: row.line,
+          erp: row.erp,
+          car: liveLine?.car || row.car,
+          items: row.items.map((it) => {
+            if (!liveLine) {
+              return { ...it, status: 'NONE', orderNo: '-', ver: 0, qty: 0, deploy: '-', deployIso: null, seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', history: [] };
+            }
+            const ov = lineOverrides[safeFbKey(it.name)] || lineOverrides[it.name] || {};
+            const rawDeploy = liveLine.deployed_at || `${dateStr} ${slotId}:00`;
+            const deployStr = String(rawDeploy).slice(11, 19) || `${slotId}:00`;
+            const deployIso = String(rawDeploy).replace(' ', 'T');
+            return {
+              ...it,
+              status: ov.status || 'WAIT',
+              orderNo: liveLine.order_no || '-',
+              ver: liveLine.max_version || 1,
+              qty: liveLine.total_qty || 0,
+              lastSeq: liveLine.last_seq || 0,
+              deploy: deployStr,
+              deployIso: deployIso,
+              seqAt: ov.seqAt || '-',
+              seqBy: ov.seqBy || '-',
+              inAt: ov.inAt || '-',
+              inBy: ov.inBy || '-',
+              history: ov.history || []
+            };
+          })
+        };
+      });
+    }
+
+    function refreshAllSlotsFromLive() {
+      [TODAY_STR, ...PREV_DATES_DESC].forEach(d => {
+        SLOTS.forEach(s => { SLOT_DATA_STORE[`${d}|${s.id}`] = buildMatrixFor(d, s.id); });
+      });
+      if (typeof renderSlots === 'function') renderSlots();
+      if (typeof renderMatrix === 'function') renderMatrix();
+    }
+
+    [TODAY_STR, ...PREV_DATES_DESC].forEach(d => {
+      SLOTS.forEach(s => { SLOT_DATA_STORE[`${d}|${s.id}`] = buildMatrixFor(d, s.id); });
+    });
+
+    function findLatestLineRow(lineName) {
+      const slotsDesc = [...SLOTS].reverse();
+      for (const d of PREV_DATES_DESC) {
+        for (const s of slotsDesc) {
+          const mat = SLOT_DATA_STORE[`${d}|${s.id}`];
+          if (!mat) continue;
+          const row = mat.find(r => r.line === lineName);
+          if (row && row.items.some(it => it.status !== 'NONE')) {
+            return { dateStr: d, slotId: s.id, row };
+          }
+        }
+      }
+      const fallback = SLOT_DATA_STORE[`${PREV_DATES_DESC[0]}|${SLOTS[0].id}`].find(r => r.line === lineName);
+      return { dateStr: PREV_DATES_DESC[0], slotId: SLOTS[0].id, row: fallback };
+    }
+
+    function normalizeRangeDateTime(str) {
+      if (!str) return '';
+      const s = str.trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+      // Convert MM/DD HH:MM -> 2026-MM-DD HH:MM (or 2027-01-.. if 01/)
+      const m = s.match(/^(\d{2})\/(\d{2})\s+(\d{2}:\d{2})$/);
+      if (m) {
+        const yr = m[1] === '01' ? '2027' : '2026';
+        return `${yr}-${m[1]}-${m[2]} ${m[3]}`;
+      }
+      return s;
+    }
+
+    // 라인별 휴무 구간 목록 [시작ms, 종료ms] (장기휴무 + 날짜별 토요 휴무)
+    function getOffIntervals(lineName, fromMs, toMs) {
+      const list = [];
+      HOLIDAY_RANGES.forEach(h => {
+        if (h.target !== '전체 라인' && !h.target.split(', ').includes(lineName)) return;
+        const st = new Date(normalizeRangeDateTime(h.start).replace(' ', 'T') + ':00').getTime();
+        const ed = new Date(normalizeRangeDateTime(h.end).replace(' ', 'T') + ':00').getTime();
+        if (ed > fromMs && st < toMs) list.push([st, ed]);
+      });
+      // 범위 내 각 날짜의 가동일(06:45 ~ 익일 00:10) 확인: 일요일 기본 휴무 + 토요일 OFF 반영
+      const startDay = new Date(fromMs);
+      startDay.setHours(12, 0, 0, 0);
+      for (let t = startDay.getTime() - 86400000; t <= toMs + 86400000; t += 86400000) {
+        const dt = new Date(t);
+        const p = n => String(n).padStart(2, '0');
+        const ds = `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+        if (!isOperatingDay(lineName, ds)) {
+          const st = new Date(ds + 'T06:45:00').getTime();
+          const ed = st + (17 * 60 + 25) * 60000;
+          if (ed > fromMs && st < toMs) list.push([st, ed]);
+        }
+      }
+      return list;
+    }
+
+    // 해당 날짜·회차의 배포 시각이 휴무(미배포)인지 여부
+    function isHolidayActiveFor(lineName, dateStr, slotId) {
+      const cfg = LINE_CONFIGS.find(c => c.line === lineName);
+      if (cfg && !cfg.active) return true;
+      if (!dateStr) return false;
+      if (slotId === '00:10') {
+        if (!getSourceProdDayFor0010(lineName, dateStr)) return true;
+      } else if (!isOperatingDay(lineName, dateStr)) {
+        return true;
+      }
+      const key = `${dateStr} ${slotId || '00:00'}`;
+      return HOLIDAY_RANGES.some(h =>
+        (h.target === '전체 라인' || h.target.split(', ').includes(lineName)) &&
+        key >= normalizeRangeDateTime(h.start) && key <= normalizeRangeDateTime(h.end));
+    }
+
+    // 비가동(00:10~06:45) 제외 경과 분 자동 계산 (휴무/특근 미가동 시 0분 정지)
+    function calcActiveElapsedMinutes(deployIso, lineName) {
+      if (!deployIso) return 0;
+      const start = new Date(deployIso).getTime();
+      const end = simNow.getTime();
+      if (isNaN(start) || end <= start) return 0;
+      const off = getOffIntervals(lineName, start, end);
+      let activeMin = 0;
+      for (let t = start, n = 0; t < end && n < 44640; t += 60000, n++) {
+        const d = new Date(t);
+        const m = d.getHours() * 60 + d.getMinutes();
+        if (m >= 10 && m < 405) continue;
+        if (off.some(([a, b]) => t >= a && t < b)) continue;
+        activeMin++;
+      }
+      return activeMin;
+    }
+
+    function effectiveStatus(it, lineName, dateStr, slotId) {
+      const cfg = LINE_CONFIGS.find(c => c.line === lineName);
+      const isHol = !!(cfg && !cfg.active);
+      const elapsed = calcActiveElapsedMinutes(it.deployIso, lineName);
+      if (it.status === 'NONE' || it.status === 'DONE') return { code: it.status, elapsed, isHol };
+      if (!isHol) {
+        if ((it.status === 'WAIT' || it.status === 'OVER_90') && elapsed >= seqLimitMin) return { code: 'OVER_90', elapsed, isHol };
+        if ((it.status === 'SEQ_DONE' || it.status === 'OVER_150') && elapsed >= shipLimitMin) return { code: 'OVER_150', elapsed, isHol };
+      }
+      if (it.status === 'OVER_90') return { code: 'WAIT', elapsed, isHol };
+      if (it.status === 'OVER_150') return { code: 'SEQ_DONE', elapsed, isHol };
+      return { code: it.status, elapsed, isHol };
+    }
+
+    function getActiveMatrixRows() {
+      if (activeDay === 'PREV_LATEST') {
+        return BASE_MATRIX_TEMPLATE.map((b, rIdx) => {
+          const latest = findLatestLineRow(b.line);
+          return { ...latest.row, srcDate: latest.dateStr, srcSlot: latest.slotId, rIdx };
+        });
+      }
+      const targetDate = activeDay === 'PREV' ? activePrevDate : TODAY_STR;
+      const mat = SLOT_DATA_STORE[`${targetDate}|${activeSlot}`] || [];
+      return mat.map((row, rIdx) => ({ ...row, srcDate: targetDate, srcSlot: activeSlot, rIdx }));
+    }
+
+    function nowTimeStr() {
+      return String(simNow.getHours()).padStart(2,'0') + ':' + String(simNow.getMinutes()).padStart(2,'0');
+    }
+    function nowFullStr() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
+    }
+
+    function addAuditLog(type, detail) {
+      const u = getCurrentUser();
+      AUDIT_LOGS.unshift({ time: nowFullStr(), actor: `${u.name.split(' ')[0]} (${u.id})`, type, detail });
+      renderAuditLogs();
+    }
+
+    function renderAuditLogs() {
+      const countEl = document.getElementById('nav-log-count');
+      if (countEl) countEl.textContent = AUDIT_LOGS.length;
+      const tbody = document.getElementById('audit-log-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = AUDIT_LOGS.map(l => {
+        const badgeCls = l.type.includes('출하') ? 'bg-emerald-100 text-emerald-800'
+          : l.type.includes('서열') ? 'bg-blue-100 text-blue-800'
+          : l.type.includes('정식') ? 'bg-amber-100 text-amber-900'
+          : l.type.includes('취소') ? 'bg-rose-100 text-rose-800'
+          : 'bg-slate-200 text-slate-700';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-mono-code font-bold text-slate-500">${l.time}</td>
+            <td class="px-4 py-2.5 font-bold text-slate-900">${l.actor}</td>
+            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${badgeCls}">${l.type}</span></td>
+            <td class="px-4 py-2.5 text-slate-700">${l.detail}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // 당일 '오더없음'이 정상으로 확인된 라인 (샘플 값, 실제 판단 기준은 [확인 필요])
+    const NO_ORDER_CONFIRMED = {};
+
+    function lineSlotState(row) {
+      if (row.items.some(it => it.status !== 'NONE')) return '수신';
+      const cfg = LINE_CONFIGS.find(c => c.line === row.line);
+      if (cfg && !cfg.active) return '제외';
+      if (isHolidayActiveFor(row.line, row.srcDate, row.srcSlot)) return '휴무';
+      if ((NO_ORDER_CONFIRMED[row.srcDate] || []).includes(row.line)) return '오더없음';
+      if (new Date(`${row.srcDate}T${row.srcSlot}:00`) > simNow) return '배포 전';
+      return '미수신';
+    }
+
+    function statusBadge(st, elapsed) {
+      if (st === 'DONE') return { cls: 'bg-emerald-50 border-emerald-300 text-emerald-900', tag: '출하완료', tagCls: 'bg-emerald-500 text-white' };
+      if (st === 'SEQ_DONE') return { cls: 'bg-amber-50 border-amber-300 text-amber-900', tag: '서열완료', tagCls: 'bg-amber-400 text-slate-950' };
+      if (st === 'WAIT') return { cls: 'bg-blue-50 border-blue-300 text-blue-900', tag: `진행 ${elapsed}분`, tagCls: 'bg-blue-600 text-white' };
+      if (st === 'OVER_90') return { cls: 'bg-rose-50 border-rose-500 text-rose-900 ring-2 ring-rose-400/50', tag: `서열초과 ${elapsed}분`, tagCls: 'bg-rose-600 text-white pulse-danger' };
+      if (st === 'OVER_150') return { cls: 'bg-rose-100 border-rose-600 text-rose-950 ring-2 ring-rose-500/60', tag: `출하초과 ${elapsed}분`, tagCls: 'bg-rose-700 text-white pulse-danger' };
+      return { cls: 'bg-slate-100 border-slate-200 text-slate-400', tag: '오더없음', tagCls: 'bg-slate-300 text-slate-600' };
+    }
+
+    function syncAuthUI() {
+      const u = getCurrentUser();
+      const isAdmin = u.role === 'ADMIN';
+      const isLoggedIn = u.role !== 'NONE';
+
+      document.getElementById('sidebar-user-name').textContent = isLoggedIn ? `${u.id} (${u.name.split(' ')[0]})` : '로그인 필요';
+      const autoBadge = document.getElementById('sidebar-autologin-badge');
+      if (autoBadge) {
+        autoBadge.textContent = isLoggedIn ? '자동로그인' : '미접속';
+        autoBadge.className = isLoggedIn
+          ? 'px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold'
+          : 'px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold';
+      }
+      const roleBadge = document.getElementById('sidebar-role-badge');
+      roleBadge.textContent = !isLoggedIn ? '대기' : (isAdmin ? 'ADMIN' : '일반');
+      roleBadge.className = !isLoggedIn
+        ? 'px-2 py-0.5 rounded-md bg-rose-900 text-rose-200 text-[10px] font-bold shrink-0'
+        : (isAdmin
+          ? 'px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shrink-0'
+          : 'px-2 py-0.5 rounded-md bg-slate-700 text-slate-200 text-[10px] font-extrabold shrink-0');
+
+      document.getElementById('nav-settings').classList.toggle('hidden', !isAdmin);
+      document.getElementById('header-admin-hint').classList.toggle('hidden', isAdmin);
+      if (!isAdmin && currentTab === 'settings') switchTab('dashboard');
+
+      const calPerm = hasPerm('canCalendar');
+      const calBadge = document.getElementById('calendar-perm-badge');
+      calBadge.textContent = calPerm ? '권한 있음 (편집 가능)' : '권한 없음 (조회 전용)';
+      calBadge.className = calPerm ? 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-100 text-emerald-800' : 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-rose-100 text-rose-700';
+      const calBtn = document.getElementById('calendar-add-btn');
+      calBtn.disabled = !calPerm;
+      calBtn.className = calPerm
+        ? 'w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold'
+        : 'w-full py-2.5 rounded-xl bg-slate-300 text-slate-500 text-xs font-bold cursor-not-allowed';
+
+      const cfgPerm = hasPerm('canLineConfig');
+      const cfgBadge = document.getElementById('config-perm-badge');
+      cfgBadge.textContent = cfgPerm ? '권한 있음 (편집 가능)' : '권한 없음 (조회 전용)';
+      cfgBadge.className = cfgPerm ? 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-100 text-emerald-800' : 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-rose-100 text-rose-700';
+      const cfgBtn = document.getElementById('config-add-btn');
+      cfgBtn.disabled = !cfgPerm;
+      cfgBtn.className = cfgPerm
+        ? 'px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold'
+        : 'px-3.5 py-2 rounded-xl bg-slate-300 text-slate-500 text-xs font-bold cursor-not-allowed';
+
+      const ackBtn = document.getElementById('alert-ack-btn');
+      if (hasPerm('canAckAlert')) {
+        ackBtn.disabled = false;
+        ackBtn.textContent = '확인 (알림 해제)';
+        ackBtn.className = 'px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow';
+      } else {
+        ackBtn.disabled = true;
+        ackBtn.textContent = '알림 해제 권한 없음';
+        ackBtn.className = 'px-5 py-2.5 rounded-xl bg-slate-300 text-slate-500 text-sm font-bold cursor-not-allowed';
+      }
+
+      syncOperationModeUI();
+      renderMatrix();
+      renderUserPermTable();
+      renderCalendarTab();
+      renderLineConfigTab();
+      renderAuditLogs();
+    }
+
+    function syncOperationModeUI() {
+      const isOfficial = operationMode === 'OFFICIAL';
+      const headerBadge = document.getElementById('mode-status-badge');
+      const pilotBanner = document.getElementById('pilot-mode-banner');
+      const adminPill = document.getElementById('admin-mode-pill');
+      const adminDetail = document.getElementById('admin-mode-detail');
+      const adminUsage = document.getElementById('admin-usage-summary');
+      const btnOfficial = document.getElementById('btn-switch-official');
+      const btnPilot = document.getElementById('btn-switch-pilot');
+
+      if (adminUsage) adminUsage.innerHTML = `현장 버튼 클릭 감지: <b class="text-slate-900">${pilotClickCount}건</b> (관리자 정식 전환 시 전체 사용자 PC에 즉시 경보 활성화)`;
+
+      if (isOfficial) {
+        headerBadge.textContent = '정식 운영 중 (전체 사용자 경보 활성)';
+        headerBadge.className = 'px-2.5 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-extrabold shadow-sm';
+        pilotBanner.className = 'bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0';
+        pilotBanner.innerHTML = `
+          <div class="flex items-center gap-2 text-emerald-950 font-bold">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+            <span><b>정식 관제 운영 중:</b> 관리자에 의해 전체 사용자 정식 전환이 완료되어 90/150분 초과 및 버전 변경 시 경보가 정상 작동합니다.</span>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-extrabold text-[11px]">전환 시각: ${officialSwitchedAt || '방금 전'}</span>
+        `;
+        if (adminPill) { adminPill.textContent = '현재: 정식 운영 (전체 활성)'; adminPill.className = 'px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black'; }
+        if (adminDetail) adminDetail.innerHTML = `현재 상태: <span class="text-emerald-700">정식 관제 운영 중 (전체 사용자 PC 경보 활성화 · 전환: ${officialSwitchedAt || '방금 전'})</span>`;
+        if (btnOfficial) { btnOfficial.disabled = true; btnOfficial.className = 'px-4 py-2.5 rounded-xl bg-slate-300 text-slate-500 text-xs font-extrabold flex items-center gap-1.5 cursor-not-allowed'; }
+        if (btnPilot) { btnPilot.disabled = false; btnPilot.className = 'px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold'; }
+      } else {
+        headerBadge.textContent = '시범 운영 중 (무경보·색상만)';
+        headerBadge.className = 'px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-extrabold border border-amber-300';
+        pilotBanner.className = 'bg-amber-50 border border-amber-300 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0';
+        pilotBanner.innerHTML = `
+          <div class="flex items-center gap-2 text-amber-950 font-bold">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
+            <span>현재 <b>시범 운영(무음)</b> 상태입니다. 오더 초과 색상은 표시되지만 경보 팝업·경고음은 울리지 않습니다. (<b>ADMIN</b> 로그인 후 정식 전환 시 전체 사용자 경보 시작)</span>
+          </div>
+          <span id="pilot-usage-pill" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-extrabold text-[11px]">실사용 클릭 감지: ${pilotClickCount}건</span>
+        `;
+        if (adminPill) { adminPill.textContent = '현재: 시범 운영 (무경보)'; adminPill.className = 'px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black'; }
+        if (adminDetail) adminDetail.innerHTML = '현재 상태: <span class="text-amber-700">시범 운영 중 (오더 초과 색상만 표시 · 팝업/경고음 무음)</span>';
+        if (btnOfficial) { btnOfficial.disabled = false; btnOfficial.className = 'px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow flex items-center gap-1.5'; }
+        if (btnPilot) { btnPilot.disabled = true; btnPilot.className = 'px-4 py-2.5 rounded-xl bg-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed'; }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function setGlobalOperationMode(nextMode) {
+      if (getCurrentUser().role !== 'ADMIN') return alert('정식 전환은 관리자(ADMIN) 계정으로만 실행할 수 있습니다.');
+      if (nextMode === 'OFFICIAL') {
+        if (!confirm('전체 사용자 PC를 [정식 관제 운영]으로 전환하시겠습니까?\n전환 즉시 모든 사용자의 90/150분 경보 및 버전 변경 알림이 활성화됩니다.')) return;
+        operationMode = 'OFFICIAL';
+        officialSwitchedAt = nowTimeStr();
+        addAuditLog('정식 전환', 'ADMIN이 전체 사용자 정식 관제 모드로 전환함');
+      } else {
+        operationMode = 'PILOT';
+        officialSwitchedAt = null;
+        stopAlarmEffects();
+        closeAlertModal();
+        addAuditLog('시범 전환', 'ADMIN이 전체 사용자를 시범 운영(무음) 모드로 되돌림');
+      }
+      syncOperationModeUI();
+    }
+
+    function openLoginModal(isForced = false) {
+      document.getElementById('login-error-msg').classList.add('hidden');
+      document.getElementById('login-id-input').value = '';
+      document.getElementById('login-pw-input').value = '';
+      const closeBtn = document.getElementById('login-modal-close-btn');
+      if (closeBtn) closeBtn.classList.toggle('hidden', isForced || !currentUserId);
+      renderQuickLoginButtons();
+      document.getElementById('login-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeLoginModal() {
+      if (!currentUserId) return;
+      document.getElementById('login-modal').classList.add('hidden');
+    }
+    function saveLoginSession(uid) {
+      currentUserId = uid;
+      try { localStorage.setItem(SAVED_USER_KEY, uid); } catch (e) {}
+    }
+    function logoutUser() {
+      addAuditLog('로그아웃', `${getCurrentUser().id} 계정 로그아웃`);
+      try { localStorage.removeItem(SAVED_USER_KEY); } catch (e) {}
+      currentUserId = null;
+      syncAuthUI();
+      openLoginModal(true);
+    }
+    function renderQuickLoginButtons() {
+      const _qlEl = document.getElementById('quick-login-list'); if (_qlEl) _qlEl.innerHTML = USERS.map(u => `
+        <button type="button" onclick="quickLogin('${u.id}')"
+          class="p-2 rounded-xl border text-left transition flex items-center justify-between ${u.id === currentUserId ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}">
+          <div>
+            <div class="text-xs font-extrabold text-slate-900">${u.id}</div>
+            <div class="text-[10px] text-slate-500">${u.name.split(' ')[0]}</div>
+          </div>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-black ${u.role === 'ADMIN' ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700'}">${u.role === 'ADMIN' ? 'ADMIN' : '일반'}</span>
+        </button>
+      `).join('');
+    }
+    function quickLogin(uid) {
+      const found = USERS.find(u => u.id === uid);
+      saveLoginSession(uid);
+      closeLoginModal();
+      syncAuthUI();
+      if (found && found.forceChange) {
+        openChangePwModal(true);
+        return;
+      }
+      if (uid === 'ADMIN') switchTab('settings');
+    }
+    async function handleLoginSubmit(ev) {
+      ev.preventDefault();
+      const idVal = document.getElementById('login-id-input').value.trim();
+      const pwVal = document.getElementById('login-pw-input').value.trim();
+      const err = document.getElementById('login-error-msg');
+      if (pwVal.length < 6) {
+        err.textContent = '비밀번호는 6자 이상이어야 합니다.';
+        err.classList.remove('hidden');
+        return;
+      }
+      const cfg = window.SEOYON_FIREBASE_CONFIG;
+      const isFbReady = cfg && cfg.apiKey && !cfg.apiKey.includes('YOUR_NEW_FIREBASE');
+      if (!isFbReady || !window.firebase) {
+        err.textContent = 'web/firebase_config.js에 신규 Firebase 설정을 먼저 입력해 주세요.';
+        err.classList.remove('hidden');
+        return;
+      }
+      const email = idVal.includes('@') ? idVal : `${idVal.toLowerCase()}@seoyoncnf.local`;
+      try {
+        await firebase.auth().signInWithEmailAndPassword(email, pwVal);
+        const found = USERS.find(u => u.id.toLowerCase() === idVal.toLowerCase()) || USERS[0];
+        saveLoginSession(found.id);
+        closeLoginModal();
+        syncAuthUI();
+        if (found.forceChange) {
+          openChangePwModal(true);
+          return;
+        }
+        if (found.role === 'ADMIN') switchTab('settings');
+      } catch (authErr) {
+        err.textContent = '로그인 실패: ' + (authErr.message || '아이디/비밀번호를 확인하세요.');
+        err.classList.remove('hidden');
+      }
+    }
+
+    function formatScopeLabel(scope) {
+      if (!scope) return '전라인 · 전체';
+      const lineStr = scope.lines === 'ALL' ? '전라인' : scope.lines.map(l => l.replace('라인', '')).join('/');
+      const catStr = scope.category === 'ALL' ? '전체' : (scope.category === 'PAD' ? '시트패드' : '헤드레스트');
+      return `${lineStr} · ${catStr}`;
+    }
+
+    function renderUserPermTable() {
+      const tbody = document.getElementById('user-perm-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = USERS.map((u, uIdx) => {
+        const isAdmin = u.role === 'ADMIN';
+        const checks = PERM_KEYS.map(p => {
+          const checked = !!u.perms[p.key];
+          return `
+            <td class="px-2 py-3 text-center">
+              <label class="inline-flex items-center justify-center cursor-pointer">
+                <input type="checkbox" ${checked ? 'checked' : ''} ${isAdmin ? 'disabled' : ''}
+                  onchange="toggleUserPerm(${uIdx}, '${p.key}', this.checked)"
+                  class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 ${isAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}" />
+              </label>
+            </td>
+          `;
+        }).join('');
+        return `
+          <tr class="${u.id === currentUserId ? 'bg-blue-50/60' : 'hover:bg-slate-50'}">
+            <td class="px-3 py-3">
+              <div class="font-extrabold text-slate-900">${u.id}</div>
+              <div class="text-[11px] text-slate-500">${u.name}</div>
+            </td>
+            <td class="px-2 py-3 text-center">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-black ${isAdmin ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700'}">${isAdmin ? 'ADMIN' : '일반'}</span>
+            </td>
+
+            <td class="px-3 py-3">
+              <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">${formatScopeLabel(u.scope)}</span>
+            </td>
+            ${checks}
+            <td class="px-3 py-3 text-center">
+              <div class="flex items-center justify-center gap-1">
+                <button type="button" onclick="openEditUserModal(${uIdx})" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold">수정</button>
+                ${!isAdmin ? `<button type="button" onclick="resetUserPassword(${uIdx})" class="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold">123456 초기화</button><button type="button" onclick="deleteUser(${uIdx})" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-bold">삭제</button>` : ''}
+                <button type="button" onclick="quickLogin('${u.id}')" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-[10px] font-bold">전환</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    let forcePwChangeLock = false;
+    function openChangePwModal(isForced = false) {
+      const u = getCurrentUser();
+      if (!u || u.role === 'NONE') return;
+      forcePwChangeLock = !!isForced;
+      document.getElementById('cpw-id').value = u.id;
+      document.getElementById('cpw-old').value = '';
+      document.getElementById('cpw-new').value = '';
+      document.getElementById('cpw-err').classList.add('hidden');
+      document.getElementById('cpw-close-x').classList.toggle('hidden', forcePwChangeLock);
+      document.getElementById('cpw-cancel-btn').classList.toggle('hidden', forcePwChangeLock);
+      document.getElementById('cpw-title').innerHTML = forcePwChangeLock
+        ? '<i data-lucide="key-round" class="w-4 h-4 text-rose-400"></i><span>초기화된 비밀번호 변경 필수</span>'
+        : '<i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i><span>내 비밀번호 변경</span>';
+      document.getElementById('change-pw-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeChangePwModal() {
+      if (forcePwChangeLock) return;
+      document.getElementById('change-pw-modal').classList.add('hidden');
+    }
+    function handleChangeMyPw(ev) {
+      ev.preventDefault();
+      const u = USERS.find(x => x.id === currentUserId);
+      const oldPw = document.getElementById('cpw-old').value;
+      const newPw = document.getElementById('cpw-new').value.trim();
+      const err = document.getElementById('cpw-err');
+      if (!oldPw || newPw.length < 6) {
+        err.textContent = '새 비밀번호는 6자 이상이어야 합니다.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (newPw === '123456') {
+        err.textContent = '초기 비밀번호 123456은 새 비밀번호로 사용할 수 없습니다.';
+        err.classList.remove('hidden');
+        return;
+      }
+      u.forceChange = false;
+      forcePwChangeLock = false;
+      addAuditLog('비밀번호 변경', `${u.id} 사용자가 본인 비밀번호를 변경함`);
+      closeChangePwModal();
+      renderUserPermTable();
+      alert('비밀번호가 변경되었습니다.');
+    }
+
+    function openEditUserModal(uIdx) {
+      const u = USERS[uIdx];
+      document.getElementById('edit-u-idx').value = uIdx;
+      document.getElementById('edit-u-id').value = u.id;
+      document.getElementById('edit-u-name').value = u.name;
+      const sc = u.scope || { lines: 'ALL', category: 'ALL' };
+      document.getElementById('edit-u-cat').value = sc.category || 'ALL';
+      const isAll = sc.lines === 'ALL';
+      document.getElementById('edit-u-all-lines').checked = isAll;
+      const allLineNames = BASE_MATRIX_TEMPLATE.map(r => r.line);
+      document.getElementById('edit-u-line-checks').innerHTML = allLineNames.map(ln => {
+        const chk = isAll || (Array.isArray(sc.lines) && sc.lines.includes(ln));
+        return `<label class="inline-flex items-center gap-1 font-bold text-slate-700 cursor-pointer"><input type="checkbox" class="edit-line-cb" value="${ln}" ${chk ? 'checked' : ''} ${isAll ? 'disabled' : ''} /><span>${ln}</span></label>`;
+      }).join('');
+      document.getElementById('edit-user-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeEditUserModal() { document.getElementById('edit-user-modal').classList.add('hidden'); }
+    function toggleEditAllLines(isAll) {
+      document.querySelectorAll('.edit-line-cb').forEach(cb => {
+        cb.disabled = isAll;
+        if (isAll) cb.checked = true;
+      });
+    }
+    function handleSaveEditUser(ev) {
+      ev.preventDefault();
+      const idx = Number(document.getElementById('edit-u-idx').value);
+      const u = USERS[idx];
+      u.name = document.getElementById('edit-u-name').value.trim() || u.name;
+      const cat = document.getElementById('edit-u-cat').value;
+      const isAll = document.getElementById('edit-u-all-lines').checked;
+      const pickedLines = Array.from(document.querySelectorAll('.edit-line-cb:checked')).map(cb => cb.value);
+      u.scope = {
+        lines: isAll ? 'ALL' : (pickedLines.length ? pickedLines : ['11라인']),
+        category: cat
+      };
+      addAuditLog('계정 수정', `ADMIN이 ${u.id} 계정 정보/관제범위(${formatScopeLabel(u.scope)}) 수정`);
+      closeEditUserModal();
+      syncAuthUI();
+      renderMatrix();
+    }
+    function deleteUser(uIdx) {
+      const u = USERS[uIdx];
+      if (!u || u.role === 'ADMIN') return;
+      if (!confirm(`${u.id} (${u.name}) 계정을 삭제하시겠습니까?`)) return;
+      USERS.splice(uIdx, 1);
+      addAuditLog('계정 삭제', `ADMIN이 ${u.id} 계정을 삭제함`);
+      if (currentUserId === u.id) { currentUserId = 'ADMIN'; }
+      syncAuthUI();
+      renderMatrix();
+    }
+    function toggleUserPerm(uIdx, permKey, isChecked) {
+      USERS[uIdx].perms[permKey] = isChecked;
+      addAuditLog('권한 변경', `${USERS[uIdx].id}의 [${permKey}] 권한 ${isChecked ? '부여' : '해제'}`);
+      syncAuthUI();
+    }
+    function openAddUserModal() { document.getElementById('add-user-modal').classList.remove('hidden'); }
+    function closeAddUserModal() { document.getElementById('add-user-modal').classList.add('hidden'); }
+    function handleAddUser(ev) {
+      ev.preventDefault();
+      const id = document.getElementById('new-user-id').value.trim();
+      const name = document.getElementById('new-user-name').value.trim();
+      const pw = document.getElementById('new-user-pw').value.trim();
+      if (pw.length < 6) return alert('초기 비밀번호는 6자 이상이어야 합니다.');
+      if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
+      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false } });
+      addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
+      closeAddUserModal();
+      renderUserPermTable();
+    }
+
+    let activeDay = 'TODAY';
+    let activePrevDate = '2026-12-05';
+
+    function resetUserPassword(uIdx) {
+      USERS[uIdx].forceChange = true;
+      addAuditLog('비밀번호 초기화', `ADMIN이 ${USERS[uIdx].id} 계정을 [123456 초기화]함 (다음 로그인 시 변경 필수)`);
+      alert(`${USERS[uIdx].id} 계정을 [123456 초기화]했습니다. (다음 로그인 시 비밀번호 변경 필수)`);
+      renderUserPermTable();
+    }
+
+    function advanceSimTime(mins) {
+      simNow = new Date(simNow.getTime() + mins * 60000);
+      const p = n => String(n).padStart(2, '0');
+      const el = document.getElementById('sim-clock-side');
+      if (el) el.textContent = `시각: ${simNow.getFullYear()}-${p(simNow.getMonth()+1)}-${p(simNow.getDate())} ${p(simNow.getHours())}:${p(simNow.getMinutes())}`;
+      renderMatrix();
+    }
+
+    function simulateVersionUp() {
+      const m = getActiveMatrixRows();
+      const target = m[0]?.items?.[0];
+      if (!target || target.status === 'NONE') return alert('현재 회차에 오더가 없습니다.');
+      const prev = target.status;
+      target.ver = (target.ver || 1) + 1;
+      target.status = 'WAIT';
+      target.seqAt = '-'; target.seqBy = '-'; target.inAt = '-'; target.inBy = '-';
+      target.history = target.history || [];
+      target.history.push(`${nowTimeStr()} v${target.ver-1}→v${target.ver} 상승으로 미완료 복귀 (이전: ${prev})`);
+      addAuditLog('버전 변경', `${m[0].line} ${target.name} v${target.ver-1}→v${target.ver} 상승 (미완료 복귀)`);
+      renderMatrix();
+      if (operationMode === 'OFFICIAL') triggerAlarmDemo('VERSION');
+    }
+
+    function getPrevPendingSlots() {
+      const list = [];
+      PREV_DATES_DESC.forEach(d => {
+        [...SLOTS].reverse().forEach(s => {
+          const mat = SLOT_DATA_STORE[`${d}|${s.id}`];
+          if (!mat) return;
+          let rem = 0;
+          mat.forEach(r => r.items.forEach(it => {
+            if (it.status === 'WAIT' || it.status === 'SEQ_DONE' || it.status === 'OVER_90' || it.status === 'OVER_150') rem++;
+          }));
+          if (rem > 0) list.push({ date: d, shortDate: d.slice(5).replace('-', '/'), slot: s.id, label: s.label, rem });
+        });
+      });
+      return list;
+    }
+
+    function selectDaySlot(day, slotId, dateStr) {
+      activeDay = day;
+      activeSlot = slotId;
+      if (dateStr) activePrevDate = dateStr;
+      renderSlots();
+      renderMatrix();
+    }
+
+    function openPrevPendingModal() {
+      const box = document.getElementById('prev-pending-modal-list');
+      box.innerHTML = getPrevPendingSlots().map(p => `
+        <button type="button" onclick="closePrevPendingModal(); selectDaySlot('PREV', '${p.slot}', '${p.date}')"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 flex items-center justify-between text-left">
+          <div>
+            <span class="font-extrabold text-slate-900">${p.date} · ${p.label}</span>
+            <span class="text-[11px] text-slate-500 ml-1.5">클릭 시 관제판 전환</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">미완 ${p.rem}</span>
+        </button>
+      `).join('');
+      document.getElementById('prev-pending-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closePrevPendingModal() { document.getElementById('prev-pending-modal').classList.add('hidden'); }
+
+    function renderSlots() {
+      const prevList = getPrevPendingSlots();
+      const MAX_INLINE_PREV = 4;
+      const shownPrev = prevList.slice(0, MAX_INLINE_PREV);
+      const extraCount = prevList.length - shownPrev.length;
+
+      let prevHtml = `<span class="px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-xs font-black tracking-tight shadow-sm mr-1 shrink-0">이전 미완료</span>`;
+      prevHtml += `<button type="button" onclick="selectDaySlot('PREV_LATEST', activeSlot)"
+        class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1 border ${activeDay === 'PREV_LATEST' ? 'bg-indigo-700 text-white border-indigo-800 ring-2 ring-indigo-300 shadow' : 'bg-white text-indigo-800 border-indigo-300 hover:bg-indigo-50'}">
+        <span>이전 최종 (라인별)</span>
+      </button>`;
+      if (prevList.length === 0) {
+        prevHtml += `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">이전 미완료 오더 없음 ✓</span>`;
+      } else {
+        prevHtml += shownPrev.map(p => {
+          const isSel = activeDay === 'PREV' && activePrevDate === p.date && activeSlot === p.slot;
+          return `
+            <button type="button" onclick="selectDaySlot('PREV', '${p.slot}', '${p.date}')"
+              class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 border ${isSel ? 'bg-amber-700 text-white border-amber-800 ring-2 ring-amber-400 shadow' : 'bg-white text-slate-800 border-amber-300 hover:bg-amber-100'}">
+              <span>${p.shortDate} ${p.label}</span>
+              <span class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black">미완 ${p.rem}</span>
+            </button>
+          `;
+        }).join('');
+        if (extraCount > 0) {
+          prevHtml += `<button type="button" onclick="openPrevPendingModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">+${extraCount}건 더보기</button>`;
+        }
+      }
+      document.getElementById('slot-tabs-yesterday').innerHTML = prevHtml;
+
+      document.getElementById('slot-tabs').innerHTML =
+        `<span class="px-2.5 py-1 rounded-md bg-blue-600 text-white text-xs font-black tracking-tight shadow-sm mr-1 shrink-0">금일 ${TODAY_STR}</span>` +
+        SLOTS.map(s => {
+          const isSel = activeDay === 'TODAY' && activeSlot === s.id;
+          return `
+            <button type="button" onclick="selectDaySlot('TODAY', '${s.id}')"
+              class="px-3 py-1 rounded-lg text-xs font-extrabold transition border ${isSel ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-blue-400 shadow' : 'bg-white text-slate-800 border-blue-200 hover:bg-blue-100'}">
+              ${s.label}
+            </button>
+          `;
+        }).join('');
+
+      const dayText = activeDay === 'PREV_LATEST' ? '이전 라인별 최종 데이터 (전일 오더 없을 시 직전 가동 자동 매칭)'
+        : (activeDay === 'PREV' ? `이전 미완료 (${activePrevDate} · ${activeSlot})` : `금일 ${TODAY_STR} · ${activeSlot} 회차`);
+      document.getElementById('active-slot-info').textContent = `기준: ${dayText}`;
+    }
+
+    function isItemInUserScope(lineName, item) {
+      const cfg = LINE_CONFIGS.find(c => c.line === lineName);
+      if (cfg && !cfg.active) return false;
+      const uScope = (getCurrentUser() && getCurrentUser().scope) || { lines: 'ALL', category: 'ALL' };
+      if (uScope.lines !== 'ALL' && !uScope.lines.includes(lineName)) return false;
+      if (uScope.category === 'PAD' && item.type !== 'PAD') return false;
+      if (uScope.category === 'HR' && item.type !== 'HR') return false;
+      return true;
+    }
+
+    function openHandoverModal() {
+      const prevRows = [];
+      getPrevPendingSlots().forEach(p => {
+        (SLOT_DATA_STORE[`${p.date}|${p.slot}`] || []).forEach(r => r.items.forEach(it => {
+          if (!isItemInUserScope(r.line, it)) return;
+          if (['WAIT', 'SEQ_DONE', 'OVER_90', 'OVER_150'].includes(it.status)) {
+            prevRows.push({ line: r.line, name: it.name, status: it.status, dateStr: p.date, slotId: p.slot });
+          }
+        }));
+      });
+      const listHtml = prevRows.length === 0
+        ? '<div class="px-3 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">이전 미완료 잔여가 없습니다.</div>'
+        : prevRows.map(r => `
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+              <div><span class="font-extrabold text-slate-900">${r.line} · ${r.name}</span> <span class="text-slate-500 ml-1">(${r.dateStr} ${r.slotId})</span></div>
+              <span class="px-2 py-0.5 rounded ${r.status === 'SEQ_DONE' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'} font-bold">${r.status === 'SEQ_DONE' ? '미출하' : '미완료'}</span>
+            </div>`).join('');
+      document.getElementById('handover-modal-body').innerHTML = `
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-bold text-amber-800">이전 날짜 전체 미완료 잔여 (담당 범위)</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">날짜·회차별 전체</div>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-extrabold">잔여 ${prevRows.length}건</span>
+        </div>
+        <div class="space-y-2 max-h-52 overflow-y-auto">${listHtml}</div>`;
+      document.getElementById('handover-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeHandoverModal() {
+      document.getElementById('handover-modal').classList.add('hidden');
+    }
+    function jumpToYesterdayCarryover() {
+      closeHandoverModal();
+      openPrevPendingModal();
+    }
+
+    function requestImmediateCollect() {
+      const t = nowTimeStr();
+      const el = document.getElementById('erp-last-sync');
+      if (el) el.textContent = `동기화: ${t}`;
+      addAuditLog('즉시수집', `관제 PC 요청으로 ERP 즉시 수집 완료 (${t})`);
+      const banner = document.getElementById('pilot-usage-pill');
+      if (banner) {
+        const orig = banner.textContent;
+        banner.textContent = `즉시 수집 완료 (${t})`;
+        setTimeout(() => { banner.textContent = orig; }, 2500);
+      }
+    }
+
+    function advanceItem(ev, rIdx, iIdx) {
+      ev.stopPropagation();
+      const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx], actor = getCurrentUser().name.split(' ')[0];
+      const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot).code;
+      if (eff === 'WAIT' || eff === 'OVER_90') {
+        if (!hasPerm('canSeq')) return alert('서열완료 처리 권한이 없습니다. (관리자에게 체크 권한 요청)');
+        it.status = 'SEQ_DONE'; it.seqAt = nowTimeStr(); it.seqBy = actor; pilotClickCount++;
+        it.history = it.history || []; it.history.push(`${it.seqAt} 서열완료 (${actor})`);
+        addAuditLog('서열완료', `${row.line} ${it.name} (${it.qty} EA) 서열완료 처리`);
+      } else if (eff === 'SEQ_DONE' || eff === 'OVER_150') {
+        if (!hasPerm('canShip')) return alert('출하완료 처리 권한이 없습니다. (관리자에게 체크 권한 요청)');
+        it.status = 'DONE'; it.inAt = nowTimeStr(); it.inBy = actor; pilotClickCount++;
+        it.history = it.history || []; it.history.push(`${it.inAt} 출하완료 (${actor})`);
+        addAuditLog('출하완료', `${row.line} ${it.name} (${it.qty} EA) 출하(입고) 완료 처리`);
+      }
+      if (typeof window.pushStage2StatusToFirebase === 'function') {
+        const dKey = row.srcDate || TODAY_STR;
+        const sKey = row.srcSlot || activeSlot;
+        window.pushStage2StatusToFirebase(dKey, sKey, row.line, it.name, {
+          status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history || []
+        });
+      }
+      syncOperationModeUI();
+      renderSlots();
+      renderMatrix();
+    }
+
+    function undoItem(ev, rIdx, iIdx) {
+      ev.stopPropagation();
+      const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
+      it.history = it.history || [];
+      if (it.status === 'DONE') {
+        if (!hasPerm('canUndo')) return alert('출하완료 취소 권한이 없습니다.');
+        it.status = 'SEQ_DONE'; it.inAt = '-'; it.inBy = '-';
+        it.history.push(`${nowTimeStr()} 출하완료 취소`);
+        addAuditLog('출하취소', `${row.line} ${it.name} 출하완료 취소 → 서열완료로 복귀`);
+      } else if (it.status === 'SEQ_DONE' || it.status === 'OVER_150') {
+        if (!hasPerm('canSeq') && !hasPerm('canUndo')) return alert('서열완료 취소 권한이 없습니다.');
+        it.status = 'WAIT'; it.seqAt = '-'; it.seqBy = '-';
+        it.history.push(`${nowTimeStr()} 작업자 서열완료 취소`);
+        addAuditLog('서열취소', `${row.line} ${it.name} 작업자 서열완료 취소 → 진행중으로 복귀`);
+      }
+      if (typeof window.pushStage2StatusToFirebase === 'function') {
+        const dKey = row.srcDate || TODAY_STR;
+        const sKey = row.srcSlot || activeSlot;
+        window.pushStage2StatusToFirebase(dKey, sKey, row.line, it.name, {
+          status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history || []
+        });
+      }
+      renderSlots();
+      renderMatrix();
+    }
+
+    function renderMatrix() {
+      const canSeq = hasPerm('canSeq'), canShip = hasPerm('canShip'), canUndo = hasPerm('canUndo');
+      const uScope = (getCurrentUser() && getCurrentUser().scope) || { lines: 'ALL', category: 'ALL' };
+      const rows = getActiveMatrixRows();
+      const visibleEntries = rows.map((row) => {
+        const cfg = LINE_CONFIGS.find(c => c.line === row.line);
+        if (cfg && !cfg.active) return null;
+        if (uScope.lines !== 'ALL' && !uScope.lines.includes(row.line)) return null;
+        const filteredItems = row.items.map((it, iIdx) => ({ it, iIdx })).filter(({ it }) => {
+          if (uScope.category === 'PAD') return it.type === 'PAD';
+          if (uScope.category === 'HR') return it.type === 'HR';
+          return true;
+        });
+        if (filteredItems.length === 0) return null;
+        return { row, rIdx: row.rIdx, filteredItems };
+      }).filter(Boolean);
+
+      const mBox = document.getElementById('matrix-container');
+      mBox.className = `divide-y divide-slate-200 flex-1 lg:grid lg:grid-rows-${Math.max(1, visibleEntries.length)} min-h-0`;
+
+      let cWait = 0, cSeq = 0, cDone = 0, cDanger = 0;
+      const html = visibleEntries.map(({ row, rIdx, filteredItems }) => {
+        const cards = filteredItems.map(({ it, iIdx }) => {
+          const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
+          const code = eff.code, elapsed = eff.elapsed;
+          if (code === 'WAIT') cWait++;
+          else if (code === 'SEQ_DONE') cSeq++;
+          else if (code === 'DONE') cDone++;
+          else if (code === 'OVER_90' || code === 'OVER_150') cDanger++;
+          const st = statusBadge(code, elapsed);
+          if (code === 'NONE') st.tag = lineSlotState(row);
+
+          const pct = code === 'DONE' ? 100 : (code === 'NONE' ? 0 : Math.min(100, Math.round((elapsed / shipLimitMin) * 100)));
+          const barColor = code === 'DONE' ? 'bg-emerald-500'
+            : (code === 'OVER_90' || code === 'OVER_150') ? 'bg-rose-600'
+            : code === 'SEQ_DONE' ? 'bg-amber-400'
+            : code === 'WAIT' ? 'bg-blue-500' : 'bg-slate-200';
+
+          let actionBtn = '';
+          if (code === 'WAIT' || code === 'OVER_90') {
+            actionBtn = canSeq
+              ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm lg:text-[11px] font-extrabold shadow-sm active:scale-95 transition">서열완료</button>`
+              : `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-slate-200 text-slate-400 text-sm lg:text-[11px] font-bold cursor-not-allowed">권한없음</button>`;
+          } else if (code === 'SEQ_DONE' || code === 'OVER_150') {
+            const shipBtn = canShip
+              ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="flex-1 min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm lg:text-[11px] font-extrabold shadow-sm active:scale-95 transition">출하완료</button>`
+              : `<span class="flex-1 py-1 text-center rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">출하대기</span>`;
+            const cancelBtn = (canSeq || canUndo)
+              ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="min-h-[48px] lg:min-h-0 px-3 lg:px-2 py-3 lg:py-1 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-sm lg:text-[11px] font-extrabold">취소</button>`
+              : '';
+            actionBtn = `<div class="mt-1 flex gap-1">${shipBtn}${cancelBtn}</div>`;
+          } else if (code === 'DONE') {
+            actionBtn = `<div class="mt-1 flex items-center justify-between gap-1">
+              <span class="text-[10px] font-mono-code font-bold text-emerald-700">종료 ${it.inAt}</span>
+              ${canUndo
+                ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="min-h-[48px] lg:min-h-0 px-3 lg:px-1.5 py-2.5 lg:py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 text-xs lg:text-[10px] font-bold">취소</button>`
+                : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-bold">완료</span>`}
+            </div>`;
+          } else {
+            actionBtn = `<div class="mt-1 py-0.5 text-center text-[10px] font-bold text-slate-400">${st.tag}</div>`;
+          }
+
+          return `
+            <div onclick="openDetail(${rIdx}, ${iIdx})" role="button" tabindex="0"
+              class="px-2 py-1.5 rounded-lg border text-left transition hover:shadow cursor-pointer flex flex-col justify-between ${st.cls}">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="font-extrabold text-xs truncate">${it.name}</span>
+                  <span class="px-1 py-0.2 rounded text-[10px] font-bold shrink-0 ${st.tagCls}">${st.tag}</span>
+                </div>
+                <div class="mt-0.5 text-[10px] font-mono-code opacity-85 flex justify-between">
+                  <span>${it.ver > 0 ? 'v' + it.ver : '-'}</span>
+                  <span class="font-bold">${it.qty > 0 ? it.qty + ' EA' : '-'}</span>
+                </div>
+                <div class="mt-0.5 w-full h-1 rounded-full bg-slate-200/80 overflow-hidden">
+                  <div class="h-full ${barColor}" style="width:${pct}%"></div>
+                </div>
+              </div>
+              ${actionBtn}
+            </div>
+          `;
+        }).join('');
+
+        const rowHolBadge = isHolidayActiveFor(row.line, row.srcDate, row.srcSlot) ? `<span class="ml-1 px-1 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">휴무/제외</span>` : '';
+        const subInfo = activeDay === 'PREV_LATEST'
+          ? `<span class="inline-block px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-extrabold font-mono-code">${row.srcDate.slice(5)} ${row.srcSlot}</span>`
+          : `<div class="text-[10px] text-slate-500 font-mono-code">ERP ${row.erp}</div>`;
+
+        return `
+          <div class="px-3 py-1.5 flex flex-col lg:flex-row lg:items-center gap-2 hover:bg-slate-50/70">
+            <div class="w-28 shrink-0">
+              <div class="text-xs font-extrabold text-slate-900">${row.line}${rowHolBadge}</div>
+              ${subInfo}
+            </div>
+            <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">${cards}</div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('matrix-container').innerHTML = html;
+      const activeTotal = cWait + cSeq + cDone + cDanger;
+      const pct = activeTotal > 0 ? Math.round((cDone / activeTotal) * 100) : 0;
+      const progEl = document.getElementById('kpi-progress');
+      if (progEl) progEl.textContent = `${pct}% (${cDone}/${activeTotal})`;
+      const totEl = document.getElementById('kpi-total');
+      if (totEl) totEl.textContent = `${activeTotal}건`;
+      document.getElementById('kpi-wait').textContent = `${cWait}건`;
+      document.getElementById('kpi-seqdone').textContent = `${cSeq}건`;
+      document.getElementById('kpi-done').textContent = `${cDone}건`;
+      document.getElementById('kpi-danger').textContent = `${cDanger}건`;
+    }
+
+    function openDetail(rIdx, iIdx) {
+      const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
+      const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
+      document.getElementById('detail-title').textContent = `${row.line} (${row.car}) · ${it.name} (${row.srcDate} ${row.srcSlot})`;
+      const alcRows = it.qty > 0 ? `
+        <tr class="border-b border-slate-200"><td class="px-3 py-2 font-mono-code">0001 ~ 0025</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F4A12</td><td class="px-3 py-2 text-right font-bold">25 EA</td></tr>
+        <tr class="border-b border-slate-200"><td class="px-3 py-2 font-mono-code">0026 ~ 0055</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F4B08</td><td class="px-3 py-2 text-right font-bold">30 EA</td></tr>
+        <tr><td class="px-3 py-2 font-mono-code">0056 ~ 00${it.qty}</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F9C01</td><td class="px-3 py-2 text-right font-bold">${it.qty - 55} EA</td></tr>
+      ` : `<tr><td colspan="3" class="px-3 py-4 text-center text-slate-400">해당 회차 ERP 오더 데이터가 없습니다.</td></tr>`;
+
+      document.getElementById('detail-body').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">오더번호 (버전)</span><strong class="font-mono-code">${it.orderNo} ${it.ver > 0 ? '(v' + it.ver + ')' : ''}</strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">차종 / ERP코드</span><strong>${row.car} · ${row.erp}</strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">총 지시 수량</span><strong class="text-blue-700">${it.qty} EA</strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">ERP 배포시각</span><strong class="font-mono-code">${it.deploy}</strong></div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><span class="text-amber-800 block">서열 완료 (90분 기준)</span><strong class="font-mono-code">${it.seqAt} (${it.seqBy})</strong></div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><span class="text-emerald-800 block">출하 완료 (150분 기준)</span><strong class="font-mono-code">${it.inAt} (${it.inBy})</strong></div>
+        </div>
+
+        <div class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">경과 시간 (비가동 00:10~06:45 제외): <span class="text-slate-900 font-extrabold">${eff.elapsed}분</span></div>
+        ${it.history && it.history.length ? `<div class="p-3 rounded-xl bg-slate-100 text-xs space-y-1"><div class="font-bold text-slate-700">변경·처리 이력</div>${it.history.map(h => `<div>• ${h}</div>`).join('')}</div>` : ''}
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-100 px-3 py-2 text-xs font-extrabold text-slate-700 border-b border-slate-200">ERP 시트사양(ALC) 순번별 요약</div>
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr><th class="px-3 py-1.5">시트오더순번</th><th class="px-3 py-1.5">시트사양(ALC)</th><th class="px-3 py-1.5 text-right">수량</th></tr>
+            </thead>
+            <tbody>${alcRows}</tbody>
+          </table>
+        </div>
+
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">닫기</button>
+        </div>
+      `;
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+    function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); }
+
+    let holStartSlot = '22:10';
+    let holEndSlot = '15:30';
+    let holAllLines = true;
+    let holSelectedLines = [];
+
+    function renderCalendarTab() {
+      const grid = document.getElementById('overtime-line-grid');
+      if (grid) {
+        const satDate = getSelectedSaturday();
+        const dayOfWeek = satDate ? new Date(satDate + 'T12:00:00').getDay() : -1;
+        grid.innerHTML = OVERTIME_LINES.map((o, idx) => {
+          const saved = OVERTIME_BY_DATE[satDate] ? OVERTIME_BY_DATE[satDate][o.line] : undefined;
+          const on = dayOfWeek === 0 ? saved === true : saved !== false;
+          const label = !isWeekendStr(satDate) ? '토/일을 선택' : (dayOfWeek === 0 ? (on ? '일요 특근 ON' : '일요 기본 휴무') : (saved === undefined ? '미설정 (특근 간주)' : (on ? '특근 ON' : '휴무')));
+          return `
+          <button type="button" onclick="toggleOvertime(${idx})" class="p-2.5 rounded-xl border text-left transition ${on ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200'}">
+            <div class="text-xs font-extrabold text-slate-900">${o.line}</div>
+            <div class="text-[10px] font-bold mt-1 ${on ? 'text-blue-700' : 'text-slate-500'}">${label}</div>
+          </button>`;
+        }).join('');
+      }
+
+      const startBtns = document.getElementById('hol-start-slot-btns');
+      if (startBtns) {
+        startBtns.innerHTML = SLOTS.map(s => `
+          <button type="button" onclick="holStartSlot='${s.id}'; renderCalendarTab();"
+            class="px-2 py-1.5 rounded-lg text-[10px] font-extrabold border transition ${holStartSlot === s.id ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+            ${s.label}
+          </button>
+        `).join('');
+      }
+
+      const endBtns = document.getElementById('hol-end-slot-btns');
+      if (endBtns) {
+        endBtns.innerHTML = SLOTS.map(s => `
+          <button type="button" onclick="holEndSlot='${s.id}'; renderCalendarTab();"
+            class="px-2 py-1.5 rounded-lg text-[10px] font-extrabold border transition ${holEndSlot === s.id ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+            ${s.label}
+          </button>
+        `).join('');
+      }
+
+      const lineBtns = document.getElementById('hol-target-line-btns');
+      if (lineBtns) {
+        const activeLines = LINE_CONFIGS.filter(c => c.active).map(c => c.line);
+        lineBtns.innerHTML = `
+          <button type="button" onclick="holAllLines=true; holSelectedLines=[]; renderCalendarTab();"
+            class="px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${holAllLines ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'}">
+            전체 라인
+          </button>
+          ${activeLines.map(ln => {
+            const active = !holAllLines && holSelectedLines.includes(ln);
+            return `<button type="button" onclick="toggleHolLine('${ln}')"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">
+              ${ln}
+            </button>`;
+          }).join('')}
+        `;
+      }
+
+      const list = document.getElementById('holiday-range-list');
+      if (list) {
+        list.innerHTML = HOLIDAY_RANGES.map((h, idx) => `
+          <div class="px-4 py-2.5 flex items-center justify-between">
+            <div><span class="font-mono-code font-bold text-slate-900">${h.start} ~ ${h.end}</span> <span class="ml-2 px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-bold text-[10px]">${h.target}</span></div>
+            <button type="button" onclick="removeHoliday(${idx})" class="text-rose-600 hover:underline font-bold">삭제</button>
+          </div>
+        `).join('');
+      }
+    }
+    function toggleHolLine(ln) {
+      holAllLines = false;
+      if (holSelectedLines.includes(ln)) {
+        holSelectedLines = holSelectedLines.filter(x => x !== ln);
+        if (holSelectedLines.length === 0) holAllLines = true;
+      } else {
+        holSelectedLines.push(ln);
+      }
+      renderCalendarTab();
+    }
+    function toggleOvertime(idx) {
+      if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
+      const dt = getSelectedSaturday();
+      if (!isWeekendStr(dt)) return alert('주말(토요일 또는 일요일) 날짜를 선택해 주세요.');
+      const dayOfWeek = new Date(dt + 'T12:00:00').getDay();
+      const line = OVERTIME_LINES[idx].line;
+      if (!OVERTIME_BY_DATE[dt]) OVERTIME_BY_DATE[dt] = {};
+      const curOn = dayOfWeek === 0 ? OVERTIME_BY_DATE[dt][line] === true : OVERTIME_BY_DATE[dt][line] !== false;
+      const next = !curOn;
+      OVERTIME_BY_DATE[dt][line] = next;
+      addAuditLog('특근 변경', `[${dt}] ${line} ${dayOfWeek === 0 ? '일요' : '토요'} 특근 ${next ? 'ON' : 'OFF'}`);
+      renderCalendarTab();
+      renderMatrix();
+    }
+    function handleCalendarAdd() {
+      if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
+      const sd = document.getElementById('hol-start-date').value;
+      const ed = document.getElementById('hol-end-date').value;
+      if (!sd || !ed) return alert('시작 날짜와 종료 날짜를 선택해주세요.');
+      const targetStr = holAllLines ? '전체 라인' : holSelectedLines.join(', ');
+      const s = `${sd} ${holStartSlot}`;
+      const e = `${ed} ${holEndSlot}`;
+      HOLIDAY_RANGES.push({ start: s, end: e, target: targetStr });
+      addAuditLog('휴무 등록', `${s} ~ ${e} (${targetStr}) 비가동 구간 추가`);
+      renderCalendarTab();
+      renderMatrix();
+    }
+    function removeHoliday(idx) {
+      if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
+      HOLIDAY_RANGES.splice(idx, 1);
+      renderCalendarTab();
+      renderMatrix();
+    }
+
+    function renderLineConfigTab() {
+      const tbody = document.getElementById('line-config-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = LINE_CONFIGS.map((c, idx) => `
+        <tr class="${c.active ? '' : 'bg-slate-50 text-slate-400'}">
+          <td class="px-3 py-2.5 font-bold">${c.line}</td>
+          <td class="px-3 py-2.5 font-mono-code">${c.erp}</td>
+          <td class="px-3 py-2.5">${c.pad}</td>
+          <td class="px-3 py-2.5">${c.hr}</td>
+          <td class="px-3 py-2.5 text-center">
+            <button type="button" onclick="toggleLineConfig(${idx})" class="px-2.5 py-1 rounded font-bold text-[11px] ${c.active ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
+              ${c.active ? '사용중 (ON)' : '제외됨 (OFF)'}
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    function toggleLineConfig(idx) {
+      if (!hasPerm('canLineConfig')) return alert('라인 · 품목 확장 설정 권한이 없습니다.');
+      LINE_CONFIGS[idx].active = !LINE_CONFIGS[idx].active;
+      addAuditLog('라인 설정', `${LINE_CONFIGS[idx].line} 관제 ${LINE_CONFIGS[idx].active ? '활성화' : '제외'}`);
+      renderLineConfigTab();
+      renderMatrix();
+    }
+    function handleLineAdd() {
+      if (!hasPerm('canLineConfig')) return alert('라인 · 품목 확장 설정 권한이 없습니다.');
+      const line = prompt('추가할 라인명을 입력하세요 (예: 33라인):');
+      if (!line) return;
+      const erp = prompt('ERP 매핑 코드를 입력하세요 (예: 3-3):', '3-3') || '-';
+      LINE_CONFIGS.push({ line, erp, pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R', active: true });
+      addAuditLog('라인 추가', `신규 라인 ${line} (ERP ${erp}) 등록`);
+      renderLineConfigTab();
+      renderMatrix();
+    }
+
+    function playOneBeep() {
+      if (!document.getElementById('sound-enable-chk').checked) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(720, ctx.currentTime);
+        o.frequency.setValueAtTime(540, ctx.currentTime + 0.18);
+        g.gain.setValueAtTime(0.16, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.38);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime); o.stop(ctx.currentTime + 0.4);
+      } catch(e) {}
+    }
+    function stopAlarmEffects() {
+      if (alarmBeepTimer) { clearInterval(alarmBeepTimer); alarmBeepTimer = null; }
+      if (alarmCountdownTimer) { clearInterval(alarmCountdownTimer); alarmCountdownTimer = null; }
+      if (alarmAutoStopTimer) { clearTimeout(alarmAutoStopTimer); alarmAutoStopTimer = null; }
+      document.getElementById('alarm-flash-overlay').classList.add('hidden');
+      document.getElementById('alarm-countdown-badge').textContent = '해제됨';
+      document.getElementById('alarm-countdown-badge').className = 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-xs font-mono-code font-bold shrink-0';
+    }
+    function acknowledgeAlert() {
+      if (!hasPerm('canAckAlert')) return alert('경보 해제 권한이 없습니다.');
+      addAuditLog('경보 해제', `${getCurrentUser().id} 계정이 경보 팝업을 확인 해제함`);
+      stopAlarmEffects();
+      closeAlertModal();
+    }
+    function triggerAlarmDemo(kind) {
+      if (operationMode !== 'OFFICIAL') {
+        return alert('현재 [시범 운영(무음)] 상태입니다.\n초과 색상만 표시되며 경보 팝업·경고음은 울리지 않습니다.\n\nADMIN 계정 로그인 → 설정 화면 → [전체 사용자 정식 전환]을 누르면 전체 사용자에게 경보가 작동합니다.');
+      }
+      stopAlarmEffects();
+      remainingSec = 60;
+      document.getElementById('alarm-flash-overlay').classList.remove('hidden');
+      document.getElementById('alarm-countdown-badge').textContent = `경보중 (${remainingSec}초)`;
+      document.getElementById('alarm-countdown-badge').className = 'px-2.5 py-1 rounded-lg bg-slate-950/40 text-xs font-mono-code font-extrabold shrink-0';
+
+      playOneBeep();
+      alarmBeepTimer = setInterval(playOneBeep, 1200);
+      alarmCountdownTimer = setInterval(() => {
+        remainingSec = Math.max(0, remainingSec - 1);
+        document.getElementById('alarm-countdown-badge').textContent = `경보중 (${remainingSec}초)`;
+      }, 1000);
+      alarmAutoStopTimer = setTimeout(() => {
+        stopAlarmEffects();
+        document.getElementById('alarm-status-desc').innerHTML =
+          '<span class="text-rose-700 font-bold">1분간 해제가 없어 경고음과 점멸이 자동 정지되었습니다.</span>';
+      }, 60000);
+
+      const rows = getActiveMatrixRows();
+      if (kind === 'VERSION') {
+        document.getElementById('alert-kicker').textContent = 'ERP 시트오더버전 변경 감지';
+        document.getElementById('alert-heading').textContent = '시트오더버전이 추가(변경)되었습니다!';
+        const verList = [];
+        rows.forEach(r => r.items.forEach(it => {
+          if (!isItemInUserScope(r.line, it)) return;
+          if (it.ver > 1) verList.push({ line: r.line, name: it.name, orderNo: it.orderNo, ver: it.ver, status: it.status });
+        }));
+        document.getElementById('alert-modal-list').innerHTML = verList.length === 0
+          ? '<div class="p-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-600">담당 범위 내 버전 상승(v2+) 항목이 없습니다.</div>'
+          : verList.map(v => `
+              <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between text-xs">
+                <div><strong class="text-indigo-900">${v.line} · ${v.name}</strong> <span class="text-slate-600">(${v.orderNo} · v${v.ver})</span></div>
+                <span class="px-2 py-0.5 rounded bg-indigo-600 text-white font-extrabold">${v.status === 'WAIT' ? '미완료 재확인' : '버전업 반영'}</span>
+              </div>`).join('');
+      } else {
+        document.getElementById('alert-kicker').textContent = '결품 위험 경보 (10분 단위 반복 알림)';
+        document.getElementById('alert-heading').textContent = '서열 · 출하 미완료 초과 발생!';
+        const alerts = [];
+        rows.forEach(r => r.items.forEach(it => {
+          if (!isItemInUserScope(r.line, it)) return;
+          const e = effectiveStatus(it, r.line, r.srcDate, r.srcSlot);
+          if (e.code === 'OVER_90' || e.code === 'OVER_150') alerts.push({ line: r.line, name: it.name, status: e.code, elapsed: e.elapsed, srcDate: r.srcDate, srcSlot: r.srcSlot });
+        }));
+        document.getElementById('alert-modal-list').innerHTML = alerts.length === 0
+          ? '<div class="p-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-600">담당 범위 내 초과 항목이 모두 완료되었습니다.</div>'
+          : alerts.map(a => `
+              <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs">
+                <div><strong class="text-rose-800">${a.line} · ${a.name}</strong> <span class="text-slate-500">(${a.srcDate} ${a.srcSlot})</span></div>
+                <span class="px-2 py-0.5 rounded bg-rose-600 text-white font-extrabold">${a.status === 'OVER_90' ? '서열 90분 초과' : '출하 150분 초과'} (${a.elapsed}분)</span>
+              </div>`).join('');
+      }
+      document.getElementById('alert-popup-modal').classList.remove('hidden');
+    }
+
+    function closeAlertModal() { document.getElementById('alert-popup-modal').classList.add('hidden'); }
+    function openMissingModal() {
+      const rows = getActiveMatrixRows();
+      const pick = state => rows.filter(r => lineSlotState(r) === state).map(r => `${r.line}(${r.erp})`);
+      const missingLines = pick('미수신'), pendingLines = pick('배포 전');
+      const offLines = [...pick('오더없음'), ...pick('휴무'), ...pick('제외')];
+      const slotLabel = activeDay === 'PREV_LATEST' ? '이전 최종' : `${activeSlot} 회차`;
+      document.getElementById('missing-order-body').innerHTML = `
+        <p class="text-sm font-bold text-slate-800"><span class="text-amber-600">${slotLabel}</span> 기준 ERP 오더 수신 상태입니다.</p>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+          <div><b>미수신 라인:</b> ${missingLines.length ? missingLines.join(', ') : '없음'}</div>
+          <div><b>배포 전:</b> ${pendingLines.length ? pendingLines.join(', ') : '없음'}</div>
+          <div class="text-slate-500"><b>오더없음·휴무·제외:</b> ${offLines.length ? offLines.join(', ') : '없음'}</div>
+        </div>
+        <p class="text-xs text-slate-500">특근 취소, 휴무, 또는 고객사 오더 지연 여부를 확인 후 아래 버튼을 눌러주세요.</p>`;
+      document.getElementById('missing-order-modal').classList.remove('hidden');
+    }
+    function confirmMissingOrder() {
+      addAuditLog('미수신 확인', `${activeSlot} 회차 오더 미수신 담당자 확인 완료`);
+      document.getElementById('missing-order-modal').classList.add('hidden');
+    }
+
+    function switchTab(t) {
+      if (t === 'settings' && getCurrentUser().role !== 'ADMIN') return;
+      currentTab = t;
+      ['dashboard', 'logs', 'calendar', 'config', 'settings'].forEach(k => {
+        const tabEl = document.getElementById('tab-' + k);
+        tabEl.classList.toggle('hidden', k !== t);
+        if (k === 'dashboard') tabEl.classList.toggle('lg:flex', k === t);
+        const btn = document.getElementById('nav-' + k);
+        if (k === 'settings') {
+          btn.className = k === t
+            ? 'w-full px-3.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
+            : 'w-full px-3.5 py-2.5 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10';
+          if (getCurrentUser().role !== 'ADMIN') btn.classList.add('hidden');
+        } else {
+          btn.className = k === t
+            ? 'w-full px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-between gap-2'
+            : 'w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-semibold text-sm flex items-center justify-between gap-2';
+        }
+      });
+    }
+
+    function initAuthSession() {
+      let savedId = null;
+      try { savedId = localStorage.getItem(SAVED_USER_KEY); } catch (e) {}
+      if (savedId && USERS.some(u => u.id === savedId)) {
+        currentUserId = savedId;
+        syncAuthUI();
+      } else {
+        currentUserId = null;
+        syncAuthUI();
+        openLoginModal(true);
+      }
+    }
+
+
+    const EXCEL_LINES = [
+      { id: '11', label: '11라인', erp: '1-1', car: 'NX4' },
+      { id: '12', label: '12라인', erp: '1-2', car: 'MQ4' },
+      { id: '21', label: '21라인', erp: '2-1', car: 'DL3' },
+      { id: '22', label: '22라인', erp: '2-2', car: 'CN7' },
+      { id: '22-3', label: '22-3라인', erp: '2-T', car: 'MV' },
+      { id: '31', label: '31라인', erp: '3-1', car: 'SX2' },
+      { id: '32', label: '32라인', erp: '3-2', car: 'GN7' }
+    ];
+    const EXCEL_SLOTS = [
+      { no: 1, time: '00:10' }, { no: 2, time: '08:50' }, { no: 3, time: '10:50' }, { no: 4, time: '13:30' },
+      { no: 5, time: '15:30' }, { no: 6, time: '17:30' }, { no: 7, time: '19:30' }, { no: 8, time: '22:10' }
+    ];
+    let selectedExcelLine = 'ALL';
+
+
+    function addMinutesHHMM(dateStr, hhmm, addMin) {
+      const d = new Date(`${dateStr}T${hhmm}:00`);
+      d.setMinutes(d.getMinutes() + addMin);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return { dateObj: d, label: `${hh}:${mm}` };
+    }
+
+    // 시안용 10분 단위(+10분~+50분) 라인별 마지막 순번 시뮬레이션 패턴
+    const DIST_SEQ_PATTERNS = {
+      '11라인': [42, 58, 58, 58, 58],
+      '12라인': [31, 44, 52, 52, 52],
+      '21라인': [19, 19, 27, 27, 27],
+      '22라인': [null, 24, 39, 46, 46],
+      '22-3라인': [null, null, null, null, null],
+      '31라인': [28, 36, 36, 36, 36],
+      '32라인': [null, null, 15, 29, 34]
+    };
+
+    function openOrderCompleteModal(forceSlot) {
+      const targetSlot = forceSlot || (activeDay === 'PREV_LATEST' ? '08:50' : activeSlot);
+      const rows = activeDay === 'PREV_LATEST' ? buildMatrixFor(TODAY_STR, targetSlot) : (forceSlot ? buildMatrixFor(TODAY_STR, targetSlot) : getActiveMatrixRows());
+      const offsets = [10, 20, 30, 40, 50];
+      const refRow = rows.find(x => x.srcDate && x.srcSlot) || { srcDate: TODAY_STR, srcSlot: targetSlot };
+      const baseDate = refRow.srcDate || TODAY_STR;
+      const baseSlot = refRow.srcSlot || targetSlot;
+      const checkpoints = offsets.map(m => ({ min: m, ...addMinutesHHMM(baseDate, baseSlot, m) }));
+
+      let activeCount = 0, receivedCount = 0, waitingCount = 0;
+      const tableRows = LINE_CONFIGS.map(cfg => {
+        const r = rows.find(x => x.line === cfg.line);
+        const state = !cfg.active ? '제외' : (r ? lineSlotState(r) : '미수신');
+        if (cfg.active && state !== '휴무') activeCount++;
+        if (state === '수신') receivedCount++;
+        if (state === '미수신') waitingCount++;
+
+        const snapMap = window.LIVE_DIST_SNAPSHOTS?.[baseDate]?.[baseSlot] || {};
+        const pattern = [10, 20, 30, 40, 50].map(m => {
+          const cpObj = snapMap[`plus_${m}`];
+          if (!cpObj || !cpObj.lines) return null;
+          const v = cpObj.lines[cfg.line];
+          return v !== undefined && v !== null ? Number(v) : null;
+        });
+        const statusBadgeHtml =
+          state === '제외' ? '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">제외</span>' :
+          state === '휴무' ? '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">휴무</span>' :
+          state === '배포 전' ? '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">배포 전</span>' :
+          state === '오더없음' ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">오더없음</span>' :
+          state === '미수신' ? '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">미수신</span>' :
+          '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">수신중/완료</span>';
+
+        const cells = checkpoints.map((cp, idx) => {
+          if (!cfg.active || state === '휴무') {
+            return `<td class="px-2 py-2.5 text-center text-slate-300 font-mono-code">-</td>`;
+          }
+          if (cp.dateObj > simNow) {
+            return `<td class="px-2 py-2.5 text-center text-[11px] text-slate-400 font-semibold">대기</td>`;
+          }
+          if (state === '배포 전' || state === '미수신' || state === '오더없음') {
+            return `<td class="px-2 py-2.5 text-center text-slate-400 font-mono-code">-</td>`;
+          }
+          const val = pattern[idx];
+          if (val == null) {
+            return `<td class="px-2 py-2.5 text-center text-[11px] text-rose-500 font-bold">미배포</td>`;
+          }
+          const prevVal = idx > 0 ? pattern[idx - 1] : null;
+          const increased = prevVal === null || val > prevVal;
+          const seqTxt = String(val).padStart(3, '0') + '번';
+          if (increased) {
+            const diff = prevVal === null ? '최초' : `+${val - prevVal}`;
+            return `<td class="px-2 py-2.5 text-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-mono-code font-extrabold text-xs">${seqTxt}<span class="text-[9px] text-sky-600 font-bold">${diff}</span></span></td>`;
+          }
+          return `<td class="px-2 py-2.5 text-center font-mono-code font-bold text-slate-500 text-xs">${seqTxt}</td>`;
+        }).join('');
+
+        return `
+          <tr class="border-b border-slate-100 hover:bg-slate-50">
+            <td class="px-3 py-2.5 font-extrabold text-slate-900 whitespace-nowrap">${cfg.line}</td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">${statusBadgeHtml}</td>
+            ${cells}
+          </tr>`;
+      }).join('');
+
+      const reachedCount = checkpoints.filter(cp => cp.dateObj <= simNow).length;
+      const slotInfo = `${baseDate} · ${baseSlot} 회차`;
+      const showExampleHint = reachedCount === 0;
+      document.getElementById('order-complete-title').textContent = `오더 배포 현황 · ${baseSlot} 회차 (10분 단위 마지막 순번)`;
+      document.getElementById('order-complete-body').innerHTML = `
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold text-sky-700">배포 기준 회차 (현재 시각 ${String(simNow.getHours()).padStart(2,'0')}:${String(simNow.getMinutes()).padStart(2,'0')})</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${slotInfo} <span class="text-xs font-semibold text-slate-500 ml-1">(+10분 ~ +50분 경과 추적)</span></div>
+          </div>
+          <div class="flex items-center gap-2">
+            ${showExampleHint ? `<button type="button" onclick="openOrderCompleteModal('08:50')" class="px-2.5 py-1 rounded-lg bg-white border border-sky-300 text-sky-700 hover:bg-sky-100 text-[11px] font-extrabold">08:50 회차(+50분 완료) 예시 보기</button>` : ''}
+            <span class="px-3 py-1 rounded-full bg-sky-700 text-white text-xs font-extrabold">${receivedCount} / ${activeCount} 라인 유입 확인</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2 text-left font-extrabold">라인</th>
+                <th class="px-2 py-2 text-center font-extrabold">상태</th>
+                ${checkpoints.map(cp => `<th class="px-2 py-2 text-center font-extrabold whitespace-nowrap">+${cp.min}분<div class="text-[10px] font-mono-code font-semibold text-slate-500">${cp.label}</div></th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>`;
+      document.getElementById('order-complete-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeOrderCompleteModal() {
+      document.getElementById('order-complete-modal').classList.add('hidden');
+    }
+
+    function openExcelDownloadModal() {
+      renderExcelModalControls();
+      document.getElementById('excel-dl-status').classList.add('hidden');
+      document.getElementById('excel-download-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeExcelDownloadModal() {
+      document.getElementById('excel-download-modal').classList.add('hidden');
+    }
+    function setExcelDateToday() {
+      document.getElementById('excel-order-date').value = TODAY_STR;
+    }
+    function selectExcelLine(lineId) {
+      selectedExcelLine = lineId;
+      renderExcelModalControls();
+    }
+    function renderExcelModalControls() {
+      const lineChoices = [{ id: 'ALL', label: '전체 라인' }, ...EXCEL_LINES];
+      const lBox = document.getElementById('excel-line-btns');
+      lBox.innerHTML = lineChoices.map(l => {
+        const active = l.id === selectedExcelLine;
+        return `<button type="button" onclick="selectExcelLine('${l.id}')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${active ? 'bg-[#0F294A] text-white border-[#0F294A] shadow' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">${l.label}</button>`;
+      }).join('');
+
+      const targetLabel = selectedExcelLine === 'ALL' ? '전체라인' : `${selectedExcelLine}라인`;
+      const sBox = document.getElementById('excel-slot-btns');
+      sBox.innerHTML = EXCEL_SLOTS.map(s => `
+        <button type="button" onclick="downloadOrderExcel('${selectedExcelLine}', '${s.time}')" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-left transition group">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-slate-900">${s.no}회차 (${s.time})</span>
+            <i data-lucide="download" class="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600"></i>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-0.5">${targetLabel} 오더 받기</div>
+        </button>
+      `).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+    function downloadSelectedLineAllSlots() {
+      downloadOrderExcel(selectedExcelLine, 'ALL');
+    }
+    function formatKoreanTimeLabel(dateStr, timeStr) {
+      const [hhStr, mmStr] = timeStr.split(':');
+      const hh = parseInt(hhStr, 10);
+      const ampm = hh < 12 ? '오전' : '오후';
+      const h12 = hh === 0 ? 12 : (hh > 12 ? hh - 12 : hh);
+      return `${dateStr} ${ampm} ${h12}:${mmStr}:17`;
+    }
+
+    function buildSampleOrderRows(dateStr, lineFilter, timeFilter) {
+      const lines = lineFilter === 'ALL' ? EXCEL_LINES : EXCEL_LINES.filter(l => l.id === lineFilter);
+      const slots = timeFilter === 'ALL' ? EXCEL_SLOTS : EXCEL_SLOTS.filter(s => s.time === timeFilter);
+      const rows = [];
+      const alcs = ['B6BY', 'B6BS', 'B1JZ', 'B1LE', 'B6CA', 'B6CC', 'C5CD', 'CA4A'];
+      let seq = 1;
+      lines.forEach((l, li) => {
+        const [factoryCode, lineCode] = l.erp.split('-');
+        slots.forEach((s, si) => {
+          for (let k = 0; k < 3; k++) {
+            rows.push({
+              '시트오더일자': dateStr,
+              '시트공장코드': Number(factoryCode) || factoryCode,
+              '시트라인코드': isNaN(Number(lineCode)) ? lineCode : Number(lineCode),
+              '시트오더번호': dateStr.replace(/-/g, '') + '-' + String((si + 1) * 2).padStart(3, '0'),
+              '시트오더버전': 1,
+              '시트오더순번': seq++,
+              '시트사양(ALC)': alcs[(li + si + k) % alcs.length],
+              '수량': k + 1,
+              '차종': l.car,
+              '생성일': formatKoreanTimeLabel(dateStr, s.time)
+            });
+          }
+        });
+      });
+      return rows;
+    }
+    function downloadOrderExcel(lineFilter, timeFilter) {
+      const dateStr = document.getElementById('excel-order-date').value || TODAY_STR;
+      const rows = buildSampleOrderRows(dateStr, lineFilter, timeFilter);
+      const lineTag = lineFilter === 'ALL' ? '전체라인' : `${lineFilter}라인`;
+      const timeTag = timeFilter === 'ALL' ? '전체회차' : timeFilter.replace(':', '');
+      const filename = `서연씨엔에프_2시간오더_${dateStr}_${lineTag}_${timeTag}.xlsx`;
+
+      if (window.XLSX) {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '2시간오더');
+        XLSX.writeFile(wb, filename);
+      } else {
+        const headers = Object.keys(rows[0]);
+        const csv = [headers.join(','), ...rows.map(r => headers.map(h => `"${r[h]}"`).join(','))].join('\n');
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename.replace('.xlsx', '.csv');
+        a.click();
+      }
+      const st = document.getElementById('excel-dl-status');
+      document.getElementById('excel-dl-status-text').textContent = `다운로드 완료: ${filename} (${rows.length}건)`;
+      st.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    renderSlots();
+    initAuthSession();
+    if (window.lucide) lucide.createIcons();
+  </script>
+
+  <script>
+    function saveSystemSettingsToFirebase() {
+      if (window.fbRootRef) {
+        window.fbRootRef.child('settings').set({
+          seqLimitMin: seqLimitMin,
+          shipLimitMin: shipLimitMin,
+          updatedAt: new Date().toISOString()
+        });
+      }
+      alert('시스템 설정이 저장되었습니다.');
+    }
+
+    (function initStage2Firebase() {
+      const cfg = window.SEOYON_FIREBASE_CONFIG;
+      const banner = document.getElementById('fb-mode-banner');
+      const pill = document.getElementById('live-status-pill');
+
+      // 실시간 시계 동기화 (30초마다 갱신)
+      function updateWallClock() {
+        simNow = new Date();
+        const p = n => String(n).padStart(2, '0');
+        const el = document.getElementById('sim-clock-side');
+        if (el) el.textContent = `시각: ${simNow.getFullYear()}-${p(simNow.getMonth()+1)}-${p(simNow.getDate())} ${p(simNow.getHours())}:${p(simNow.getMinutes())}`;
+        if (typeof renderMatrix === 'function') renderMatrix();
+      }
+      updateWallClock();
+      setInterval(updateWallClock, 30000);
+
+      const isConfigured = cfg && cfg.databaseURL && !cfg.databaseURL.includes('YOUR_PROJECT_ID') && !cfg.apiKey.includes('YOUR_NEW_FIREBASE');
+      if (!isConfigured || !window.firebase) {
+        if (banner) banner.innerHTML = '<b>Firebase 미설정:</b> <code>web/firebase_config.js</code>에 신규 Firebase 주소를 입력하세요.';
+        if (pill) { pill.textContent = 'Firebase 미설정'; pill.className = 'px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-black'; }
+        return;
+      }
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
+        const db = firebase.database();
+        const rootRef = db.ref('seoyoncnf_monitor');
+        window.fbRootRef = rootRef;
+        if (banner) banner.innerHTML = '<b>실시간 DB 연동:</b> <span class="text-emerald-300">Firebase 연결됨</span>';
+        if (pill) { pill.textContent = '실시간 운영 중'; pill.className = 'px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-black'; }
+
+        let listenersBound = false;
+        function bindFirebaseListeners() {
+          if (listenersBound) return;
+          listenersBound = true;
+          const onErr = (err) => {
+            if (banner) banner.innerHTML = '<b>DB 읽기 권한 오류:</b> 로그인 필요 (' + (err.code || err.message) + ')';
+            if (pill) { pill.textContent = '로그인 필요'; pill.className = 'px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black'; }
+          };
+          rootRef.child('collector_heartbeat').on('value', snap => {
+            const hb = snap.val();
+            if (!hb) return;
+            const syncEl = document.getElementById('erp-last-sync');
+            if (syncEl && hb.last_success_at) {
+              syncEl.textContent = '동기화: ' + String(hb.last_success_at).slice(11, 19);
+            }
+          }, onErr);
+
+          rootRef.child('dist_snapshots').on('value', snap => {
+            window.LIVE_DIST_SNAPSHOTS = snap.val() || {};
+          }, onErr);
+
+          rootRef.child('orders').on('value', snap => {
+            window.LIVE_ORDERS = snap.val() || {};
+            refreshAllSlotsFromLive();
+          }, onErr);
+
+          rootRef.child('status_overrides').on('value', snap => {
+            window.LIVE_STATUS_OVERRIDES = snap.val() || {};
+            refreshAllSlotsFromLive();
+          }, onErr);
+        }
+
+        firebase.auth().onAuthStateChanged(user => {
+          if (user) {
+            if (banner) banner.innerHTML = '<b>실시간 DB 연동:</b> <span class="text-emerald-300">Firebase 인증 · 연결됨</span>';
+            if (pill) { pill.textContent = '실시간 운영 중'; pill.className = 'px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-black'; }
+            bindFirebaseListeners();
+          } else {
+            if (banner) banner.innerHTML = '<b>Firebase 로그인 필요:</b> 우측/상단에서 계정 로그인을 해 주세요.';
+            if (pill) { pill.textContent = '로그인 필요'; pill.className = 'px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black'; }
+            if (typeof openLoginModal === 'function') openLoginModal(true);
+          }
+        });
+
+        window.pushStage2StatusToFirebase = function(dateStr, slotStr, lineName, itemName, payload) {
+          rootRef.child(`status_overrides/${dateStr}/${slotStr}/${safeFbKey(lineName)}/${safeFbKey(itemName)}`).set(payload);
+        };
+
+        const origReq = window.requestImmediateCollect;
+        window.requestImmediateCollect = function() {
+          rootRef.child('sync_requests/immediate').set({
+            requestedAt: new Date().toISOString(),
+            requestedBy: currentUserId || 'USER'
+          });
+          if (typeof origReq === 'function') origReq();
+        };
+      } catch (e) {
+        if (banner) banner.innerHTML = '<b>Firebase 연결 오류:</b> ' + e.message;
+        if (pill) { pill.textContent = 'DB 연결 오류'; pill.className = 'px-2 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-black'; }
+      }
+    })();
+  </script>
+</body>
+</html>
