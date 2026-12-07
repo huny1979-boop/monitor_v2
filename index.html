@@ -804,7 +804,19 @@
       { id: '15:30', label: '5회차 15:30' }, { id: '17:30', label: '6회차 17:30' },
       { id: '19:30', label: '7회차 19:30' }, { id: '22:10', label: '8회차 22:10' }
     ];
-    let activeSlot = '08:50';
+    function getDefaultSlotForNow() {
+      const now = new Date();
+      const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const liveToday = window.LIVE_ORDERS?.[TODAY_STR];
+      if (liveToday) {
+        const received = [...SLOTS].reverse().find(s => liveToday[s.id] && Object.keys(liveToday[s.id]).length > 0);
+        if (received) return received.id;
+      }
+      const past = [...SLOTS].reverse().find(s => s.id <= hm);
+      return past ? past.id : SLOTS[0].id;
+    }
+    let userPickedSlot = false;
+    let activeSlot = getDefaultSlotForNow();
     let currentTab = 'dashboard';
     let operationMode = 'PILOT';
     let officialSwitchedAt = null;
@@ -1646,6 +1658,7 @@
     }
 
     function selectDaySlot(day, slotId, dateStr) {
+      userPickedSlot = true;
       activeDay = day;
       activeSlot = slotId;
       if (dateStr) activePrevDate = dateStr;
@@ -1945,12 +1958,6 @@
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
       const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
       document.getElementById('detail-title').textContent = `${row.line} (${row.car}) · ${it.name} (${row.srcDate} ${row.srcSlot})`;
-      const alcRows = it.qty > 0 ? `
-        <tr class="border-b border-slate-200"><td class="px-3 py-2 font-mono-code">0001 ~ 0025</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F4A12</td><td class="px-3 py-2 text-right font-bold">25 EA</td></tr>
-        <tr class="border-b border-slate-200"><td class="px-3 py-2 font-mono-code">0026 ~ 0055</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F4B08</td><td class="px-3 py-2 text-right font-bold">30 EA</td></tr>
-        <tr><td class="px-3 py-2 font-mono-code">0056 ~ 00${it.qty}</td><td class="px-3 py-2 font-mono-code font-bold">${row.car}F9C01</td><td class="px-3 py-2 text-right font-bold">${it.qty - 55} EA</td></tr>
-      ` : `<tr><td colspan="3" class="px-3 py-4 text-center text-slate-400">해당 회차 ERP 오더 데이터가 없습니다.</td></tr>`;
-
       document.getElementById('detail-body').innerHTML = `
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">오더번호 (버전)</span><strong class="font-mono-code">${it.orderNo} ${it.ver > 0 ? '(v' + it.ver + ')' : ''}</strong></div>
@@ -1963,15 +1970,6 @@
 
         <div class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">경과 시간 (비가동 00:10~06:45 제외): <span class="text-slate-900 font-extrabold">${eff.elapsed}분</span></div>
         ${it.history && it.history.length ? `<div class="p-3 rounded-xl bg-slate-100 text-xs space-y-1"><div class="font-bold text-slate-700">변경·처리 이력</div>${it.history.map(h => `<div>• ${h}</div>`).join('')}</div>` : ''}
-        <div class="rounded-xl border border-slate-200 overflow-hidden">
-          <div class="bg-slate-100 px-3 py-2 text-xs font-extrabold text-slate-700 border-b border-slate-200">ERP 시트사양(ALC) 순번별 요약</div>
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
-              <tr><th class="px-3 py-1.5">시트오더순번</th><th class="px-3 py-1.5">시트사양(ALC)</th><th class="px-3 py-1.5 text-right">수량</th></tr>
-            </thead>
-            <tbody>${alcRows}</tbody>
-          </table>
-        </div>
 
         <div class="pt-1 flex justify-end gap-2">
           <button type="button" onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">닫기</button>
@@ -2578,6 +2576,9 @@
 
           rootRef.child('orders').on('value', snap => {
             window.LIVE_ORDERS = snap.val() || {};
+            if (!userPickedSlot && activeDay === 'TODAY') {
+              activeSlot = getDefaultSlotForNow();
+            }
             refreshAllSlotsFromLive();
           }, onErr);
 
