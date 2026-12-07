@@ -2504,44 +2504,120 @@
       return `${dateStr} ${ampm} ${h12}:${mmStr}:17`;
     }
 
-    function buildSampleOrderRows(dateStr, lineFilter, timeFilter) {
-      const lines = lineFilter === 'ALL' ? EXCEL_LINES : EXCEL_LINES.filter(l => l.id === lineFilter);
-      const slots = timeFilter === 'ALL' ? EXCEL_SLOTS : EXCEL_SLOTS.filter(s => s.time === timeFilter);
+    async function fetchRealOrderRowsForDate(dateStr) {
+      let dayRawRows = null;
+      if (window.fbRootRef) {
+        try {
+          const snap = await window.fbRootRef.child(`order_rows/${dateStr}`).once('value');
+          dayRawRows = snap.val();
+        } catch (e) {
+          console.warn('order_rows 조회 실패:', e);
+        }
+      }
+      let dayOrders = window.LIVE_ORDERS?.[dateStr] || null;
+      if (!dayOrders && window.fbRootRef) {
+        try {
+          const snap2 = await window.fbRootRef.child(`orders/${dateStr}`).once('value');
+          dayOrders = snap2.val();
+        } catch (e) {}
+      }
+      return { dayRawRows, dayOrders };
+    }
+
+    function buildRealOrderExportRows(dateStr, lineFilter, timeFilter, dayRawRows, dayOrders) {
+      const targetLines = lineFilter === 'ALL' ? EXCEL_LINES : EXCEL_LINES.filter(l => l.id === lineFilter);
+      const targetSlots = timeFilter === 'ALL' ? EXCEL_SLOTS : EXCEL_SLOTS.filter(s => s.time === timeFilter);
+      const lineLabelSet = new Set(targetLines.map(l => l.label));
       const rows = [];
-      const alcs = ['B6BY', 'B6BS', 'B1JZ', 'B1LE', 'B6CA', 'B6CC', 'C5CD', 'CA4A'];
-      let seq = 1;
-      lines.forEach((l, li) => {
-        const [factoryCode, lineCode] = l.erp.split('-');
-        slots.forEach((s, si) => {
-          for (let k = 0; k < 3; k++) {
+
+      if (dayRawRows && typeof dayRawRows === 'object') {
+        targetSlots.forEach(s => {
+          const slotBucket = dayRawRows[s.time];
+          if (!slotBucket || typeof slotBucket !== 'object') return;
+          targetLines.forEach(l => {
+            const items = slotBucket[l.label];
+            if (!Array.isArray(items)) return;
+            items.forEach(it => {
+              const fVal = isNaN(Number(it.f)) || it.f === '' ? it.f : Number(it.f);
+              const lVal = isNaN(Number(it.l)) || it.l === '' ? it.l : Number(it.l);
+              rows.push({
+                '시트오더일자': it.d || dateStr,
+                '시트공장코드': fVal,
+                '시트라인코드': lVal,
+                '시트오더번호': it.o || '-',
+                '시트오더버전': Number(it.v || 1),
+                '시트오더순번': Number(it.s || 0),
+                '시트사양(ALC)': it.a || '',
+                '수량': Number(it.q || 0),
+                '차종': it.c || l.car,
+                '생성일': it.t || ''
+              });
+            });
+          });
+        });
+        rows.sort((a, b) => {
+          if (a['생성일'] !== b['생성일']) return String(a['생성일']).localeCompare(String(b['생성일']));
+          if (a['시트라인코드'] !== b['시트라인코드']) return String(a['시트라인코드']).localeCompare(String(b['시트라인코드']));
+          return Number(a['시트오더순번']) - Number(b['시트오더순번']);
+        });
+        return { mode: 'RAW', rows };
+      }
+
+      if (dayOrders && typeof dayOrders === 'object') {
+        targetSlots.forEach(s => {
+          const slotBucket = dayOrders[s.time];
+          if (!slotBucket || typeof slotBucket !== 'object') return;
+          targetLines.forEach(l => {
+            const info = slotBucket[l.label];
+            if (!info || !lineLabelSet.has(l.label)) return;
             rows.push({
               '시트오더일자': dateStr,
-              '시트공장코드': Number(factoryCode) || factoryCode,
-              '시트라인코드': isNaN(Number(lineCode)) ? lineCode : Number(lineCode),
-              '시트오더번호': dateStr.replace(/-/g, '') + '-' + String((si + 1) * 2).padStart(3, '0'),
-              '시트오더버전': 1,
-              '시트오더순번': seq++,
-              '시트사양(ALC)': alcs[(li + si + k) % alcs.length],
-              '수량': k + 1,
-              '차종': l.car,
-              '생성일': formatKoreanTimeLabel(dateStr, s.time)
+              '회차': s.time,
+              '라인': l.label,
+              '차종': info.car || l.car,
+              '시트오더번호': info.order_no || '-',
+              '최종버전': Number(info.max_version || 1),
+              '시작순번': info.min_seq ?? '-',
+              '마지막순번': Number(info.last_seq || 0),
+              '수집행수': Number(info.row_count || 0),
+              '총수량': Number(info.total_qty || 0),
+              'ERP배포시각': info.deployed_at || ''
             });
-          }
+          });
         });
-      });
-      return rows;
+        return { mode: 'SUMMARY', rows };
+      }
+
+      return { mode: 'EMPTY', rows: [] };
     }
-    function downloadOrderExcel(lineFilter, timeFilter) {
+
+    async function downloadOrderExcel(lineFilter, timeFilter) {
       const dateStr = document.getElementById('excel-order-date').value || TODAY_STR;
-      const rows = buildSampleOrderRows(dateStr, lineFilter, timeFilter);
+      const st = document.getElementById('excel-dl-status');
+      const stText = document.getElementById('excel-dl-status-text');
+      if (st && stText) {
+        stText.textContent = `${dateStr} 실제 ERP 데이터 조회 중...`;
+        st.classList.remove('hidden');
+      }
+
+      const { dayRawRows, dayOrders } = await fetchRealOrderRowsForDate(dateStr);
+      const { mode, rows } = buildRealOrderExportRows(dateStr, lineFilter, timeFilter, dayRawRows, dayOrders);
+
+      if (rows.length === 0) {
+        if (stText) stText.textContent = `${dateStr} 기준 선택하신 조건에 수집된 실제 ERP 오더 데이터가 없습니다.`;
+        alert(`${dateStr} 기준 선택하신 라인/회차에 수집된 실제 ERP 오더 데이터가 없습니다.`);
+        return;
+      }
+
       const lineTag = lineFilter === 'ALL' ? '전체라인' : `${lineFilter}라인`;
       const timeTag = timeFilter === 'ALL' ? '전체회차' : timeFilter.replace(':', '');
-      const filename = `서연씨엔에프_2시간오더_${dateStr}_${lineTag}_${timeTag}.xlsx`;
+      const suffix = mode === 'SUMMARY' ? '_회차요약' : '';
+      const filename = `서연씨엔에프_2시간오더_${dateStr}_${lineTag}_${timeTag}${suffix}.xlsx`;
 
       if (window.XLSX) {
         const ws = XLSX.utils.json_to_sheet(rows);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, '2시간오더');
+        XLSX.utils.book_append_sheet(wb, ws, mode === 'SUMMARY' ? '회차요약' : '2시간오더');
         XLSX.writeFile(wb, filename);
       } else {
         const headers = Object.keys(rows[0]);
@@ -2552,9 +2628,12 @@
         a.download = filename.replace('.xlsx', '.csv');
         a.click();
       }
-      const st = document.getElementById('excel-dl-status');
-      document.getElementById('excel-dl-status-text').textContent = `다운로드 완료: ${filename} (${rows.length}건)`;
-      st.classList.remove('hidden');
+      if (stText) {
+        stText.textContent = mode === 'SUMMARY'
+          ? `다운로드 완료(회차 요약 ${rows.length}건): ${filename} — 상세 ALC 행은 최신 수집기 업데이트 후 자동 포함됩니다.`
+          : `실데이터 다운로드 완료: ${filename} (${rows.length}건)`;
+      }
+      if (st) st.classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
 
