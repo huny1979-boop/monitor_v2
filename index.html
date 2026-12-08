@@ -689,6 +689,53 @@
   </div>
 
 
+  <!-- 라인별 시트패드·헤드레스트 품목 편집 모달 -->
+  <div id="line-items-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="bg-[#0F294A] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="line-items-modal-title" class="text-sm font-extrabold flex items-center gap-2">
+          <i data-lucide="sliders" class="w-4 h-4 text-sky-400"></i><span>라인별 품목 편집</span>
+        </h3>
+        <button type="button" onclick="closeLineItemsModal()" class="text-slate-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <input type="hidden" id="edit-line-items-idx" />
+        <!-- 시트패드 (PAD) -->
+        <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-blue-900 text-xs">시트패드 (PAD) 품목</span>
+            <span class="text-[10px] text-blue-700 font-semibold">× 클릭 시 제거 · 비어있으면 미적용</span>
+          </div>
+          <div id="pad-chips-box" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+          <div class="flex gap-1.5">
+            <input id="pad-add-input" type="text" placeholder="추가할 시트패드 품목명 (예: 3/C)" onkeydown="if(event.key==='Enter'){event.preventDefault();addModalLineItem('PAD');}" class="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-xs font-bold" />
+            <button type="button" onclick="addModalLineItem('PAD')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold">+ 추가</button>
+          </div>
+          <div id="pad-quick-box" class="flex flex-wrap items-center gap-1 pt-0.5"></div>
+        </div>
+
+        <!-- 헤드레스트 (HR) -->
+        <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-900 text-xs">헤드레스트 (HR) 품목</span>
+            <span class="text-[10px] text-amber-700 font-semibold">× 클릭 시 제거 · 비어있으면 미적용</span>
+          </div>
+          <div id="hr-chips-box" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+          <div class="flex gap-1.5">
+            <input id="hr-add-input" type="text" placeholder="추가할 헤드레스트 품목명 (예: CTR H/R)" onkeydown="if(event.key==='Enter'){event.preventDefault();addModalLineItem('HR');}" class="flex-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold" />
+            <button type="button" onclick="addModalLineItem('HR')" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-extrabold">+ 추가</button>
+          </div>
+          <div id="hr-quick-box" class="flex flex-wrap items-center gap-1 pt-0.5"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeLineItemsModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">취소</button>
+          <button type="button" onclick="saveLineItemsModal()" class="px-4 py-2 rounded-xl bg-[#0F294A] hover:bg-slate-800 text-white font-extrabold">저장 및 관제판 반영</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 이전 미완료 오더 전체보기 모달 (+N건 더보기) -->
   <div id="prev-pending-modal" class="hidden fixed inset-0 z-[98] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
@@ -1006,6 +1053,33 @@
 
     function safeFbKey(s) {
       return String(s || '').replace(/[.#$\[\]\/]/g, '_');
+    }
+
+    function parseItemListStr(str) {
+      const s = String(str || '').trim();
+      if (!s || s === '미적용' || s === '-') return [];
+      return s.split(',').map(x => x.trim()).filter(x => x && x !== '미적용' && x !== '-');
+    }
+
+    function syncBaseMatrixFromLineConfigs() {
+      const carMap = { '11라인': 'NX4', '12라인': 'MQ4', '21라인': 'DL3', '22라인': 'CN7', '22-3라인': 'MV', '31라인': 'SX2', '32라인': 'GN7', '21-3라인': 'JX1' };
+      const nextTemplate = LINE_CONFIGS.map(cfg => {
+        const existing = BASE_MATRIX_TEMPLATE.find(r => r.line === cfg.line);
+        const padItems = parseItemListStr(cfg.pad).map(name => ({
+          type: 'PAD', name, cat: 'PAD', status: 'NONE', orderNo: '-', ver: 0, qty: 0, deploy: '-', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 0
+        }));
+        const hrItems = parseItemListStr(cfg.hr).map(name => ({
+          type: 'HR', name, cat: 'HR', status: 'NONE', orderNo: '-', ver: 0, qty: 0, deploy: '-', seqAt: '-', seqBy: '-', inAt: '-', inBy: '-', elapsed: 0
+        }));
+        return {
+          line: cfg.line,
+          erp: cfg.erp,
+          car: existing ? existing.car : (carMap[cfg.line] || '-'),
+          items: [...padItems, ...hrItems]
+        };
+      });
+      BASE_MATRIX_TEMPLATE.length = 0;
+      nextTemplate.forEach(r => BASE_MATRIX_TEMPLATE.push(r));
     }
 
     function buildMatrixFor(dateStr, slotId) {
@@ -2244,19 +2318,135 @@
     function renderLineConfigTab() {
       const tbody = document.getElementById('line-config-tbody');
       if (!tbody) return;
+      const isAdmin = getCurrentUser().role === 'ADMIN';
+      const canEdit = hasPerm('canLineConfig');
       tbody.innerHTML = LINE_CONFIGS.map((c, idx) => `
         <tr class="${c.active ? '' : 'bg-slate-50 text-slate-400'}">
           <td class="px-3 py-2.5 font-bold">${c.line}</td>
           <td class="px-3 py-2.5 font-mono-code">${c.erp}</td>
-          <td class="px-3 py-2.5">${c.pad}</td>
-          <td class="px-3 py-2.5">${c.hr}</td>
-          <td class="px-3 py-2.5 text-center">
-            <button type="button" onclick="toggleLineConfig(${idx})" class="px-2.5 py-1 rounded font-bold text-[11px] ${c.active ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
-              ${c.active ? '사용중 (ON)' : '제외됨 (OFF)'}
+          <td class="px-3 py-2.5">
+            <button type="button" onclick="openLineItemsModal(${idx})" title="클릭하여 시트패드·헤드레스트 품목 편집"
+              class="w-full text-left px-2 py-1 -mx-2 rounded-lg transition inline-flex items-center justify-between gap-2 ${canEdit ? 'hover:bg-blue-50 hover:text-blue-800 cursor-pointer' : 'cursor-default'}">
+              <span>${c.pad}</span>
+              ${canEdit ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px] font-bold shrink-0">편집</span>' : ''}
             </button>
+          </td>
+          <td class="px-3 py-2.5">
+            <button type="button" onclick="openLineItemsModal(${idx})" title="클릭하여 시트패드·헤드레스트 품목 편집"
+              class="w-full text-left px-2 py-1 -mx-2 rounded-lg transition inline-flex items-center justify-between gap-2 ${canEdit ? 'hover:bg-amber-50 hover:text-amber-900 cursor-pointer' : 'cursor-default'}">
+              <span>${c.hr}</span>
+              ${canEdit ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">편집</span>' : ''}
+            </button>
+          </td>
+          <td class="px-3 py-2.5 text-center">
+            <div class="inline-flex items-center justify-center gap-1.5">
+              <button type="button" onclick="toggleLineConfig(${idx})" class="px-2.5 py-1 rounded font-bold text-[11px] ${c.active ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
+                ${c.active ? '사용중 (ON)' : '제외됨 (OFF)'}
+              </button>
+              ${isAdmin ? `<button type="button" onclick="deleteLineConfig(${idx})" class="px-2 py-1 rounded font-bold text-[11px] bg-rose-100 text-rose-700 hover:bg-rose-200">삭제</button>` : ''}
+            </div>
           </td>
         </tr>
       `).join('');
+    }
+
+    let modalPadItems = [];
+    let modalHrItems = [];
+    const QUICK_PAD_PRESETS = ['F/C', 'F/B', 'R/C', 'R/B', '3/C', '3/B'];
+    const QUICK_HR_PRESETS = ['FRT H/R', 'RR+CTR H/R', 'RR H/R', 'CTR H/R', 'JX1 H/R'];
+
+    function openLineItemsModal(idx) {
+      if (!hasPerm('canLineConfig')) return alert('라인 · 품목 확장 설정 권한이 없습니다.');
+      const cfg = LINE_CONFIGS[idx];
+      if (!cfg) return;
+      document.getElementById('edit-line-items-idx').value = idx;
+      document.getElementById('line-items-modal-title').innerHTML =
+        `<i data-lucide="sliders" class="w-4 h-4 text-sky-400"></i><span>${cfg.line} (ERP ${cfg.erp}) 품목 편집</span>`;
+      modalPadItems = parseItemListStr(cfg.pad);
+      modalHrItems = parseItemListStr(cfg.hr);
+      document.getElementById('pad-add-input').value = '';
+      document.getElementById('hr-add-input').value = '';
+      renderLineItemsModalChips();
+      document.getElementById('line-items-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeLineItemsModal() {
+      document.getElementById('line-items-modal').classList.add('hidden');
+    }
+    function renderLineItemsModalChips() {
+      const padBox = document.getElementById('pad-chips-box');
+      const hrBox = document.getElementById('hr-chips-box');
+      padBox.innerHTML = modalPadItems.length === 0
+        ? '<span class="text-[11px] text-slate-400 font-bold py-1">미적용 (등록된 시트패드 없음)</span>'
+        : modalPadItems.map((name, i) => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-300 text-blue-900 font-extrabold text-xs shadow-sm">
+              <span>${name}</span>
+              <button type="button" onclick="removeModalLineItem('PAD', ${i})" class="ml-0.5 text-rose-500 hover:text-rose-700 font-black">×</button>
+            </span>`).join('');
+      hrBox.innerHTML = modalHrItems.length === 0
+        ? '<span class="text-[11px] text-slate-400 font-bold py-1">미적용 (등록된 헤드레스트 없음)</span>'
+        : modalHrItems.map((name, i) => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-extrabold text-xs shadow-sm">
+              <span>${name}</span>
+              <button type="button" onclick="removeModalLineItem('HR', ${i})" class="ml-0.5 text-rose-500 hover:text-rose-700 font-black">×</button>
+            </span>`).join('');
+
+      document.getElementById('pad-quick-box').innerHTML =
+        '<span class="text-[10px] font-bold text-slate-500 mr-1">빠른 추가:</span>' +
+        QUICK_PAD_PRESETS.map(p => {
+          const exists = modalPadItems.includes(p);
+          return `<button type="button" onclick="quickAddModalLineItem('PAD', '${p}')" ${exists ? 'disabled' : ''} class="px-2 py-0.5 rounded border text-[10px] font-bold ${exists ? 'bg-blue-100 border-blue-200 text-blue-400 cursor-not-allowed' : 'bg-white border-slate-300 text-slate-700 hover:bg-blue-100'}">${exists ? '✓ ' + p : '+ ' + p}</button>`;
+        }).join('');
+      document.getElementById('hr-quick-box').innerHTML =
+        '<span class="text-[10px] font-bold text-slate-500 mr-1">빠른 추가:</span>' +
+        QUICK_HR_PRESETS.map(p => {
+          const exists = modalHrItems.includes(p);
+          return `<button type="button" onclick="quickAddModalLineItem('HR', '${p}')" ${exists ? 'disabled' : ''} class="px-2 py-0.5 rounded border text-[10px] font-bold ${exists ? 'bg-amber-100 border-amber-200 text-amber-400 cursor-not-allowed' : 'bg-white border-slate-300 text-slate-700 hover:bg-amber-100'}">${exists ? '✓ ' + p : '+ ' + p}</button>`;
+        }).join('');
+    }
+    function addModalLineItem(cat) {
+      const inp = document.getElementById(cat === 'PAD' ? 'pad-add-input' : 'hr-add-input');
+      const val = (inp.value || '').trim();
+      if (!val) return;
+      const arr = cat === 'PAD' ? modalPadItems : modalHrItems;
+      if (!arr.includes(val)) arr.push(val);
+      inp.value = '';
+      renderLineItemsModalChips();
+    }
+    function quickAddModalLineItem(cat, val) {
+      const arr = cat === 'PAD' ? modalPadItems : modalHrItems;
+      if (!arr.includes(val)) arr.push(val);
+      renderLineItemsModalChips();
+    }
+    function removeModalLineItem(cat, itemIdx) {
+      if (cat === 'PAD') modalPadItems.splice(itemIdx, 1);
+      else modalHrItems.splice(itemIdx, 1);
+      renderLineItemsModalChips();
+    }
+    function saveLineItemsModal() {
+      const idx = Number(document.getElementById('edit-line-items-idx').value);
+      const cfg = LINE_CONFIGS[idx];
+      if (!cfg) return;
+      cfg.pad = modalPadItems.length > 0 ? modalPadItems.join(', ') : '미적용';
+      cfg.hr = modalHrItems.length > 0 ? modalHrItems.join(', ') : '미적용';
+      syncBaseMatrixFromLineConfigs();
+      addAuditLog('품목 변경', `${cfg.line} 품목 수정 (시트패드: ${cfg.pad} / 헤드레스트: ${cfg.hr})`);
+      saveLineConfigsToFirebase();
+      closeLineItemsModal();
+      renderLineConfigTab();
+      refreshAllSlotsFromLive();
+    }
+    function deleteLineConfig(idx) {
+      if (getCurrentUser().role !== 'ADMIN') return alert('라인 삭제는 관리자(ADMIN) 계정으로만 실행할 수 있습니다.');
+      const target = LINE_CONFIGS[idx];
+      if (!target) return;
+      if (!confirm(`[${target.line}] 라인을 목록에서 영구 삭제하시겠습니까?`)) return;
+      LINE_CONFIGS.splice(idx, 1);
+      syncBaseMatrixFromLineConfigs();
+      addAuditLog('라인 삭제', `ADMIN이 ${target.line} (ERP ${target.erp}) 라인 설정을 삭제함`);
+      saveLineConfigsToFirebase();
+      renderLineConfigTab();
+      refreshAllSlotsFromLive();
     }
     function toggleLineConfig(idx) {
       if (!hasPerm('canLineConfig')) return alert('라인 · 품목 확장 설정 권한이 없습니다.');
@@ -2272,10 +2462,11 @@
       if (!line) return;
       const erp = prompt('ERP 매핑 코드를 입력하세요 (예: 3-3):', '3-3') || '-';
       LINE_CONFIGS.push({ line, erp, pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R', active: true });
+      syncBaseMatrixFromLineConfigs();
       addAuditLog('라인 추가', `신규 라인 ${line} (ERP ${erp}) 등록`);
       saveLineConfigsToFirebase();
       renderLineConfigTab();
-      renderMatrix();
+      refreshAllSlotsFromLive();
     }
 
     function playOneBeep() {
@@ -2882,8 +3073,9 @@
             const arr = snap.val();
             if (Array.isArray(arr) && arr.length > 0) {
               LINE_CONFIGS = arr;
+              syncBaseMatrixFromLineConfigs();
               renderLineConfigTab();
-              renderMatrix();
+              refreshAllSlotsFromLive();
             }
           }, onErr);
 
