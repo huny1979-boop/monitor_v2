@@ -1396,10 +1396,30 @@
       currentUserId = uid;
       try { localStorage.setItem(SAVED_USER_KEY, uid); } catch (e) {}
     }
+    function resolveUserFromIdentifier(idOrEmail) {
+      const cleanId = String(idOrEmail || '').split('@')[0].trim().toLowerCase();
+      if (!cleanId) return USERS.find(u => u.id === 'GUEST') || { id: 'GUEST', name: 'GUEST', role: 'USER', perms: {} };
+      const exact = USERS.find(u => u.id.toLowerCase() === cleanId);
+      if (exact) return exact;
+      return {
+        id: cleanId.toUpperCase(),
+        name: cleanId.toUpperCase(),
+        role: 'USER',
+        forceChange: false,
+        scope: { lines: 'ALL', category: 'ALL' },
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false }
+      };
+    }
+
     function logoutUser() {
       addAuditLog('로그아웃', `${getCurrentUser().id} 계정 로그아웃`);
       try { localStorage.removeItem(SAVED_USER_KEY); } catch (e) {}
       currentUserId = null;
+      try {
+        if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+          firebase.auth().signOut();
+        }
+      } catch (e) {}
       syncAuthUI();
       openLoginModal(true);
     }
@@ -1446,7 +1466,7 @@
       const email = idVal.includes('@') ? idVal : `${idVal.toLowerCase()}@seoyoncnf.local`;
       try {
         await firebase.auth().signInWithEmailAndPassword(email, pwVal);
-        const found = USERS.find(u => u.id.toLowerCase() === idVal.toLowerCase()) || USERS[0];
+        const found = resolveUserFromIdentifier(email);
         saveLoginSession(found.id);
         closeLoginModal();
         syncAuthUI();
@@ -1455,6 +1475,7 @@
           return;
         }
         if (found.role === 'ADMIN') switchTab('settings');
+        else switchTab('dashboard');
       } catch (authErr) {
         err.textContent = '로그인 실패: ' + (authErr.message || '아이디/비밀번호를 확인하세요.');
         err.classList.remove('hidden');
@@ -2856,6 +2877,15 @@
 
         firebase.auth().onAuthStateChanged(user => {
           if (user) {
+            if (user.email) {
+              const resolved = resolveUserFromIdentifier(user.email);
+              if (!currentUserId || currentUserId.toLowerCase() !== resolved.id.toLowerCase()) {
+                saveLoginSession(resolved.id);
+                if (typeof closeLoginModal === 'function') closeLoginModal();
+                if (typeof syncAuthUI === 'function') syncAuthUI();
+                if (resolved.role !== 'ADMIN' && currentTab === 'settings') switchTab('dashboard');
+              }
+            }
             if (banner) banner.innerHTML = '<b>실시간 DB 연동:</b> <span class="text-emerald-300">Firebase 인증 · 연결됨</span>';
             if (pill) { pill.textContent = '실시간 운영 중'; pill.className = 'px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-black'; }
             bindFirebaseListeners();
