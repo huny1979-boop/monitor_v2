@@ -763,7 +763,7 @@
         <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <label for="excel-order-date" class="text-xs font-extrabold text-slate-700">오더 날짜 선택</label>
-            <input id="excel-order-date" type="date" value="2026-12-07" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900" />
+            <input id="excel-order-date" type="date" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900" />
             <button type="button" onclick="setExcelDateToday()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">오늘</button>
           </div>
           <button type="button" onclick="downloadOrderExcel('ALL', 'ALL')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow flex items-center gap-1.5">
@@ -2555,6 +2555,8 @@
     }
 
     function openExcelDownloadModal() {
+      const dateInput = document.getElementById('excel-order-date');
+      if (dateInput) dateInput.value = TODAY_STR;
       renderExcelModalControls();
       document.getElementById('excel-dl-status').classList.add('hidden');
       document.getElementById('excel-download-modal').classList.remove('hidden');
@@ -2629,12 +2631,15 @@
       const rows = [];
 
       if (dayRawRows && typeof dayRawRows === 'object') {
-        targetSlots.forEach(s => {
-          const slotBucket = dayRawRows[s.time];
+        const slotKeys = timeFilter === 'ALL' ? Object.keys(dayRawRows) : targetSlots.map(s => s.time);
+        slotKeys.forEach(sk => {
+          const slotBucket = dayRawRows[sk];
           if (!slotBucket || typeof slotBucket !== 'object') return;
-          targetLines.forEach(l => {
-            const items = slotBucket[l.label];
+          const lineKeys = lineFilter === 'ALL' ? Object.keys(slotBucket) : targetLines.map(l => l.label);
+          lineKeys.forEach(lk => {
+            const items = slotBucket[lk];
             if (!Array.isArray(items)) return;
+            const matchedLine = EXCEL_LINES.find(x => x.label === lk);
             items.forEach(it => {
               const fVal = isNaN(Number(it.f)) || it.f === '' ? it.f : Number(it.f);
               const lVal = isNaN(Number(it.l)) || it.l === '' ? it.l : Number(it.l);
@@ -2647,7 +2652,7 @@
                 '시트오더순번': Number(it.s || 0),
                 '시트사양(ALC)': it.a || '',
                 '수량': Number(it.q || 0),
-                '차종': it.c || l.car,
+                '차종': it.c || (matchedLine ? matchedLine.car : ''),
                 '생성일': it.t || ''
               });
             });
