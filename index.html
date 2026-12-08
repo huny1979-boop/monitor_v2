@@ -1203,14 +1203,17 @@
       const tbody = document.getElementById('audit-log-tbody');
       if (!tbody) return;
       tbody.innerHTML = AUDIT_LOGS.map(l => {
-        const badgeCls = l.type.includes('출하') ? 'bg-emerald-100 text-emerald-800'
-          : l.type.includes('서열') ? 'bg-blue-100 text-blue-800'
-          : l.type.includes('정식') ? 'bg-amber-100 text-amber-900'
-          : l.type.includes('취소') ? 'bg-rose-100 text-rose-800'
+        const tStr = String(l.type || '');
+        const badgeCls = tStr.includes('출하') ? 'bg-emerald-100 text-emerald-800'
+          : tStr.includes('서열') ? 'bg-blue-100 text-blue-800'
+          : (tStr.includes('정식') || tStr.includes('버전')) ? 'bg-amber-100 text-amber-900'
+          : (tStr.includes('취소') || tStr.includes('초과')) ? 'bg-rose-100 text-rose-800'
+          : tStr.includes('수집') ? 'bg-sky-100 text-sky-800'
           : 'bg-slate-200 text-slate-700';
+        const dPrefix = l.date ? `${String(l.date).slice(5)} ` : '';
         return `
           <tr class="hover:bg-slate-50">
-            <td class="px-4 py-2.5 font-mono-code font-bold text-slate-500">${l.time}</td>
+            <td class="px-4 py-2.5 font-mono-code font-bold text-slate-500 whitespace-nowrap">${dPrefix}${l.time || ''}</td>
             <td class="px-4 py-2.5 font-bold text-slate-900">${l.actor}</td>
             <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${badgeCls}">${l.type}</span></td>
             <td class="px-4 py-2.5 text-slate-700">${l.detail}</td>
