@@ -405,7 +405,7 @@
             </div>
             <div class="flex items-center gap-2">
               <label class="text-[11px] text-cyan-300 font-bold">대상 주말(토/일):</label>
-              <input id="overtime-sat-date" onchange="renderCalendarTab()" type="date" value="2026-12-05" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono-code font-bold" />
+              <input id="overtime-sat-date" onchange="renderCalendarTab()" type="date" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono-code font-bold" />
             </div>
           </div>
           <div id="overtime-line-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 p-3 bg-slate-50"></div>
@@ -574,11 +574,11 @@
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">경고음 자동정지 (초)</label>
-              <input type="number" value="60" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+              <input id="cfg-alarm-stop" type="number" value="60" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">미완료 재알림 주기 (분)</label>
-              <input type="number" value="10" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
+              <input id="cfg-repeat-min" type="number" value="10" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono-code font-bold" />
             </div>
           </div>
         </div>
@@ -590,7 +590,7 @@
           <div class="space-y-2.5 text-xs">
             <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
               <span class="font-bold text-slate-700">DB (관제 전용 신규 Firebase)</span>
-              <span class="font-mono-code font-bold text-amber-700">[확인 필요] · /shortage_monitor_v1</span>
+              <span id="settings-db-info" class="font-mono-code font-bold text-emerald-700">연결 대기중 · /seoyoncnf_monitor</span>
             </div>
             <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
               <span class="font-bold text-slate-700">ERP GUI 자동 수집 주기</span>
@@ -835,7 +835,7 @@
     let simNow = new Date();
     let seqLimitMin = 90;
     let shipLimitMin = 150;
-    const USERS = [
+    let USERS = [
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
@@ -866,11 +866,7 @@
     const SAVED_USER_KEY = 'seoyon_monitor_saved_user_final';
     let currentUserId = null;
 
-    const AUDIT_LOGS = [
-      { time: '10:52:14', actor: 'ERP 수집기', type: '수집', detail: '2회차(08:50) System8 직서열 오더 동기화 완료 (총 30단위)' },
-      { time: '10:19:02', actor: 'MY01 (민유종합물류)', type: '출하완료', detail: '32라인 R/C 출하(입고) 완료 처리' },
-      { time: '09:50:11', actor: 'KR01 (케이알오토)', type: '서열완료', detail: '11라인 R/C 서열 완료 처리 (80 EA)' }
-    ];
+    let AUDIT_LOGS = [];
 
     const OVERTIME_LINES = [
       { line: '11라인', sat: true }, { line: '12라인', sat: true },
@@ -880,10 +876,14 @@
     ];
 
     // 주말(토/일) 날짜별 특근 설정 (토요일은 기본 ON / 일요일은 기본 OFF·특근 시만 ON)
-    const OVERTIME_BY_DATE = {
-      '2026-12-05': Object.fromEntries(OVERTIME_LINES.map(o => [o.line, o.sat])),
-      '2026-12-06': Object.fromEntries(OVERTIME_LINES.map(o => [o.line, false]))
-    };
+    let OVERTIME_BY_DATE = {};
+    function getUpcomingSaturdayStr() {
+      const d = new Date();
+      const diff = (6 - d.getDay() + 7) % 7;
+      d.setDate(d.getDate() + diff);
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
     function getSelectedSaturday() {
       return document.getElementById('overtime-sat-date').value;
     }
@@ -926,12 +926,9 @@
       return null;
     }
 
-    const HOLIDAY_RANGES = [
-      { start: '12/31 22:10', end: '01/03 15:30', target: '전체 라인' },
-      { start: '01/03 19:30', end: '01/05 00:10', target: '전체 라인' }
-    ];
+    let HOLIDAY_RANGES = [];
 
-    const LINE_CONFIGS = [
+    let LINE_CONFIGS = [
       { line: '11라인', erp: '1-1', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R, RR+CTR H/R', active: true },
       { line: '12라인', erp: '1-2', pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R, RR+CTR H/R', active: true },
       { line: '21라인', erp: '2-1', pad: '미적용', hr: 'RR+CTR H/R', active: true },
@@ -1184,8 +1181,20 @@
 
     function addAuditLog(type, detail) {
       const u = getCurrentUser();
-      AUDIT_LOGS.unshift({ time: nowFullStr(), actor: `${u.name.split(' ')[0]} (${u.id})`, type, detail });
+      const entry = {
+        time: nowFullStr(),
+        date: TODAY_STR,
+        ts: Date.now(),
+        actor: `${u.name.split(' ')[0]} (${u.id})`,
+        type,
+        detail
+      };
+      AUDIT_LOGS.unshift(entry);
+      if (AUDIT_LOGS.length > 100) AUDIT_LOGS.length = 100;
       renderAuditLogs();
+      if (window.fbRootRef) {
+        try { window.fbRootRef.child('audit_logs').push(entry); } catch (e) {}
+      }
     }
 
     function renderAuditLogs() {
@@ -1355,6 +1364,13 @@
         stopAlarmEffects();
         closeAlertModal();
         addAuditLog('시범 전환', 'ADMIN이 전체 사용자를 시범 운영(무음) 모드로 되돌림');
+      }
+      if (window.fbRootRef) {
+        window.fbRootRef.child('settings').update({
+          operationMode: operationMode,
+          officialSwitchedAt: officialSwitchedAt,
+          updatedAt: new Date().toISOString()
+        });
       }
       syncOperationModeUI();
     }
@@ -1532,6 +1548,7 @@
       u.forceChange = false;
       forcePwChangeLock = false;
       addAuditLog('비밀번호 변경', `${u.id} 사용자가 본인 비밀번호를 변경함`);
+      saveUsersToFirebase();
       closeChangePwModal();
       renderUserPermTable();
       alert('비밀번호가 변경되었습니다.');
@@ -1574,6 +1591,7 @@
         category: cat
       };
       addAuditLog('계정 수정', `ADMIN이 ${u.id} 계정 정보/관제범위(${formatScopeLabel(u.scope)}) 수정`);
+      saveUsersToFirebase();
       closeEditUserModal();
       syncAuthUI();
       renderMatrix();
@@ -1584,6 +1602,7 @@
       if (!confirm(`${u.id} (${u.name}) 계정을 삭제하시겠습니까?`)) return;
       USERS.splice(uIdx, 1);
       addAuditLog('계정 삭제', `ADMIN이 ${u.id} 계정을 삭제함`);
+      saveUsersToFirebase();
       if (currentUserId === u.id) { currentUserId = 'ADMIN'; }
       syncAuthUI();
       renderMatrix();
@@ -1591,6 +1610,7 @@
     function toggleUserPerm(uIdx, permKey, isChecked) {
       USERS[uIdx].perms[permKey] = isChecked;
       addAuditLog('권한 변경', `${USERS[uIdx].id}의 [${permKey}] 권한 ${isChecked ? '부여' : '해제'}`);
+      saveUsersToFirebase();
       syncAuthUI();
     }
     function openAddUserModal() { document.getElementById('add-user-modal').classList.remove('hidden'); }
@@ -1604,16 +1624,18 @@
       if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
       USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false } });
       addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
+      saveUsersToFirebase();
       closeAddUserModal();
       renderUserPermTable();
     }
 
     let activeDay = 'TODAY';
-    let activePrevDate = '2026-12-05';
+    let activePrevDate = PREV_DATES_DESC[0] || TODAY_STR;
 
     function resetUserPassword(uIdx) {
       USERS[uIdx].forceChange = true;
       addAuditLog('비밀번호 초기화', `ADMIN이 ${USERS[uIdx].id} 계정을 [123456 초기화]함 (다음 로그인 시 변경 필수)`);
+      saveUsersToFirebase();
       alert(`${USERS[uIdx].id} 계정을 [123456 초기화]했습니다. (다음 로그인 시 비밀번호 변경 필수)`);
       renderUserPermTable();
     }
@@ -2037,6 +2059,8 @@
     let holSelectedLines = [];
 
     function renderCalendarTab() {
+      const satInput = document.getElementById('overtime-sat-date');
+      if (satInput && !satInput.value) satInput.value = getUpcomingSaturdayStr();
       const grid = document.getElementById('overtime-line-grid');
       if (grid) {
         const satDate = getSelectedSaturday();
@@ -2111,6 +2135,28 @@
       }
       renderCalendarTab();
     }
+    function saveUsersToFirebase() {
+      if (window.fbRootRef) {
+        try { window.fbRootRef.child('users_config').set(USERS); } catch (e) {}
+      }
+    }
+    function saveCalendarToFirebase() {
+      if (window.fbRootRef) {
+        try {
+          window.fbRootRef.child('calendar_config').set({
+            overtime_by_date: OVERTIME_BY_DATE,
+            holiday_ranges: HOLIDAY_RANGES,
+            updatedAt: new Date().toISOString()
+          });
+        } catch (e) {}
+      }
+    }
+    function saveLineConfigsToFirebase() {
+      if (window.fbRootRef) {
+        try { window.fbRootRef.child('line_configs').set(LINE_CONFIGS); } catch (e) {}
+      }
+    }
+
     function toggleOvertime(idx) {
       if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
       const dt = getSelectedSaturday();
@@ -2122,6 +2168,7 @@
       const next = !curOn;
       OVERTIME_BY_DATE[dt][line] = next;
       addAuditLog('특근 변경', `[${dt}] ${line} ${dayOfWeek === 0 ? '일요' : '토요'} 특근 ${next ? 'ON' : 'OFF'}`);
+      saveCalendarToFirebase();
       renderCalendarTab();
       renderMatrix();
     }
@@ -2135,12 +2182,14 @@
       const e = `${ed} ${holEndSlot}`;
       HOLIDAY_RANGES.push({ start: s, end: e, target: targetStr });
       addAuditLog('휴무 등록', `${s} ~ ${e} (${targetStr}) 비가동 구간 추가`);
+      saveCalendarToFirebase();
       renderCalendarTab();
       renderMatrix();
     }
     function removeHoliday(idx) {
       if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
       HOLIDAY_RANGES.splice(idx, 1);
+      saveCalendarToFirebase();
       renderCalendarTab();
       renderMatrix();
     }
@@ -2166,6 +2215,7 @@
       if (!hasPerm('canLineConfig')) return alert('라인 · 품목 확장 설정 권한이 없습니다.');
       LINE_CONFIGS[idx].active = !LINE_CONFIGS[idx].active;
       addAuditLog('라인 설정', `${LINE_CONFIGS[idx].line} 관제 ${LINE_CONFIGS[idx].active ? '활성화' : '제외'}`);
+      saveLineConfigsToFirebase();
       renderLineConfigTab();
       renderMatrix();
     }
@@ -2176,6 +2226,7 @@
       const erp = prompt('ERP 매핑 코드를 입력하세요 (예: 3-3):', '3-3') || '-';
       LINE_CONFIGS.push({ line, erp, pad: 'F/C, F/B, R/C, R/B', hr: 'FRT H/R', active: true });
       addAuditLog('라인 추가', `신규 라인 ${line} (ERP ${erp}) 등록`);
+      saveLineConfigsToFirebase();
       renderLineConfigTab();
       renderMatrix();
     }
@@ -2644,10 +2695,18 @@
 
   <script>
     function saveSystemSettingsToFirebase() {
+      const stopEl = document.getElementById('cfg-alarm-stop');
+      const repEl = document.getElementById('cfg-repeat-min');
+      const stopSec = stopEl ? Math.max(10, Number(stopEl.value) || 60) : 60;
+      const repMin = repEl ? Math.max(1, Number(repEl.value) || 10) : 10;
       if (window.fbRootRef) {
-        window.fbRootRef.child('settings').set({
+        window.fbRootRef.child('settings').update({
           seqLimitMin: seqLimitMin,
           shipLimitMin: shipLimitMin,
+          alarmAutoStopSec: stopSec,
+          unackRepeatMin: repMin,
+          operationMode: operationMode,
+          officialSwitchedAt: officialSwitchedAt,
           updatedAt: new Date().toISOString()
         });
       }
@@ -2718,6 +2777,78 @@
             window.LIVE_STATUS_OVERRIDES = snap.val() || {};
             refreshAllSlotsFromLive();
           }, onErr);
+
+          rootRef.child('settings').on('value', snap => {
+            const s = snap.val();
+            if (!s) return;
+            if (s.seqLimitMin) {
+              seqLimitMin = Number(s.seqLimitMin);
+              const el = document.getElementById('cfg-seq-limit');
+              if (el) el.value = seqLimitMin;
+            }
+            if (s.shipLimitMin) {
+              shipLimitMin = Number(s.shipLimitMin);
+              const el = document.getElementById('cfg-ship-limit');
+              if (el) el.value = shipLimitMin;
+            }
+            if (s.alarmAutoStopSec) {
+              remainingSec = Number(s.alarmAutoStopSec);
+              const el = document.getElementById('cfg-alarm-stop');
+              if (el) el.value = remainingSec;
+            }
+            if (s.unackRepeatMin) {
+              const el = document.getElementById('cfg-repeat-min');
+              if (el) el.value = Number(s.unackRepeatMin);
+            }
+            if (s.operationMode === 'OFFICIAL' || s.operationMode === 'PILOT') {
+              operationMode = s.operationMode;
+              officialSwitchedAt = s.officialSwitchedAt || null;
+              syncOperationModeUI();
+            }
+            renderMatrix();
+          }, onErr);
+
+          rootRef.child('users_config').on('value', snap => {
+            const arr = snap.val();
+            if (Array.isArray(arr) && arr.length > 0) {
+              USERS = arr;
+              syncAuthUI();
+              renderMatrix();
+            }
+          }, onErr);
+
+          rootRef.child('calendar_config').on('value', snap => {
+            const c = snap.val();
+            if (!c) return;
+            OVERTIME_BY_DATE = c.overtime_by_date || {};
+            HOLIDAY_RANGES = Array.isArray(c.holiday_ranges) ? c.holiday_ranges : [];
+            renderCalendarTab();
+            renderMatrix();
+          }, onErr);
+
+          rootRef.child('line_configs').on('value', snap => {
+            const arr = snap.val();
+            if (Array.isArray(arr) && arr.length > 0) {
+              LINE_CONFIGS = arr;
+              renderLineConfigTab();
+              renderMatrix();
+            }
+          }, onErr);
+
+          rootRef.child('audit_logs').limitToLast(100).on('value', snap => {
+            const obj = snap.val();
+            if (!obj) {
+              AUDIT_LOGS = [];
+            } else {
+              AUDIT_LOGS = Object.values(obj).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            }
+            renderAuditLogs();
+          }, onErr);
+
+          const dbInfoEl = document.getElementById('settings-db-info');
+          if (dbInfoEl && cfg.projectId) {
+            dbInfoEl.textContent = `${cfg.projectId} · /seoyoncnf_monitor`;
+          }
         }
 
         firebase.auth().onAuthStateChanged(user => {
