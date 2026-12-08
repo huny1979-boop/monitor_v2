@@ -1116,7 +1116,8 @@
               seqBy: ov.seqBy || '-',
               inAt: ov.inAt || '-',
               inBy: ov.inBy || '-',
-              history: ov.history || []
+              history: ov.history || [],
+              versionChange: liveLine.version_change || null
             };
           })
         };
@@ -2187,10 +2188,28 @@
       }
     }
 
-    function openDetail(rIdx, iIdx) {
+    async function openDetail(rIdx, iIdx) {
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
       const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
       document.getElementById('detail-title').textContent = `${row.line} (${row.car}) · ${it.name} (${row.srcDate} ${row.srcSlot})`;
+
+      let vcHtml = '';
+      if (it.versionChange && it.versionChange.new_version > it.versionChange.prev_version) {
+        const vc = it.versionChange;
+        const diffNum = Number(vc.qty_diff || 0);
+        const diffTxt = diffNum >= 0 ? `+${diffNum} EA` : `${diffNum} EA`;
+        vcHtml = `
+          <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs space-y-1">
+            <div class="font-extrabold text-indigo-900 flex items-center justify-between">
+              <span>버전 상승 변경 내역 (v${vc.prev_version} → v${vc.new_version})</span>
+              <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-black">${diffTxt}</span>
+            </div>
+            <div class="text-slate-700 font-semibold">
+              총 수량: <b>${vc.prev_qty} EA → ${vc.new_qty} EA</b> · 추가 순번: <b class="font-mono-code">${vc.added_seq || '-'}</b>
+            </div>
+          </div>`;
+      }
+
       document.getElementById('detail-body').innerHTML = `
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block">오더번호 (버전)</span><strong class="font-mono-code">${it.orderNo} ${it.ver > 0 ? '(v' + it.ver + ')' : ''}</strong></div>
@@ -2202,13 +2221,62 @@
         </div>
 
         <div class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">경과 시간 (비가동 00:10~06:45 제외): <span class="text-slate-900 font-extrabold">${eff.elapsed}분</span></div>
+        ${vcHtml}
         ${it.history && it.history.length ? `<div class="p-3 rounded-xl bg-slate-100 text-xs space-y-1"><div class="font-bold text-slate-700">변경·처리 이력</div>${it.history.map(h => `<div>• ${h}</div>`).join('')}</div>` : ''}
+
+        <div id="detail-alc-table-box" class="rounded-xl border border-slate-200 overflow-hidden text-xs">
+          <div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div>
+          <div class="px-3 py-4 text-center text-slate-400 font-bold">실제 ERP 사양 내역 조회 중...</div>
+        </div>
 
         <div class="pt-1 flex justify-end gap-2">
           <button type="button" onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">닫기</button>
         </div>
       `;
       document.getElementById('detail-modal').classList.remove('hidden');
+
+      const alcBox = document.getElementById('detail-alc-table-box');
+      if (!alcBox || !window.fbRootRef || !row.srcDate || !row.srcSlot || it.status === 'NONE') {
+        if (alcBox) alcBox.innerHTML = '<div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div><div class="px-3 py-3 text-center text-slate-400 font-bold">표시할 오더 내역이 없습니다.</div>';
+        return;
+      }
+      try {
+        const snap = await window.fbRootRef.child(`order_rows/${row.srcDate}/${row.srcSlot}/${row.line}`).once('value');
+        const rawList = snap.val();
+        if (!Array.isArray(rawList) || rawList.length === 0) {
+          alcBox.innerHTML = '<div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div><div class="px-3 py-3 text-center text-slate-400 font-bold">해당 회차의 상세 ALC 데이터가 아직 수집되지 않았습니다.</div>';
+          return;
+        }
+        const sorted = [...rawList].sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+        const totalQty = sorted.reduce((acc, r) => acc + Number(r.q || 0), 0);
+        alcBox.innerHTML = `
+          <div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700 flex items-center justify-between">
+            <span>ERP 시트오더순번 · 시트사양(ALC) · 수량</span>
+            <span class="text-blue-700 font-mono-code">${sorted.length}건 · 총 ${totalQty} EA</span>
+          </div>
+          <div class="max-h-56 overflow-y-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0">
+                <tr>
+                  <th class="px-3 py-1.5 font-bold">시트오더순번</th>
+                  <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
+                  <th class="px-3 py-1.5 font-bold text-right">수량</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${sorted.map(r => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
+                    <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${r.a || '-'}</td>
+                    <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)} EA</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } catch (e) {
+        alcBox.innerHTML = '<div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div><div class="px-3 py-3 text-center text-rose-500 font-bold">상세 내역 조회 중 오류가 발생했습니다.</div>';
+      }
     }
     function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); }
 
