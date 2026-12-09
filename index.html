@@ -812,6 +812,7 @@
                 <th class="px-2 py-3 text-center font-extrabold">특근·휴무</th>
                 <th class="px-2 py-3 text-center font-extrabold">라인·품목</th>
                 <th class="px-2 py-3 text-center font-extrabold">경보해제</th>
+                <th class="px-2 py-3 text-center font-extrabold text-cyan-700">서열프로그램</th>
                 <th class="px-3 py-3 text-center font-extrabold">관리 / 전환</th>
               </tr>
             </thead>
@@ -1139,7 +1140,8 @@
       { key: 'canUndo', label: '완료취소' },
       { key: 'canCalendar', label: '특근·휴무' },
       { key: 'canLineConfig', label: '라인·품목' },
-      { key: 'canAckAlert', label: '경보해제' }
+      { key: 'canAckAlert', label: '경보해제' },
+      { key: 'canSeqProgram', label: '서열프로그램' }
     ];
 
     let simNow = new Date();
@@ -1149,27 +1151,27 @@
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true }
+        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true }
       },
       {
         id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
         scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true }
       },
       {
         id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'HR' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false }
       },
       {
         id: 'MY01', name: '민유종합물류', role: 'USER', forceChange: false,
         scope: { lines: ['31라인', '32라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false }
       },
       {
         id: 'GUEST', name: 'GUEST', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false }
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false }
       }
     ];
 
@@ -1641,6 +1643,7 @@
       document.getElementById('nav-settings').classList.toggle('hidden', !isAdmin);
       document.getElementById('header-admin-hint').classList.toggle('hidden', isAdmin);
       if (!isAdmin && (currentTab === 'settings' || currentTab === 'master')) switchTab('dashboard');
+      if (typeof syncSeqProgramToggleUI === 'function') syncSeqProgramToggleUI();
 
       const calPerm = hasPerm('canCalendar');
       const calBadge = document.getElementById('calendar-perm-badge');
@@ -1780,7 +1783,7 @@
         role: 'USER',
         forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false }
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false }
       };
     }
 
@@ -2042,7 +2045,7 @@
       const pw = document.getElementById('new-user-pw').value.trim();
       if (pw.length < 6) return alert('초기 비밀번호는 6자 이상이어야 합니다.');
       if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
-      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false } });
+      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false } });
       addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
       saveUsersToFirebase();
       closeAddUserModal();
@@ -3903,8 +3906,15 @@
           rootRef.child('users_config').on('value', snap => {
             const arr = snap.val();
             if (Array.isArray(arr) && arr.length > 0) {
-              USERS = arr;
+              USERS = arr.map(u => {
+                const perms = { ...(u.perms || {}) };
+                if (typeof perms.canSeqProgram === 'undefined') {
+                  perms.canSeqProgram = (u.role === 'ADMIN' || u.id === 'KR01');
+                }
+                return { ...u, perms };
+              });
               syncAuthUI();
+              renderUserPermTable();
               renderMatrix();
             }
           }, onErr);
@@ -4021,15 +4031,42 @@
       'ㅃ':'Q','ㅉ':'W','ㄸ':'E','ㄲ':'R','ㅆ':'T','ㅒ':'O','ㅖ':'P'
     };
 
-    let seqProgramEnabled = localStorage.getItem('SEOYON_SEQ_PROGRAM_ENABLED') === '1';
+    let seqProgramUserOverride = {}; // { [userId]: boolean }
     let currentSeqContext = null; // { rIdx, iIdx, row, it, plan, scanSteps, scannedMap }
+
+    function hasSeqProgramPermission() {
+      const u = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+      return !!(u && u.perms && u.perms.canSeqProgram);
+    }
+
+    function isSeqProgramActive() {
+      if (!hasSeqProgramPermission()) return false;
+      const u = getCurrentUser();
+      const uid = u ? u.id : 'GUEST';
+      if (typeof seqProgramUserOverride[uid] === 'boolean') return seqProgramUserOverride[uid];
+      const saved = localStorage.getItem('SEOYON_SEQ_PROGRAM_ENABLED_' + uid);
+      if (saved === '0') return false;
+      return true;
+    }
 
     function syncSeqProgramToggleUI() {
       const btn = document.getElementById('nav-seq-toggle');
       const badge = document.getElementById('nav-seq-badge');
       const xlsBtn = document.getElementById('nav-seq-excel');
       if (!btn || !badge) return;
-      if (seqProgramEnabled) {
+
+      const allowed = hasSeqProgramPermission();
+      const active = isSeqProgramActive();
+
+      if (!allowed) {
+        btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-slate-500 font-bold text-sm flex items-center justify-between gap-2 border border-slate-800 bg-slate-900/40 cursor-not-allowed opacity-75';
+        badge.textContent = 'OFF';
+        badge.className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-500 text-[10px] font-black';
+        if (xlsBtn) xlsBtn.classList.add('hidden');
+        return;
+      }
+
+      if (active) {
         btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-cyan-200 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-400/60 bg-cyan-500/20 transition';
         badge.textContent = 'ON';
         badge.className = 'px-2 py-0.5 rounded bg-cyan-400 text-slate-950 text-[10px] font-black';
@@ -4043,8 +4080,14 @@
     }
 
     function toggleSeqProgramMode() {
-      seqProgramEnabled = !seqProgramEnabled;
-      localStorage.setItem('SEOYON_SEQ_PROGRAM_ENABLED', seqProgramEnabled ? '1' : '0');
+      if (!hasSeqProgramPermission()) {
+        return alert('현재 계정은 서열 프로그램이 OFF 상태입니다.\n관리자 [설정 (사용자·권한)]에서 서열프로그램 권한을 켜 주세요.');
+      }
+      const u = getCurrentUser();
+      const uid = u ? u.id : 'GUEST';
+      const next = !isSeqProgramActive();
+      seqProgramUserOverride[uid] = next;
+      localStorage.setItem('SEOYON_SEQ_PROGRAM_ENABLED_' + uid, next ? '1' : '0');
       syncSeqProgramToggleUI();
     }
 
@@ -4281,7 +4324,7 @@
 
     async function handleCardClick(rIdx, iIdx) {
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
-      const isSeqTarget = seqProgramEnabled && SEQ_TARGET_LINES.includes(row.line) && it.type === 'PAD' && it.status !== 'NONE';
+      const isSeqTarget = isSeqProgramActive() && SEQ_TARGET_LINES.includes(row.line) && it.type === 'PAD' && it.status !== 'NONE';
       if (!isSeqTarget) {
         return openDetail(rIdx, iIdx);
       }
