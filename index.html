@@ -2139,9 +2139,16 @@
                   <span class="font-extrabold text-xs truncate">${it.name}</span>
                   <span class="px-1 py-0.2 rounded text-[10px] font-bold shrink-0 ${st.tagCls}">${st.tag}</span>
                 </div>
-                <div class="mt-0.5 text-[10px] font-mono-code opacity-85 flex justify-between">
-                  <span>${it.ver > 0 ? 'v' + it.ver : '-'}</span>
-                  <span class="font-bold">${it.qty > 0 ? it.qty + ' EA' : '-'}</span>
+                <div class="mt-1 relative flex items-center justify-center min-h-[22px]">
+                  <span class="absolute left-0 text-[10px] font-mono-code text-slate-500 font-semibold">${it.ver > 0 ? 'v' + it.ver : '-'}</span>
+                  <span class="font-mono-code font-black leading-none ${it.qty > 0
+                    ? 'text-sm lg:text-[15px] px-2 py-0.5 rounded-md border bg-white/95 shadow-2xs ' + (
+                        (code === 'OVER_90' || code === 'OVER_150') ? 'text-rose-700 border-rose-300'
+                        : code === 'DONE' ? 'text-emerald-700 border-emerald-300'
+                        : code === 'SEQ_DONE' ? 'text-amber-800 border-amber-300'
+                        : 'text-indigo-700 border-indigo-200'
+                      )
+                    : 'text-xs text-slate-400'}">${it.qty > 0 ? it.qty + ' EA' : '-'}</span>
                 </div>
                 <div class="mt-0.5 w-full h-1 rounded-full bg-slate-200/80 overflow-hidden">
                   <div class="h-full ${barColor}" style="width:${pct}%"></div>
