@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; }
@@ -29,6 +30,50 @@
       body:not(.show-extra) .head-sub { display: none !important; }
       #slot-tabs, #slot-tabs-yesterday { flex-wrap: nowrap !important; overflow-x: auto; }
       #slot-tabs > *, #slot-tabs-yesterday > * { flex-shrink: 0; white-space: nowrap; min-height: 44px; }
+    }
+
+    @page { size: A5 landscape; margin: 6mm; }
+    #seq-print-area { display: none; }
+    @media print {
+      body > *:not(#seq-print-area) { display: none !important; }
+      html, body { background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; }
+      #seq-print-area { display: block !important; width: 100%; }
+      .seq-sheet-page {
+        position: relative;
+        width: 100%;
+        min-height: 132mm;
+        padding: 4mm 5mm;
+        box-sizing: border-box;
+        page-break-after: always;
+        break-after: page;
+        background: #ffffff;
+        color: #111827;
+        font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+      }
+      .seq-sheet-page:last-child { page-break-after: auto; break-after: auto; }
+      .seq-watermark {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 76pt;
+        font-weight: 900;
+        color: rgba(100, 116, 139, 0.24);
+        letter-spacing: 0.04em;
+        pointer-events: none;
+        z-index: 1;
+        user-select: none;
+      }
+      .seq-sheet-content { position: relative; z-index: 2; }
+      .seq-sheet-table { width: 100%; border-collapse: collapse; margin-top: 3mm; font-size: 8.5pt; }
+      .seq-sheet-table th, .seq-sheet-table td {
+        border: 1px solid #334155;
+        padding: 1.4mm 1.8mm;
+        text-align: center;
+        background: rgba(255,255,255,0.68);
+      }
+      .seq-sheet-table th { background: #e2e8f0 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -169,7 +214,119 @@
   </div>
 
   <!-- Detailed Item Drilldown Modal -->
-  <div id="detail-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <!-- 서열지 출력 / 스캔 선택 팝업 모달 -->
+  <div id="seq-action-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 text-[11px] font-extrabold">시트패드 서열 프로그램</span>
+          <h3 id="seq-action-title" class="text-lg font-black text-slate-900 mt-1">-</h3>
+          <p id="seq-action-subtitle" class="text-xs font-bold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeSeqActionModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="seq-action-summary" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" onclick="printSeqSheetsFromModal()" class="py-4 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm flex flex-col items-center justify-center gap-1.5 shadow-lg active:scale-95 transition">
+          <i data-lucide="printer" class="w-6 h-6"></i>
+          <span>서열지 출력 (A5)</span>
+        </button>
+        <button type="button" onclick="openSeqScanFromModal()" class="py-4 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm flex flex-col items-center justify-center gap-1.5 shadow-lg active:scale-95 transition">
+          <i data-lucide="scan-line" class="w-6 h-6"></i>
+          <span>서열 스캔 진행</span>
+        </button>
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+        <button type="button" onclick="openDetailFromSeqModal()" class="text-xs font-extrabold text-blue-600 hover:text-blue-700 underline">오더 상세 사양표 보기</button>
+        <button type="button" onclick="closeSeqActionModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 서열 2D 매트릭스 스캔 모달 -->
+  <div id="seq-scan-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="w-full max-w-4xl max-h-[94dvh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">LH → RH 순차 스캔</span>
+            <span id="seq-scan-header-badge" class="text-xs font-mono-code text-cyan-300 font-bold">-</span>
+          </div>
+          <h3 id="seq-scan-title" class="text-base sm:text-lg font-black mt-0.5">-</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="exportSeqScansToExcel(true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1">
+            <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>엑셀 저장</span>
+          </button>
+          <button type="button" onclick="closeSeqScanModal()" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- 진행 현황 바 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-600">전체 스캔 진행률</span>
+            <span id="seq-scan-progress-text" class="text-indigo-700 font-black font-mono-code">0 / 0</span>
+          </div>
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="seq-scan-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- 현재 스캔 대상 카드 -->
+        <div id="seq-scan-target-card" class="rounded-2xl border-2 border-indigo-400 bg-indigo-50/70 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="seq-scan-plt-badge" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-black">1번 파렛트</span>
+              <span id="seq-scan-seq-badge" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-mono-code font-black">순번 0000</span>
+              <span id="seq-scan-side-badge" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-black">LH 스캔</span>
+            </div>
+            <span id="seq-scan-alc-badge" class="text-sm font-mono-code font-black text-slate-800">ALC: -</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="bg-white rounded-xl p-3 border border-indigo-200">
+              <span class="text-slate-400 font-bold block">사양명</span>
+              <strong id="seq-scan-spec-name" class="text-sm font-black text-slate-900">-</strong>
+            </div>
+            <div class="bg-white rounded-xl p-3 border border-indigo-200">
+              <span class="text-slate-400 font-bold block">기준 품번 (하이픈 제외 대조)</span>
+              <strong id="seq-scan-expected-part" class="text-base font-mono-code font-black text-indigo-700">-</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- 스캐너 입력 영역 -->
+        <div class="space-y-2">
+          <label class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+            <span>2D 매트릭스 스캔 입력 (스캐너 리딩 시 자동 판정 · 엔터 지원)</span>
+            <span id="seq-scan-feedback" class="text-xs font-black text-slate-500">대기 중</span>
+          </label>
+          <div class="flex gap-2">
+            <input id="seq-scan-input" type="text" autocomplete="off" spellcheck="false"
+              placeholder="스캐너로 2D 매트릭스를 스캔하세요..."
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }"
+              class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-indigo-600 outline-none font-mono-code text-sm font-bold bg-white" />
+            <button type="button" onclick="processSeqBarcodeInput()" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shrink-0">확인</button>
+          </div>
+        </div>
+
+        <!-- 스캔 대상 목록 -->
+        <div class="border border-slate-200 rounded-2xl overflow-hidden">
+          <div class="bg-slate-100 px-3.5 py-2 text-xs font-extrabold text-slate-700 flex items-center justify-between">
+            <span>파렛트별 순번 · LH/RH 스캔 현황</span>
+            <span id="seq-scan-list-count" class="text-indigo-700">0건</span>
+          </div>
+          <div id="seq-scan-checklist" class="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A5 서열지 인쇄 전용 영역 -->
+  <div id="seq-print-area"></div>
+
+  <div id="detail-modal"  class="hidden fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-6xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
         <div>
@@ -245,6 +402,17 @@
         <span class="flex items-center gap-2.5"><i data-lucide="settings" class="w-4 h-4"></i><span>설정 (사용자·권한)</span></span>
         <span class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black">ADMIN</span>
       </button>
+      <!-- 서열 프로그램 활성화 토글 -->
+      <div class="pt-1 space-y-1.5">
+        <button type="button" onclick="toggleSeqProgramMode()" id="nav-seq-toggle" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="qr-code" class="w-4 h-4 text-cyan-400"></i><span>서열 프로그램</span></span>
+          <span id="nav-seq-badge" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px] font-black">OFF</span>
+        </button>
+        <button type="button" onclick="exportSeqScansToExcel()" id="nav-seq-excel" class="hidden w-full px-3.5 py-2 rounded-xl text-emerald-300 hover:bg-slate-900 font-bold text-xs flex items-center justify-between gap-2 border border-emerald-500/30 bg-emerald-500/10 transition">
+          <span class="flex items-center gap-2"><i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>서열 스캔데이터 엑셀</span></span>
+          <span class="text-[10px] font-black text-emerald-400">XLSX</span>
+        </button>
+      </div>
     </nav>
 
     <div class="p-4 border-t border-slate-800 space-y-3 text-xs">
@@ -2224,7 +2392,7 @@
           }
 
           return `
-            <div onclick="openDetail(${rIdx}, ${iIdx})" role="button" tabindex="0"
+            <div onclick="handleCardClick(${rIdx}, ${iIdx})" role="button" tabindex="0"
               class="px-2 py-1.5 rounded-lg border text-left transition hover:shadow cursor-pointer flex flex-col justify-between ${st.cls}">
               <div>
                 <div class="flex items-center justify-between gap-1">
@@ -3816,6 +3984,628 @@
         if (pill) { pill.textContent = 'DB 연결 오류'; pill.className = 'px-2 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-black'; }
       }
     })();
+
+    // =========================================================================
+    // [서열 프로그램] 11/12/22/22-3(23)라인 시트패드 파렛트 분할 · A5 출력 · 2D 스캔
+    // =========================================================================
+    const SEQ_TARGET_LINES = ['11라인', '12라인', '22라인', '22-3라인'];
+    const PAD_PACK_LIMITS = {
+      '11라인': { 'F/B': 13, 'F/C': 15, 'R/B': 12, 'R/C': 8 },
+      '12라인': { 'F/B': 13, 'F/C': 14, 'R/B': 12, 'R/C': 9 },
+      '22라인': { 'F/B': 11, 'F/C': 14, 'R/B': 11, 'R/C': 14 },
+      '22-3라인': { '3/B': 14, '3/C': 24 }
+    };
+    const PAD_ITEM_FULLNAME = {
+      'F/B': 'FRT BACK', 'F/C': 'FRT CUSHION',
+      'R/B': 'RR BACK', 'R/C': 'RR CUSHION',
+      '3/B': '3RD BACK', '3/C': '3RD CUSHION'
+    };
+    const PAD_2D_CODES = {
+      'F/C': 'E10E10100|E20E20110|E30E30100',
+      'F/B': 'E10E10100|E20E20100|E30E30100',
+      'R/C': 'E10E10100|E20E20110|E30E30110',
+      'R/B': 'E10E10100|E20E20100|E30E30110',
+      '3/C': 'E10E10100|E20E20110|E30E30130',
+      '3/B': 'E10E10100|E20E20100|E30E30130'
+    };
+    const PAD_KEY_MAP_SEQ = {
+      'F/C': ['fc_l', 'fc_r'], 'F/B': ['fb_l', 'fb_r'],
+      'R/C': ['rc_l', 'rc_r'], 'R/B': ['rb_l', 'rb_r'],
+      '3/C': ['3c_l', '3c_r'], '3/B': ['3b_l', '3b_r']
+    };
+
+    const SEQ_K2E = {
+      'ㅂ':'q','ㅈ':'w','ㄷ':'e','ㄱ':'r','ㅅ':'t','ㅛ':'y','ㅕ':'u','ㅑ':'i','ㅐ':'o','ㅔ':'p',
+      'ㅁ':'a','ㄴ':'s','ㅇ':'d','ㄹ':'f','ㅎ':'g','ㅗ':'h','ㅓ':'j','ㅏ':'k','ㅣ':'l',
+      'ㅋ':'z','ㅌ':'x','ㅊ':'c','ㅍ':'v','ㅠ':'b','ㅜ':'n','ㅡ':'m',
+      'ㅃ':'Q','ㅉ':'W','ㄸ':'E','ㄲ':'R','ㅆ':'T','ㅒ':'O','ㅖ':'P'
+    };
+
+    let seqProgramEnabled = localStorage.getItem('SEOYON_SEQ_PROGRAM_ENABLED') === '1';
+    let currentSeqContext = null; // { rIdx, iIdx, row, it, plan, scanSteps, scannedMap }
+
+    function syncSeqProgramToggleUI() {
+      const btn = document.getElementById('nav-seq-toggle');
+      const badge = document.getElementById('nav-seq-badge');
+      const xlsBtn = document.getElementById('nav-seq-excel');
+      if (!btn || !badge) return;
+      if (seqProgramEnabled) {
+        btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-cyan-200 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-400/60 bg-cyan-500/20 transition';
+        badge.textContent = 'ON';
+        badge.className = 'px-2 py-0.5 rounded bg-cyan-400 text-slate-950 text-[10px] font-black';
+        if (xlsBtn) xlsBtn.classList.remove('hidden');
+      } else {
+        btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition';
+        badge.textContent = 'OFF';
+        badge.className = 'px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px] font-black';
+        if (xlsBtn) xlsBtn.classList.add('hidden');
+      }
+    }
+
+    function toggleSeqProgramMode() {
+      seqProgramEnabled = !seqProgramEnabled;
+      localStorage.setItem('SEOYON_SEQ_PROGRAM_ENABLED', seqProgramEnabled ? '1' : '0');
+      syncSeqProgramToggleUI();
+    }
+
+    function getLineNumberForPallet(lineName) {
+      if (lineName === '22-3라인') return '23';
+      return String(lineName || '').replace('라인', '').trim();
+    }
+
+    function buildPallet2DCode(lineName, itemName, palletNo) {
+      const lNo = getLineNumberForPallet(lineName);
+      const mid = PAD_2D_CODES[itemName] || PAD_2D_CODES['F/C'];
+      return `${lNo}|${mid}|${palletNo}`;
+    }
+
+    function getPadPackMultiplier(lineName, itemName, carName) {
+      if (lineName === '12라인' && String(carName || '').toUpperCase().includes('NEN')) {
+        if (itemName === 'F/C') return 1.5;
+        if (itemName === 'R/C') return 0.9;
+      }
+      return 1;
+    }
+
+    // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5, R/C x0.9 반영)
+    function buildPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
+      const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || 13;
+      const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
+      const lk = keys[0], rk = keys[1];
+      const lpk = lk + 'p', rpk = rk + 'p';
+
+      const pallets = [];
+      let curPlt = { palletNo: 1, rows: [], qtySum: 0, slotUsed: 0 };
+
+      const pushCurPallet = () => {
+        if (curPlt.rows.length > 0) {
+          pallets.push(curPlt);
+          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, slotUsed: 0 };
+        }
+      };
+
+      orderRows.forEach(r => {
+        const alc = String(r.a || '').trim().toUpperCase();
+        const seqStr = String(r.s || 0).padStart(4, '0');
+        const car = String(r.c || defaultCar || '').trim() || '-';
+        const qty = Math.max(0, Number(r.q || 0));
+        if (qty <= 0) return;
+
+        const m = masterMap[alc] || {};
+        const lhSpec = String(m[lk] || '').trim();
+        const rhSpec = String(m[rk] || '').trim();
+        const lhPart = String(m[lpk] || '').trim();
+        const rhPart = String(m[rpk] || '').trim();
+        const mult = getPadPackMultiplier(lineName, itemName, car);
+
+        // 1개씩 또는 분할 적입 (수량이 남은 공간 초과 시 자동 분할)
+        let remQty = qty;
+        while (remQty > 0) {
+          const availSlots = Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000;
+          const canFit = Math.floor((availSlots + 1e-9) / mult);
+          if (canFit <= 0) {
+            if (curPlt.rows.length > 0) {
+              pushCurPallet();
+              continue;
+            }
+          }
+          const takeQty = curPlt.rows.length === 0 && canFit <= 0 ? 1 : Math.min(remQty, Math.max(1, canFit));
+          const used = Math.round(takeQty * mult * 1000) / 1000;
+          curPlt.qtySum += takeQty;
+          curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
+          curPlt.rows.push({
+            seq: Number(r.s || 0),
+            seqStr,
+            car,
+            alc,
+            qty: takeQty,
+            cumQty: curPlt.qtySum,
+            lhSpec: lhSpec || '-',
+            rhSpec: rhSpec || '-',
+            lhPart,
+            rhPart,
+            mult
+          });
+          remQty -= takeQty;
+          if (remQty > 0) pushCurPallet();
+        }
+      });
+      pushCurPallet();
+
+      const totalOrderQty = orderRows.reduce((s, r) => s + Number(r.q || 0), 0);
+      return { maxCap, totalOrderQty, totalPallets: pallets.length, pallets };
+    }
+
+    // H/KMC 2D 바코드 파서 (제어문자 포함/생략 모두 대응) & 하이픈 제거 메인품번 추출
+    function normalizeScannerInput(raw) {
+      return String(raw || '').split('').map(c => SEQ_K2E[c] || c).join('').trim();
+    }
+
+    function parseHk2dBarcode(rawInput) {
+      const cleaned = normalizeScannerInput(rawInput).toUpperCase();
+      if (!cleaned) return { ok: false, raw: '', partNo: '', mainPart: '' };
+
+      // 1) 제어문자(GS=, RS=) 기반 P필드 추출
+      const segs = cleaned.split(/[\x1d\x1e\x04\r\n]+/).filter(Boolean);
+      let partNo = '';
+      for (const s of segs) {
+        if (s.startsWith('P') && s.length > 5 && !s.startsWith('P@')) {
+          partNo = s.slice(1).trim();
+          break;
+        }
+      }
+      // 2) 제어문자 누락 시 정규식 추출 (예: VRFFYP89350GI110T261118...)
+      if (!partNo) {
+        const m = cleaned.match(/P([0-9]{5}-?[A-Z0-9]{4,10})(?=T\d{6}|$)/);
+        if (m) partNo = m[1];
+      }
+      if (!partNo) {
+        const m2 = cleaned.match(/([0-9]{5}-?[A-Z0-9]{4,10})/);
+        if (m2) partNo = m2[1];
+      }
+      const mainPart = partNo.replace(/-/g, '').trim();
+      return { ok: !!mainPart, raw: cleaned, partNo, mainPart };
+    }
+
+    // [추후 확장용] 헤드레스트 스캔 조건 변환 (FRT=1, RR=2, CTR=3, 3RD=4)
+    function transformHrPartForScan(partNo, hrPos) {
+      const prefixMap = { 'FRT': '1', 'RR': '2', 'CTR': '3', '3RD': '4' };
+      const code = prefixMap[String(hrPos || '').toUpperCase()] || '';
+      const clean = String(partNo || '').trim().toUpperCase().replace(/^HSD/, '');
+      const idx = clean.indexOf('-');
+      const tail = idx >= 0 ? clean.slice(idx + 1) : clean;
+      return code + tail.replace(/-/g, '');
+    }
+
+    // 오더 데이터 + 기준정보 로드 및 파렛트 분할 계산
+    async function loadSeqOrderContext(rIdx, iIdx) {
+      const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
+      const dateStr = row.srcDate || TODAY_STR;
+      const slotStr = row.srcSlot || activeSlot;
+
+      let rawList = [];
+      if (window.fbRootRef && dateStr && slotStr) {
+        const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${slotStr}/${row.line}`).once('value');
+        const rawVal = snap.val();
+        rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+      }
+
+      const maxVerByOrder = {};
+      rawList.forEach(r => {
+        const ono = String(r.o || it.orderNo || '').trim();
+        const v = Number(r.v || 1);
+        if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+      });
+      const latestRows = rawList.filter(r => {
+        const ono = String(r.o || it.orderNo || '').trim();
+        const v = Number(r.v || 1);
+        return v >= (maxVerByOrder[ono] || 1);
+      }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+
+      const uniqueAlcs = [...new Set(latestRows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+      const masterMap = {};
+      if (window.fbRootRef) {
+        await Promise.all(uniqueAlcs.map(async alc => {
+          try {
+            const mSnap = await window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value');
+            if (mSnap.exists()) masterMap[alc] = mSnap.val() || {};
+          } catch (_) {}
+        }));
+      }
+
+      const plan = buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
+
+      // Firebase pallet_plan 동기화 (check-final2 별도 프로젝트 연동용)
+      if (window.fbRootRef && plan.totalPallets > 0) {
+        const lNo = getLineNumberForPallet(row.line);
+        window.fbRootRef.child(`pallet_plan/${dateStr}/${slotStr}/${lNo}/${safeFbKey(it.name)}`).set({
+          line: row.line,
+          lineNo: lNo,
+          item: it.name,
+          orderNo: it.orderNo || '-',
+          totalOrderQty: plan.totalOrderQty,
+          packLimit: plan.maxCap,
+          totalPallets: plan.totalPallets,
+          updatedAt: nowTimeStr()
+        }).catch(() => {});
+      }
+
+      // LH -> RH 순차 스캔 단계 생성 (편측 품목은 RH 자동 제외)
+      const scanSteps = [];
+      plan.pallets.forEach(plt => {
+        plt.rows.forEach(pr => {
+          for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
+            scanSteps.push({
+              key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
+              palletNo: plt.palletNo,
+              seqStr: pr.seqStr,
+              car: pr.car,
+              alc: pr.alc,
+              unitIdx,
+              unitTotal: pr.qty,
+              side: 'LH',
+              specName: pr.lhSpec,
+              expectedPart: pr.lhPart,
+              expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase()
+            });
+            if (pr.rhPart && pr.rhPart !== '-') {
+              scanSteps.push({
+                key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
+                palletNo: plt.palletNo,
+                seqStr: pr.seqStr,
+                car: pr.car,
+                alc: pr.alc,
+                unitIdx,
+                unitTotal: pr.qty,
+                side: 'RH',
+                specName: pr.rhSpec,
+                expectedPart: pr.rhPart,
+                expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase()
+              });
+            }
+          }
+        });
+      });
+
+      // 기존 저장된 스캔 이력 불러오기
+      let scannedMap = {};
+      if (window.fbRootRef) {
+        try {
+          const sSnap = await window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).once('value');
+          if (sSnap.exists()) scannedMap = sSnap.val() || {};
+        } catch (_) {}
+      }
+
+      return { rIdx, iIdx, row, it, dateStr, slotStr, plan, scanSteps, scannedMap };
+    }
+
+    async function handleCardClick(rIdx, iIdx) {
+      const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
+      const isSeqTarget = seqProgramEnabled && SEQ_TARGET_LINES.includes(row.line) && it.type === 'PAD' && it.status !== 'NONE';
+      if (!isSeqTarget) {
+        return openDetail(rIdx, iIdx);
+      }
+
+      currentSeqContext = await loadSeqOrderContext(rIdx, iIdx);
+      document.getElementById('seq-action-title').textContent = `${row.line} (${row.car}) · ${it.name}`;
+      document.getElementById('seq-action-subtitle').textContent = `${currentSeqContext.dateStr} ${currentSeqContext.slotStr} · 오더번호 ${it.orderNo}`;
+      const p = currentSeqContext.plan;
+      const doneCnt = Object.keys(currentSeqContext.scannedMap || {}).length;
+      const totalCnt = currentSeqContext.scanSteps.length;
+      document.getElementById('seq-action-summary').innerHTML = `
+        <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA</strong></div>
+        <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${p.maxCap} / PLT (총 ${p.totalPallets} 파렛트)</strong></div>
+        <div class="flex justify-between"><span>스캔 진행 현황</span><strong class="text-emerald-700">${doneCnt} / ${totalCnt} 완료</strong></div>
+      `;
+      document.getElementById('seq-action-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeSeqActionModal() {
+      document.getElementById('seq-action-modal').classList.add('hidden');
+    }
+
+    function openDetailFromSeqModal() {
+      const ctx = currentSeqContext;
+      closeSeqActionModal();
+      if (ctx) openDetail(ctx.rIdx, ctx.iIdx);
+    }
+
+    // A5 서열지 출력 (첨부 2 양식 + 우측 상단 2D 매트릭스 + 가운데 워터마크)
+    function printSeqSheetsFromModal() {
+      if (!currentSeqContext) return;
+      const { row, it, dateStr, slotStr, plan } = currentSeqContext;
+      if (!plan.pallets || plan.pallets.length === 0) {
+        return alert('출력할 오더 데이터가 없습니다.');
+      }
+
+      const area = document.getElementById('seq-print-area');
+      const lNo = getLineNumberForPallet(row.line);
+      const slotHour = String(slotStr || '00:00').split(':')[0];
+      const fullItemName = PAD_ITEM_FULLNAME[it.name] || it.name;
+
+      area.innerHTML = plan.pallets.map((plt, idx) => {
+        const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
+        const rowsHtml = plt.rows.map(r => `
+          <tr>
+            <td style="font-family:monospace; font-weight:700;">${r.seqStr}</td>
+            <td>${r.car}</td>
+            <td style="font-weight:800;">${r.alc}</td>
+            <td style="font-weight:700;">${r.qty}</td>
+            <td style="font-weight:700;">${r.cumQty}</td>
+            <td style="text-align:left; padding-left:2.5mm;">${r.lhSpec}</td>
+            <td style="text-align:left; padding-left:2.5mm;">${r.rhSpec}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="seq-sheet-page">
+            <div class="seq-watermark">${wmText}</div>
+            <div class="seq-sheet-content">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div style="flex:1; padding-top:2mm;">
+                  <div style="text-align:center; font-size:18pt; font-weight:900; letter-spacing:0.02em;">${row.line} SEAT PAD ${fullItemName}</div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 8mm; margin-top:4mm; font-size:9.5pt; padding:0 4mm;">
+                    <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
+                    <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
+                    <div><span style="font-weight:700;">납품라인 :</span> <span style="font-weight:700;">${row.line}</span></div>
+                    <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                  </div>
+                </div>
+                <div style="margin-left:4mm; text-align:center;">
+                  <canvas id="seq-dm-canvas-${idx}" style="width:20mm; height:20mm;"></canvas>
+                </div>
+              </div>
+
+              <table class="seq-sheet-table">
+                <thead>
+                  <tr>
+                    <th style="width:10%;">순번</th>
+                    <th style="width:9%;">차종</th>
+                    <th style="width:10%;">ALC</th>
+                    <th style="width:7%;">수량</th>
+                    <th style="width:8%;">누계</th>
+                    <th style="width:28%;">LH 사양명</th>
+                    <th style="width:28%;">RH 사양명</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+
+              <div style="margin-top:4mm; text-align:right; font-size:9pt; font-weight:800;">
+                Pages : ${plt.palletNo}/${plan.totalPallets}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 2D DataMatrix 렌더링
+      if (typeof bwipjs !== 'undefined') {
+        plan.pallets.forEach((plt, idx) => {
+          const canvas = document.getElementById(`seq-dm-canvas-${idx}`);
+          if (!canvas) return;
+          const dmText = buildPallet2DCode(row.line, it.name, plt.palletNo);
+          try {
+            bwipjs.toCanvas(canvas, {
+              bcid: 'datamatrix',
+              text: dmText,
+              scale: 3,
+              includetext: false
+            });
+          } catch (e) { console.warn('DataMatrix render error:', e); }
+        });
+      }
+
+      closeSeqActionModal();
+      setTimeout(() => window.print(), 180);
+    }
+
+    function openSeqScanFromModal() {
+      if (!currentSeqContext) return;
+      if (currentSeqContext.scanSteps.length === 0) {
+        return alert('스캔할 오더 수량이 없습니다.');
+      }
+      closeSeqActionModal();
+      renderSeqScanModal();
+      document.getElementById('seq-scan-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+      setTimeout(() => {
+        const inp = document.getElementById('seq-scan-input');
+        if (inp) { inp.value = ''; inp.focus(); }
+      }, 120);
+    }
+
+    function closeSeqScanModal() {
+      document.getElementById('seq-scan-modal').classList.add('hidden');
+    }
+
+    function renderSeqScanModal() {
+      if (!currentSeqContext) return;
+      const { row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
+      document.getElementById('seq-scan-header-badge').textContent = `${dateStr} ${slotStr}`;
+      document.getElementById('seq-scan-title').textContent = `${row.line} (${row.car}) · ${it.name} (${it.orderNo})`;
+
+      const doneSteps = scanSteps.filter(st => !!scannedMap[st.key]);
+      const nextStep = scanSteps.find(st => !scannedMap[st.key]) || null;
+      const pct = scanSteps.length ? Math.round((doneSteps.length / scanSteps.length) * 100) : 0;
+
+      document.getElementById('seq-scan-progress-text').textContent = `${doneSteps.length} / ${scanSteps.length} (${pct}%)`;
+      document.getElementById('seq-scan-progress-bar').style.width = `${pct}%`;
+
+      if (nextStep) {
+        document.getElementById('seq-scan-plt-badge').textContent = `${nextStep.palletNo}번 파렛트`;
+        document.getElementById('seq-scan-seq-badge').textContent = `순번 ${nextStep.seqStr} (${nextStep.unitIdx}/${nextStep.unitTotal})`;
+        const sideEl = document.getElementById('seq-scan-side-badge');
+        sideEl.textContent = `${nextStep.side} 스캔`;
+        sideEl.className = nextStep.side === 'LH'
+          ? 'px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
+          : 'px-3 py-1 rounded-lg bg-cyan-400 text-slate-950 text-xs font-black';
+        document.getElementById('seq-scan-alc-badge').textContent = `${nextStep.car} · ALC ${nextStep.alc}`;
+        document.getElementById('seq-scan-spec-name').textContent = nextStep.specName || '-';
+        document.getElementById('seq-scan-expected-part').textContent = nextStep.expectedPart || '품번 미등록';
+      } else {
+        document.getElementById('seq-scan-plt-badge').textContent = '전체 완료';
+        document.getElementById('seq-scan-seq-badge').textContent = '서열완료';
+        document.getElementById('seq-scan-side-badge').textContent = 'DONE';
+        document.getElementById('seq-scan-alc-badge').textContent = '모든 스캔이 완료되었습니다';
+        document.getElementById('seq-scan-spec-name').textContent = '완료';
+        document.getElementById('seq-scan-expected-part').textContent = '-';
+      }
+
+      document.getElementById('seq-scan-list-count').textContent = `${doneSteps.length}/${scanSteps.length}건`;
+      document.getElementById('seq-scan-checklist').innerHTML = scanSteps.map(st => {
+        const rec = scannedMap[st.key];
+        return `
+          <div class="px-3.5 py-2 flex items-center justify-between gap-2 ${rec ? 'bg-emerald-50/70' : 'bg-white'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${rec ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">${st.palletNo}PLT</span>
+              <span class="font-mono-code font-bold text-slate-700">${st.seqStr}</span>
+              <span class="font-extrabold text-slate-900">${st.alc}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${st.side==='LH'?'bg-amber-100 text-amber-800':'bg-cyan-100 text-cyan-800'}">${st.side}</span>
+              <span class="font-mono-code text-slate-500 truncate">${st.expectedPart || '-'}</span>
+            </div>
+            <span class="text-[11px] font-bold shrink-0 ${rec ? 'text-emerald-700' : 'text-slate-400'}">${rec ? `완료 (${rec.scannedAt})` : '대기'}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function processSeqBarcodeInput() {
+      if (!currentSeqContext) return;
+      const inp = document.getElementById('seq-scan-input');
+      const fb = document.getElementById('seq-scan-feedback');
+      const raw = inp ? inp.value : '';
+      if (!raw.trim()) return;
+      inp.value = '';
+      inp.focus();
+
+      const { rIdx, iIdx, row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
+      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      if (!nextStep) {
+        fb.textContent = '이미 모든 스캔이 완료되었습니다.';
+        fb.className = 'text-xs font-black text-emerald-600';
+        return;
+      }
+
+      const parsed = parseHk2dBarcode(raw);
+      if (!parsed.ok) {
+        fb.textContent = `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`;
+        fb.className = 'text-xs font-black text-rose-600';
+        return;
+      }
+
+      if (!nextStep.expectedMain) {
+        fb.textContent = `기준정보 품번 미등록 (${nextStep.alc} ${nextStep.side})`;
+        fb.className = 'text-xs font-black text-rose-600';
+        return;
+      }
+
+      if (parsed.mainPart !== nextStep.expectedMain) {
+        fb.textContent = `이종 불일치! 스캔:${parsed.mainPart} ≠ 기준:${nextStep.expectedMain}`;
+        fb.className = 'text-xs font-black text-rose-600';
+        return;
+      }
+
+      // 정상 일치 -> Firebase 저장
+      const actor = getCurrentUser().name.split(' ')[0];
+      const rec = {
+        key: nextStep.key,
+        palletNo: nextStep.palletNo,
+        seqStr: nextStep.seqStr,
+        car: nextStep.car,
+        alc: nextStep.alc,
+        side: nextStep.side,
+        expectedPart: nextStep.expectedPart,
+        scannedPart: parsed.partNo || parsed.mainPart,
+        rawBarcode: parsed.raw,
+        scannedAt: nowTimeStr(),
+        scannedBy: actor
+      };
+      scannedMap[nextStep.key] = rec;
+
+      if (window.fbRootRef) {
+        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
+      }
+
+      fb.textContent = `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${parsed.mainPart})`;
+      fb.className = 'text-xs font-black text-emerald-600';
+      renderSeqScanModal();
+
+      // 전체 스캔 완료 시 자동 서열완료 처리
+      const remaining = scanSteps.filter(st => !scannedMap[st.key]);
+      if (remaining.length === 0) {
+        const eff = effectiveStatus(it, row.line, dateStr, slotStr).code;
+        if (eff === 'WAIT' || eff === 'OVER_90') {
+          it.status = 'SEQ_DONE';
+          it.seqAt = nowTimeStr();
+          it.seqBy = actor;
+          it.history = it.history || [];
+          it.history.push(`${it.seqAt} 2D 스캔 자동 서열완료 (${actor})`);
+          addAuditLog('서열완료', `${row.line} ${it.name} (${it.qty} EA) 2D 스캔 완료로 자동 서열완료`);
+          if (typeof window.pushStage2StatusToFirebase === 'function') {
+            window.pushStage2StatusToFirebase(dateStr, slotStr, row.line, it.name, {
+              status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history
+            });
+          }
+          renderSlots();
+          renderMatrix();
+        }
+        fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
+      }
+    }
+
+    // 스캔 데이터 엑셀 출력 (추후 양식 지정에 맞춰 쉽게 확장 가능)
+    async function exportSeqScansToExcel(currentOnly = false) {
+      if (typeof XLSX === 'undefined') return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
+      if (!window.fbRootRef) return alert('Firebase 연결 후 사용할 수 있습니다.');
+
+      const rowsOut = [];
+      if (currentOnly && currentSeqContext) {
+        const { row, it, dateStr, slotStr, scannedMap } = currentSeqContext;
+        Object.values(scannedMap || {}).forEach(r => {
+          rowsOut.push({
+            '서열일자': dateStr, '오더시간': slotStr, '라인': row.line, '품목': it.name,
+            '오더번호': it.orderNo, '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
+            '차종': r.car, 'ALC': r.alc, '구분(LH/RH)': r.side,
+            '기준품번': r.expectedPart, '스캔품번': r.scannedPart,
+            '2D바코드원문': r.rawBarcode, '스캔시각': r.scannedAt, '작업자': r.scannedBy
+          });
+        });
+      } else {
+        const snap = await window.fbRootRef.child('seq_scans').once('value');
+        const all = snap.val() || {};
+        Object.entries(all).forEach(([dKey, slots]) => {
+          Object.entries(slots || {}).forEach(([sKey, lines]) => {
+            Object.entries(lines || {}).forEach(([lKey, items]) => {
+              Object.entries(items || {}).forEach(([iKey, recs]) => {
+                Object.values(recs || {}).forEach(r => {
+                  rowsOut.push({
+                    '서열일자': dKey, '오더시간': sKey, '라인': lKey, '품목': iKey,
+                    '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
+                    '차종': r.car, 'ALC': r.alc, '구분(LH/RH)': r.side,
+                    '기준품번': r.expectedPart, '스캔품번': r.scannedPart,
+                    '2D바코드원문': r.rawBarcode, '스캔시각': r.scannedAt, '작업자': r.scannedBy
+                  });
+                });
+              });
+            });
+          });
+        });
+      }
+
+      if (rowsOut.length === 0) return alert('저장된 서열 스캔 데이터가 없습니다.');
+      const ws = XLSX.utils.json_to_sheet(rowsOut);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '서열스캔이력');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      XLSX.writeFile(wb, `SEOYONCNF_서열스캔데이터_${stamp}.xlsx`);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      syncSeqProgramToggleUI();
+    });
+
   </script>
 </body>
 </html>
