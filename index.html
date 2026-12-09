@@ -170,7 +170,7 @@
 
   <!-- Detailed Item Drilldown Modal -->
   <div id="detail-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
+    <div class="w-full max-w-6xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-cyan-400">ERP 오더 상세 현황 &amp; ALC 사양 내역</p>
@@ -2347,7 +2347,19 @@
           alcBox.innerHTML = '<div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div><div class="px-3 py-3 text-center text-slate-400 font-bold">해당 회차의 상세 ALC 데이터가 아직 수집되지 않았습니다.</div>';
           return;
         }
-        const sorted = [...rawList].sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+        // 동일 오더번호 기준 최고 버전만 필터링 후 순번 오름차순 정렬
+        const maxVerByOrder = {};
+        rawList.forEach(r => {
+          const ono = String(r.o || it.orderNo || '').trim();
+          const v = Number(r.v || 1);
+          if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+        });
+        const filteredLatest = rawList.filter(r => {
+          const ono = String(r.o || it.orderNo || '').trim();
+          const v = Number(r.v || 1);
+          return v >= (maxVerByOrder[ono] || 1);
+        });
+        const sorted = [...filteredLatest].sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
         const totalQty = sorted.reduce((acc, r) => acc + Number(r.q || 0), 0);
         const PAD_KEY_MAP = {
           'F/C': ['fc_l', 'fc_r'], 'F/B': ['fb_l', 'fb_r'],
@@ -2391,43 +2403,95 @@
                 <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
               </tr>`;
           }).join('');
-        } else if (it.name === 'FRT H/R') {
-          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · FRT H/R 사양 · 수량';
-          theadCols = `
-            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
-            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
-            <th class="px-3 py-1.5 font-bold">FRT H/R 사양</th>
-            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
-          tbodyRows = sorted.map(r => {
-            const alc = String(r.a || '').trim().toUpperCase();
-            const m = masterMap[alc] || {};
-            return `
-              <tr class="hover:bg-slate-50">
-                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
-                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
-                <td class="px-3 py-1.5 font-bold text-indigo-800">${m.frt || '<span class="text-slate-300">-</span>'}</td>
-                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
-              </tr>`;
-          }).join('');
         } else {
-          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · RR H/R 사양 · CTR H/R 사양 · 수량';
-          theadCols = `
-            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
-            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
-            <th class="px-3 py-1.5 font-bold">RR H/R 사양</th>
-            <th class="px-3 py-1.5 font-bold">CTR H/R 사양</th>
-            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
+          const is1112 = (row.line === '11라인' || row.line === '12라인');
+          const is2122 = (row.line === '21라인' || row.line === '22라인');
+          const is3132 = (row.line === '31라인' || row.line === '32라인');
+          if (is1112) {
+            headerTitle = '제이산업 H/R (11·12라인) · 시트코드 · 품목별 사양 및 품번';
+            theadCols = `
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더번호</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더순번</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트사양(ALC)</th>
+              <th class="px-2.5 py-1.5 font-bold text-right whitespace-nowrap">수량</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트코드</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">FRT H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RR H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">CTR H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">FRT H/R</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RR H/R</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">CTR H/R</th>`;
+          } else if (is2122) {
+            headerTitle = '제이산업 H/R (21·22라인) · 시트코드 · RR/CTR 사양 및 품번';
+            theadCols = `
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더번호</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더순번</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트사양(ALC)</th>
+              <th class="px-2.5 py-1.5 font-bold text-right whitespace-nowrap">수량</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트코드</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RR H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">CTR H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RR H/R</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">CTR H/R</th>`;
+          } else {
+            headerTitle = '제이산업 H/R (31·32라인) · 시트코드 · FRT 사양 및 품번';
+            theadCols = `
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더번호</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더순번</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트사양(ALC)</th>
+              <th class="px-2.5 py-1.5 font-bold text-right whitespace-nowrap">수량</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트코드</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">FRT H/R 사양</th>
+              <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">FRT H/R</th>`;
+          }
+
           tbodyRows = sorted.map(r => {
             const alc = String(r.a || '').trim().toUpperCase();
             const m = masterMap[alc] || {};
-            return `
-              <tr class="hover:bg-slate-50">
-                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
-                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
-                <td class="px-3 py-1.5 font-bold text-indigo-800">${m.rr || '<span class="text-slate-300">-</span>'}</td>
-                <td class="px-3 py-1.5 font-bold text-emerald-800">${m.ctr || '<span class="text-slate-300">-</span>'}</td>
-                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
-              </tr>`;
+            const info = buildHrRowInfo(row.line, alc, m);
+            const ono = r.o || it.orderNo || '-';
+            const seq = String(r.s || 0).padStart(4, '0');
+            const qty = Number(r.q || 0);
+            if (is1112) {
+              return `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2.5 py-1.5 font-mono-code text-slate-600 whitespace-nowrap">${ono}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-slate-700 whitespace-nowrap">${seq}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-extrabold text-slate-900 whitespace-nowrap">${alc || '-'}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-right text-blue-700 whitespace-nowrap">${qty}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-black text-rose-700 whitespace-nowrap">${info.seatCode}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-indigo-800 whitespace-nowrap">${info.frtSpec}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-slate-800 whitespace-nowrap">${info.rrSpec}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-emerald-800 whitespace-nowrap">${info.ctrSpec}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.frtPart}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.rrPart}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.ctrPart}</td>
+                </tr>`;
+            } else if (is2122) {
+              return `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2.5 py-1.5 font-mono-code text-slate-600 whitespace-nowrap">${ono}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-slate-700 whitespace-nowrap">${seq}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-extrabold text-slate-900 whitespace-nowrap">${alc || '-'}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-right text-blue-700 whitespace-nowrap">${qty}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-black text-rose-700 whitespace-nowrap">${info.seatCode}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-slate-800 whitespace-nowrap">${info.rrSpec}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-emerald-800 whitespace-nowrap">${info.ctrSpec}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.rrPart}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.ctrPart}</td>
+                </tr>`;
+            } else {
+              return `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2.5 py-1.5 font-mono-code text-slate-600 whitespace-nowrap">${ono}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-slate-700 whitespace-nowrap">${seq}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-extrabold text-slate-900 whitespace-nowrap">${alc || '-'}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-bold text-right text-blue-700 whitespace-nowrap">${qty}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code font-black text-rose-700 whitespace-nowrap">${info.seatCode}</td>
+                  <td class="px-2.5 py-1.5 font-bold text-indigo-800 whitespace-nowrap">${info.frtSpec}</td>
+                  <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${info.frtPart}</td>
+                </tr>`;
+            }
           }).join('');
         }
 
@@ -2436,7 +2500,7 @@
             <span>${headerTitle}</span>
             <span class="text-blue-700 font-mono-code">${sorted.length}건 · 총 ${totalQty} EA</span>
           </div>
-          <div class="max-h-64 overflow-y-auto">
+          <div class="max-h-72 overflow-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0">
                 <tr>${theadCols}</tr>
@@ -3213,6 +3277,64 @@
     }
 
 
+
+    const NO_FRT_ALCS = new Set([
+      'W1ZW','W1ZX','W1ZY','W2ZW','W2ZX','W2ZY',
+      'D0AA','D0AB','D0AC','D0AD','D0AE','D0AF','D0AG','D0AH','D0AJ','D0AK','D0AL','D0AM','D0AN','D0AP','D0AQ','D0AR','D0AS','D0AT','D0AU','D0AV','D0AW','D0AX','D0AY','D0AZ',
+      'D0BA','D0BB','D0BC','D0BD','D0BE','D0BF','D0BG','D0BH','D0BJ','D0BK','D0BM','D0BN','D0BP','D0BQ','D0BS','D0BT','D0BU','D0BV','D0BW','D0BX','D0BY','D0BZ',
+      'DA0A','DA0B','DA0C','DA0D','DA0E','DA0F','DA0G','DA0H','DA0J','DA0K','DA0M','DA0N','DA0P','DA0Q','DA0S','DA0T','DA0U','DA0V','DA0W','DA0X','DA0Y','DA0Z',
+      'DB0A','DB0B','DB0C','DB0D','DB0E','DB0F','DB0G','DB0H','DB0J','DB0K','DB0M','DB0N','DB0P','DB0Q','DB0S','DB0T','DB0U','DB0V','DB0W','DB0X','DB0Y','DB0Z',
+      'DC0J'
+    ]);
+
+    function extractSeatCode(partNo) {
+      const p = String(partNo || '').trim().toUpperCase();
+      if (!p) return '';
+      const dashIdx = p.indexOf('-');
+      if (dashIdx < 0) return '';
+      const afterDash = p.slice(dashIdx + 1);
+      if (afterDash.length <= 5) return '';
+      const rawCode = afterDash.slice(5);
+      return rawCode.split('_')[0].trim();
+    }
+
+    function buildHrRowInfo(lineName, alc, m) {
+      const noFrt = NO_FRT_ALCS.has(String(alc || '').trim().toUpperCase());
+      const is1112 = (lineName === '11라인' || lineName === '12라인');
+      const is2122 = (lineName === '21라인' || lineName === '22라인');
+      const is3132 = (lineName === '31라인' || lineName === '32라인');
+
+      let frtPart = noFrt ? '' : (m.frt_p || '');
+      let frtSpec = noFrt ? '' : (m.frt || (frtPart ? '미등록' : ''));
+      const rrPart = m.rr_p || '';
+      const rrSpec = m.rr || (rrPart ? '미등록' : '');
+      const ctrPart = m.ctr_p || '';
+      const ctrSpec = m.ctr || (ctrPart ? '미등록' : '');
+
+      const frtCode = noFrt ? '' : extractSeatCode(frtPart);
+      const rrCode = extractSeatCode(rrPart);
+      const ctrCode = extractSeatCode(ctrPart);
+
+      let seatCode = '';
+      if (is3132) {
+        if (noFrt) {
+          frtPart = '';
+          frtSpec = '';
+          seatCode = '';
+        } else {
+          seatCode = frtCode;
+        }
+      } else if (is2122) {
+        seatCode = (rrCode && ctrCode && rrCode !== ctrCode) ? `${rrCode}+${ctrCode}` : (rrCode || ctrCode || '');
+      } else {
+        // 11, 12라인 등: FRT 우선, FRT 없으면 RR 기준, CTR과 다르면 '+' 결합
+        const repCode = frtCode || rrCode;
+        seatCode = (repCode && ctrCode && repCode !== ctrCode) ? `${repCode}+${ctrCode}` : (repCode || ctrCode || '');
+      }
+
+      return { seatCode, frtSpec, rrSpec, ctrSpec, frtPart, rrPart, ctrPart };
+    }
+
     function classifyPadPartPrefix(partNo) {
       const p = String(partNo || '').trim().toUpperCase();
       if (!p) return null;
@@ -3357,8 +3479,8 @@
             const alc = String(r[0] || '').trim().toUpperCase();
             const part = String(r[3] || '').trim().toUpperCase();
             if (!alc || !part) continue;
-            const base11 = part.slice(0, 11);
-            const info = hrPartsMap[base11];
+            const baseKey = part.startsWith('HSD') ? part.slice(0, 14) : part.slice(0, 11);
+            const info = hrPartsMap[baseKey] || hrPartsMap[part.slice(0, 11)];
             let slotKey = null;
             if (info && info.cat) {
               if (info.cat.includes('FRT')) slotKey = 'frt';
@@ -3371,7 +3493,8 @@
             }
             if (!slotKey) continue;
             if (!hrAlcMap[alc]) hrAlcMap[alc] = {};
-            hrAlcMap[alc][slotKey] = (info && info.spec) ? info.spec : part;
+            hrAlcMap[alc][slotKey] = (info && info.spec) ? info.spec : '미등록';
+            hrAlcMap[alc][slotKey + '_p'] = part;
           }
         }
 
