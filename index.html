@@ -3409,7 +3409,7 @@
         await window.fbRootRef.child('master_meta').update(metaPatch);
 
         setProg(`업로드 완료! (시트패드 ${padCount.toLocaleString()} ALC · 헤드레스트 ${hrCount.toLocaleString()} ALC)`, 100);
-        pushAudit('기준정보', 'ADMIN', `기준정보 엑셀 업로드 완료 (패드 ${padCount} ALC, H/R ${hrCount} ALC)`);
+        addAuditLog('기준정보', `기준정보 엑셀 업로드 완료 (패드 ${padCount} ALC, H/R ${hrCount} ALC)`);
       } catch (e) {
         alert('업로드 실패: ' + (e.message || e));
         setProg('업로드 오류: ' + (e.message || e), 0);
