@@ -2382,25 +2382,31 @@
         let tbodyRows = '';
         let headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · 사양 · 수량';
         if (isPadItem) {
-          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · LH 사양 · RH 사양 · 수량';
+          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · LH/RH 사양 · LH/RH 품번 · 수량';
           const lk = padKeys ? padKeys[0] : 'fc_l';
           const rk = padKeys ? padKeys[1] : 'fc_r';
+          const lpk = lk + 'p';
+          const rpk = rk + 'p';
           theadCols = `
-            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
-            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
-            <th class="px-3 py-1.5 font-bold">LH 사양</th>
-            <th class="px-3 py-1.5 font-bold">RH 사양</th>
-            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트오더순번</th>
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">시트사양(ALC)</th>
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">LH 사양</th>
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RH 사양</th>
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">LH 품번</th>
+            <th class="px-2.5 py-1.5 font-bold whitespace-nowrap">RH 품번</th>
+            <th class="px-2.5 py-1.5 font-bold text-right whitespace-nowrap">수량</th>`;
           tbodyRows = sorted.map(r => {
             const alc = String(r.a || '').trim().toUpperCase();
             const m = masterMap[alc] || {};
             return `
               <tr class="hover:bg-slate-50">
-                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
-                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
-                <td class="px-3 py-1.5 font-bold text-slate-800">${m[lk] || '<span class="text-slate-300">-</span>'}</td>
-                <td class="px-3 py-1.5 font-bold text-slate-800">${m[rk] || '<span class="text-slate-300">-</span>'}</td>
-                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
+                <td class="px-2.5 py-1.5 font-mono-code font-bold text-slate-700 whitespace-nowrap">${String(r.s || 0).padStart(4, '0')}</td>
+                <td class="px-2.5 py-1.5 font-mono-code font-extrabold text-slate-900 whitespace-nowrap">${alc || '-'}</td>
+                <td class="px-2.5 py-1.5 font-bold text-slate-800 whitespace-nowrap">${m[lk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-2.5 py-1.5 font-bold text-slate-800 whitespace-nowrap">${m[rk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${m[lpk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-2.5 py-1.5 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">${m[rpk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-2.5 py-1.5 font-mono-code font-bold text-right text-blue-700 whitespace-nowrap">${Number(r.q || 0)}</td>
               </tr>`;
           }).join('');
         } else {
@@ -3445,6 +3451,7 @@
             if (!key) continue;
             if (!padMap[alc]) padMap[alc] = {};
             padMap[alc][key] = spec;
+            padMap[alc][key + 'p'] = String(part).toUpperCase();
           }
         }
 
@@ -3559,14 +3566,15 @@
           box.innerHTML = `<span class="text-slate-500 font-bold">[${alc}] 등록된 기준정보가 없습니다.</span>`;
           return;
         }
+        const fmt = (s, pt) => s ? (pt ? `${s} (${pt})` : s) : (pt || '');
         const pairs = [
-          ['F/C LH', p.fc_l], ['F/C RH', p.fc_r],
-          ['F/B LH', p.fb_l], ['F/B RH', p.fb_r],
-          ['R/C LH', p.rc_l], ['R/C RH', p.rc_r],
-          ['R/B LH', p.rb_l], ['R/B RH', p.rb_r],
-          ['3/C LH', p['3c_l']], ['3/C RH', p['3c_r']],
-          ['3/B LH', p['3b_l']], ['3/B RH', p['3b_r']],
-          ['FRT H/R', h.frt], ['RR H/R', h.rr], ['CTR H/R', h.ctr]
+          ['F/C LH', fmt(p.fc_l, p.fc_lp)], ['F/C RH', fmt(p.fc_r, p.fc_rp)],
+          ['F/B LH', fmt(p.fb_l, p.fb_lp)], ['F/B RH', fmt(p.fb_r, p.fb_rp)],
+          ['R/C LH', fmt(p.rc_l, p.rc_lp)], ['R/C RH', fmt(p.rc_r, p.rc_rp)],
+          ['R/B LH', fmt(p.rb_l, p.rb_lp)], ['R/B RH', fmt(p.rb_r, p.rb_rp)],
+          ['3/C LH', fmt(p['3c_l'], p['3c_lp'])], ['3/C RH', fmt(p['3c_r'], p['3c_rp'])],
+          ['3/B LH', fmt(p['3b_l'], p['3b_lp'])], ['3/B RH', fmt(p['3b_r'], p['3b_rp'])],
+          ['FRT H/R', fmt(h.frt, h.frt_p)], ['RR H/R', fmt(h.rr, h.rr_p)], ['CTR H/R', fmt(h.ctr, h.ctr_p)]
         ].filter(([, v]) => v);
         box.innerHTML = `
           <div class="font-extrabold text-slate-900 mb-2">ALC: <span class="font-mono-code text-blue-700">${alc}</span></div>
