@@ -170,7 +170,7 @@
 
   <!-- Detailed Item Drilldown Modal -->
   <div id="detail-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
+    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-cyan-400">ERP 오더 상세 현황 &amp; ALC 사양 내역</p>
@@ -234,6 +234,11 @@
       </button>
       <button type="button" onclick="switchTab('config')" id="nav-config" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-semibold text-sm flex items-center gap-2.5">
         <i data-lucide="sliders" class="w-4 h-4"></i><span>라인 · 품목 확장 설정</span>
+      </button>
+      <!-- ADMIN ONLY: MASTER DATA TAB -->
+      <button type="button" onclick="switchTab('master')" id="nav-master" class="hidden w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10">
+        <span class="flex items-center gap-2.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>기준정보 관리 (ALC)</span></span>
+        <span class="px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950 text-[9px] font-black">ADMIN</span>
       </button>
       <!-- ADMIN ONLY TAB -->
       <button type="button" onclick="switchTab('settings')" id="nav-settings" class="hidden w-full px-3.5 py-2.5 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10">
@@ -484,6 +489,92 @@
             </thead>
             <tbody id="line-config-tbody" class="divide-y divide-slate-200"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4-B: ADMIN MASTER DATA (ALC SPEC) -->
+    <section id="tab-master" class="hidden lg:overflow-y-auto lg:flex-1 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[11px] font-black">ADMIN 전용</span>
+            <span class="text-xs font-bold text-slate-500">오더 카드 클릭 시 표시되는 시트패드(LH/RH)·헤드레스트(FRT/RR/CTR) 사양 기준정보를 관리합니다</span>
+          </div>
+          <h2 class="text-xl lg:text-2xl font-extrabold text-slate-900 mt-1">기준정보 관리 (ALC 사양 매핑)</h2>
+        </div>
+        <button type="button" onclick="downloadMasterTemplateXlsx()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="download" class="w-4 h-4"></i><span>기준정보 양식 다운로드 (.xlsx)</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500">시트패드 등록 ALC</div>
+          <div id="master-pad-count" class="text-xl font-black text-blue-700 font-mono-code mt-1">-</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500">헤드레스트 등록 ALC</div>
+          <div id="master-hr-count" class="text-xl font-black text-indigo-700 font-mono-code mt-1">-</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500">헤드레스트 품번 사양</div>
+          <div id="master-hr-part-count" class="text-xl font-black text-emerald-700 font-mono-code mt-1">-</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500">최근 업로드 일시</div>
+          <div id="master-updated-at" class="text-xs font-extrabold text-slate-800 font-mono-code mt-2">미등록</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i><span>기준정보 엑셀 업로드</span>
+          </h3>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            다운로드한 <b>업로드 양식</b> 또는 기존 <b>기준정보_확인필요.xlsx</b>(<code class="bg-slate-100 px-1 rounded">시트패드 조건</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 ALC별 품번현황</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 품번별 사양정보</code>)를 그대로 선택해 업로드할 수 있습니다.
+          </p>
+          <div class="space-y-2.5 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">업로드 대상 선택</label>
+              <select id="master-upload-scope" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white">
+                <option value="ALL">전체 (시트패드 + 헤드레스트 모두 반영)</option>
+                <option value="PAD">시트패드만 반영</option>
+                <option value="HR">헤드레스트만 반영</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">엑셀 파일 (.xlsx)</label>
+              <input id="master-file-input" type="file" accept=".xlsx,.xls" class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 border border-slate-300 rounded-xl p-1.5 bg-slate-50" />
+            </div>
+            <button type="button" id="master-upload-btn" onclick="handleMasterExcelUpload()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-sm transition">
+              Firebase DB 업로드 시작
+            </button>
+          </div>
+          <div id="master-upload-progress-wrap" class="hidden space-y-1.5 pt-1">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-700">
+              <span id="master-upload-status">엑셀 분석 중...</span>
+              <span id="master-upload-pct" class="font-mono-code text-blue-700">0%</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+              <div id="master-upload-bar" class="h-full bg-blue-600 transition-all duration-200" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="search" class="w-4 h-4 text-emerald-600"></i><span>등록된 ALC 사양 즉시 조회</span>
+          </h3>
+          <p class="text-xs text-slate-500">업로드된 기준정보가 정상 매핑되었는지 ALC 코드(예: <code class="bg-slate-100 px-1 rounded">B3TA</code>, <code class="bg-slate-100 px-1 rounded">SZ4D</code>)로 확인합니다.</p>
+          <div class="flex gap-2">
+            <input id="master-lookup-alc" type="text" placeholder="ALC 입력 (예: B3TA)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-code font-bold uppercase" onkeydown="if(event.key==='Enter') testMasterAlcLookup();" />
+            <button type="button" onclick="testMasterAlcLookup()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">조회</button>
+          </div>
+          <div id="master-lookup-result" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 min-h-[160px]">
+            ALC 코드를 입력하고 조회 버튼을 눌러주세요.
+          </div>
         </div>
       </div>
     </section>
@@ -1378,9 +1469,10 @@
           ? 'px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shrink-0'
           : 'px-2 py-0.5 rounded-md bg-slate-700 text-slate-200 text-[10px] font-extrabold shrink-0');
 
+      document.getElementById('nav-master').classList.toggle('hidden', !isAdmin);
       document.getElementById('nav-settings').classList.toggle('hidden', !isAdmin);
       document.getElementById('header-admin-hint').classList.toggle('hidden', isAdmin);
-      if (!isAdmin && currentTab === 'settings') switchTab('dashboard');
+      if (!isAdmin && (currentTab === 'settings' || currentTab === 'master')) switchTab('dashboard');
 
       const calPerm = hasPerm('canCalendar');
       const calBadge = document.getElementById('calendar-perm-badge');
@@ -2257,31 +2349,102 @@
         }
         const sorted = [...rawList].sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
         const totalQty = sorted.reduce((acc, r) => acc + Number(r.q || 0), 0);
+        const PAD_KEY_MAP = {
+          'F/C': ['fc_l', 'fc_r'], 'F/B': ['fb_l', 'fb_r'],
+          'R/C': ['rc_l', 'rc_r'], 'R/B': ['rb_l', 'rb_r'],
+          '3/C': ['3c_l', '3c_r'], '3/B': ['3b_l', '3b_r']
+        };
+        const padKeys = PAD_KEY_MAP[it.name] || null;
+        const isPadItem = !!padKeys || it.type === 'PAD';
+        const uniqueAlcs = [...new Set(sorted.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+        const masterMap = {};
+        await Promise.all(uniqueAlcs.map(async alc => {
+          try {
+            const node = isPadItem ? 'master_pad_alc' : 'master_hr_alc';
+            const mSnap = await window.fbRootRef.child(`${node}/${safeFbKey(alc)}`).once('value');
+            if (mSnap.exists()) masterMap[alc] = mSnap.val() || {};
+          } catch (_) {}
+        }));
+
+        let theadCols = '';
+        let tbodyRows = '';
+        let headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · 사양 · 수량';
+        if (isPadItem) {
+          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · LH 사양 · RH 사양 · 수량';
+          const lk = padKeys ? padKeys[0] : 'fc_l';
+          const rk = padKeys ? padKeys[1] : 'fc_r';
+          theadCols = `
+            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
+            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
+            <th class="px-3 py-1.5 font-bold">LH 사양</th>
+            <th class="px-3 py-1.5 font-bold">RH 사양</th>
+            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
+          tbodyRows = sorted.map(r => {
+            const alc = String(r.a || '').trim().toUpperCase();
+            const m = masterMap[alc] || {};
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
+                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
+                <td class="px-3 py-1.5 font-bold text-slate-800">${m[lk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-3 py-1.5 font-bold text-slate-800">${m[rk] || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
+              </tr>`;
+          }).join('');
+        } else if (it.name === 'FRT H/R') {
+          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · FRT H/R 사양 · 수량';
+          theadCols = `
+            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
+            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
+            <th class="px-3 py-1.5 font-bold">FRT H/R 사양</th>
+            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
+          tbodyRows = sorted.map(r => {
+            const alc = String(r.a || '').trim().toUpperCase();
+            const m = masterMap[alc] || {};
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
+                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
+                <td class="px-3 py-1.5 font-bold text-indigo-800">${m.frt || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
+              </tr>`;
+          }).join('');
+        } else {
+          headerTitle = 'ERP 시트오더순번 · 시트사양(ALC) · RR H/R 사양 · CTR H/R 사양 · 수량';
+          theadCols = `
+            <th class="px-3 py-1.5 font-bold">시트오더순번</th>
+            <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
+            <th class="px-3 py-1.5 font-bold">RR H/R 사양</th>
+            <th class="px-3 py-1.5 font-bold">CTR H/R 사양</th>
+            <th class="px-3 py-1.5 font-bold text-right">수량</th>`;
+          tbodyRows = sorted.map(r => {
+            const alc = String(r.a || '').trim().toUpperCase();
+            const m = masterMap[alc] || {};
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
+                <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${alc || '-'}</td>
+                <td class="px-3 py-1.5 font-bold text-indigo-800">${m.rr || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-3 py-1.5 font-bold text-emerald-800">${m.ctr || '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
+              </tr>`;
+          }).join('');
+        }
+
         alcBox.innerHTML = `
           <div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700 flex items-center justify-between">
-            <span>ERP 시트오더순번 · 시트사양(ALC) · 수량</span>
+            <span>${headerTitle}</span>
             <span class="text-blue-700 font-mono-code">${sorted.length}건 · 총 ${totalQty} EA</span>
           </div>
-          <div class="max-h-56 overflow-y-auto">
+          <div class="max-h-64 overflow-y-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0">
-                <tr>
-                  <th class="px-3 py-1.5 font-bold">시트오더순번</th>
-                  <th class="px-3 py-1.5 font-bold">시트사양(ALC)</th>
-                  <th class="px-3 py-1.5 font-bold text-right">수량</th>
-                </tr>
+                <tr>${theadCols}</tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${sorted.map(r => `
-                  <tr class="hover:bg-slate-50">
-                    <td class="px-3 py-1.5 font-mono-code font-bold text-slate-700">${String(r.s || 0).padStart(4, '0')}</td>
-                    <td class="px-3 py-1.5 font-mono-code font-extrabold text-slate-900">${r.a || '-'}</td>
-                    <td class="px-3 py-1.5 font-mono-code font-bold text-right text-blue-700">${Number(r.q || 0)}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
+              <tbody class="divide-y divide-slate-100">${tbodyRows}</tbody>
             </table>
-          </div>`;
+          </div>
+        `;
       } catch (e) {
         alcBox.innerHTML = '<div class="bg-slate-100 px-3 py-2 font-extrabold text-slate-700">ERP 시트오더순번 · 시트사양(ALC) · 수량</div><div class="px-3 py-3 text-center text-rose-500 font-bold">상세 내역 조회 중 오류가 발생했습니다.</div>';
       }
@@ -2692,9 +2855,9 @@
     }
 
     function switchTab(t) {
-      if (t === 'settings' && getCurrentUser().role !== 'ADMIN') return;
+      if ((t === 'settings' || t === 'master') && getCurrentUser().role !== 'ADMIN') return;
       currentTab = t;
-      ['dashboard', 'logs', 'calendar', 'config', 'settings'].forEach(k => {
+      ['dashboard', 'logs', 'calendar', 'config', 'master', 'settings'].forEach(k => {
         const tabEl = document.getElementById('tab-' + k);
         tabEl.classList.toggle('hidden', k !== t);
         if (k === 'dashboard') tabEl.classList.toggle('lg:flex', k === t);
@@ -2704,6 +2867,10 @@
             ? 'w-full px-3.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
             : 'w-full px-3.5 py-2.5 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10';
           if (getCurrentUser().role !== 'ADMIN') btn.classList.add('hidden');
+        } else if (k === 'master') {
+          btn.className = k === t
+            ? 'w-full px-3.5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
+            : 'w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10';
         } else {
           btn.className = k === t
             ? 'w-full px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-between gap-2'
@@ -3045,6 +3212,250 @@
       if (window.lucide) lucide.createIcons();
     }
 
+
+    function classifyPadPartPrefix(partNo) {
+      const p = String(partNo || '').trim().toUpperCase();
+      if (!p) return null;
+      if (p.startsWith('88150-') || p.startsWith('88151-') || p.startsWith('HSD88150-')) return 'fc_l';
+      if (p.startsWith('88250-') || p.startsWith('88251-') || p.startsWith('HSD88250-')) return 'fc_r';
+      if (p.startsWith('88350-') || p.startsWith('88351-') || p.startsWith('HSD88350-')) return 'fb_l';
+      if (p.startsWith('88450-') || p.startsWith('88451-') || p.startsWith('HSD88450-')) return 'fb_r';
+      if (p.startsWith('89150-') || p.startsWith('89151-') || p.startsWith('HSD89150-')) return 'rc_l';
+      if (p.startsWith('89250-') || p.startsWith('89251-') || p.startsWith('HSD89250-')) return 'rc_r';
+      if (p.startsWith('89350-') || p.startsWith('89351-') || p.startsWith('HSD89350-')) return 'rb_l';
+      if (p.startsWith('89450-') || p.startsWith('89451-') || p.startsWith('HSD89450-')) return 'rb_r';
+      if (p.startsWith('89A15-') || p.startsWith('HSD89A15-')) return '3c_l';
+      if (p.startsWith('89A25-') || p.startsWith('HSD89A25-')) return '3c_r';
+      if (p.startsWith('89A35-') || p.startsWith('HSD89A35-')) return '3b_l';
+      if (p.startsWith('89A45-') || p.startsWith('HSD89A45-')) return '3b_r';
+      return null;
+    }
+
+    function downloadMasterTemplateXlsx() {
+      if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리 로딩 중입니다.'); return; }
+      const wb = XLSX.utils.book_new();
+      const padRows = [
+        ['ALC', '차종', 'U/S', '품번', '사양'],
+        ['B3TA', 'SX2', 1, '88150-BE100', 'F/C 비통풍 LH'],
+        ['B3TA', 'SX2', 1, '88250-BE130', 'SX2 R SBR★'],
+        ['B3TA', 'SX2', 1, '88350-BE020', 'SX2 SL'],
+        ['B3TA', 'SX2', 1, '88450-BE020', 'SX2 SR'],
+        ['B3TA', 'SX2', 1, '89150-BE020', 'SX2 1P ICE SBR'],
+        ['B3TA', 'SX2', 1, '89350-BE010', 'SX2 1AR 6측'],
+        ['B3TA', 'SX2', 1, '89450-BE000', 'SX2 1R 4측 공용']
+      ];
+      const hrAlcRows = [
+        ['ALC', '차종', 'U/S', '품번', '조회키(자동)'],
+        ['B3TA', 'SX2', 2, '88700-BE101XPN', 'B3TA|88700'],
+        ['B3TA', 'SX2', 2, '89700-BE410XPN', 'B3TA|89700'],
+        ['B3TA', 'SX2', 1, '89705-BE400XPN', 'B3TA|89705']
+      ];
+      const hrSpecRows = [
+        ['기본품번(11자리)', '차종', '품목구분', '사양정보'],
+        ['88700-BE101', 'SX2', 'FRT H/R', 'FRT 고정'],
+        ['89700-BE410', 'SX2', 'RR H/R', 'RR 내수'],
+        ['89705-BE400', 'SX2', 'CTR H/R', '6:4']
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(padRows), '시트패드_기준정보');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hrAlcRows), '헤드레스트_ALC품번');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hrSpecRows), '헤드레스트_품번사양');
+      XLSX.writeFile(wb, '서연씨엔에프_기준정보_업로드양식.xlsx');
+    }
+
+    async function patchInChunks(nodeName, mapObj, onProgress) {
+      const entries = Object.entries(mapObj);
+      const CHUNK = 1000;
+      for (let i = 0; i < entries.length; i += CHUNK) {
+        const slice = entries.slice(i, i + CHUNK);
+        const batch = {};
+        slice.forEach(([k, v]) => { batch[safeFbKey(k)] = v; });
+        await window.fbRootRef.child(nodeName).update(batch);
+        if (onProgress) onProgress(Math.min(i + CHUNK, entries.length), entries.length);
+      }
+    }
+
+    async function handleMasterExcelUpload() {
+      if (getCurrentUser().role !== 'ADMIN') { alert('관리자 계정만 업로드할 수 있습니다.'); return; }
+      if (!window.fbRootRef) { alert('Firebase 연결 후 시도해 주세요.'); return; }
+      const fileInput = document.getElementById('master-file-input');
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if (!file) { alert('업로드할 엑셀 파일(.xlsx)을 먼저 선택해 주세요.'); return; }
+
+      const scope = document.getElementById('master-upload-scope').value || 'ALL';
+      const wrap = document.getElementById('master-upload-progress-wrap');
+      const statusEl = document.getElementById('master-upload-status');
+      const pctEl = document.getElementById('master-upload-pct');
+      const barEl = document.getElementById('master-upload-bar');
+      const btn = document.getElementById('master-upload-btn');
+
+      const setProg = (msg, pct) => {
+        statusEl.textContent = msg;
+        pctEl.textContent = pct + '%';
+        barEl.style.width = pct + '%';
+      };
+
+      wrap.classList.remove('hidden');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      setProg('엑셀 파일 읽는 중...', 5);
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+
+        const padSheetName = wb.SheetNames.find(n => n.includes('시트패드'));
+        const hrAlcSheetName = wb.SheetNames.find(n => n.includes('헤드레스트') && n.includes('ALC'));
+        const hrSpecSheetName = wb.SheetNames.find(n => n.includes('헤드레스트') && n.includes('사양'));
+
+        const padMap = {};
+        if ((scope === 'ALL' || scope === 'PAD') && padSheetName) {
+          setProg('시트패드 기준정보 파싱 중...', 15);
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[padSheetName], { header: 1, defval: '' });
+          let hdrIdx = rows.findIndex(r => String(r[0] || '').trim() === 'ALC' && String(r[3] || '').trim() === '품번');
+          if (hdrIdx < 0) hdrIdx = 0;
+          for (let i = hdrIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            const alc = String(r[0] || '').trim().toUpperCase();
+            const part = String(r[3] || '').trim();
+            const spec = String(r[4] || '').trim();
+            if (!alc || !part || !spec) continue;
+            const key = classifyPadPartPrefix(part);
+            if (!key) continue;
+            if (!padMap[alc]) padMap[alc] = {};
+            padMap[alc][key] = spec;
+          }
+        }
+
+        const hrPartsMap = {};
+        if ((scope === 'ALL' || scope === 'HR') && hrSpecSheetName) {
+          setProg('헤드레스트 품번별 사양 파싱 중...', 25);
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[hrSpecSheetName], { header: 1, defval: '' });
+          let hdrIdx = rows.findIndex(r => String(r[0] || '').includes('기본품번'));
+          if (hdrIdx < 0) hdrIdx = 0;
+          for (let i = hdrIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            const base11 = String(r[0] || '').trim().toUpperCase();
+            const cat = String(r[2] || '').trim().toUpperCase();
+            const spec = String(r[3] || '').trim();
+            if (!base11 || !spec) continue;
+            hrPartsMap[base11] = { cat, spec };
+          }
+        } else if ((scope === 'ALL' || scope === 'HR') && hrAlcSheetName) {
+          const existingSnap = await window.fbRootRef.child('master_hr_parts').once('value');
+          const ex = existingSnap.val() || {};
+          Object.entries(ex).forEach(([k, v]) => { hrPartsMap[k] = v; });
+        }
+
+        const hrAlcMap = {};
+        if ((scope === 'ALL' || scope === 'HR') && hrAlcSheetName) {
+          setProg('헤드레스트 ALC별 품번 매칭 중...', 35);
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[hrAlcSheetName], { header: 1, defval: '' });
+          let hdrIdx = rows.findIndex(r => String(r[0] || '').trim() === 'ALC');
+          if (hdrIdx < 0) hdrIdx = 0;
+          for (let i = hdrIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            const alc = String(r[0] || '').trim().toUpperCase();
+            const part = String(r[3] || '').trim().toUpperCase();
+            if (!alc || !part) continue;
+            const base11 = part.slice(0, 11);
+            const info = hrPartsMap[base11];
+            let slotKey = null;
+            if (info && info.cat) {
+              if (info.cat.includes('FRT')) slotKey = 'frt';
+              else if (info.cat.includes('CTR')) slotKey = 'ctr';
+              else if (info.cat.includes('RR')) slotKey = 'rr';
+            } else {
+              if (part.startsWith('88700') || part.startsWith('HSD88700')) slotKey = 'frt';
+              else if (part.startsWith('89705') || part.startsWith('HSD89705')) slotKey = 'ctr';
+              else if (part.startsWith('89700') || part.startsWith('HSD89700')) slotKey = 'rr';
+            }
+            if (!slotKey) continue;
+            if (!hrAlcMap[alc]) hrAlcMap[alc] = {};
+            hrAlcMap[alc][slotKey] = (info && info.spec) ? info.spec : part;
+          }
+        }
+
+        const padCount = Object.keys(padMap).length;
+        const hrCount = Object.keys(hrAlcMap).length;
+        const hrPartCount = Object.keys(hrPartsMap).length;
+        if (padCount === 0 && hrCount === 0 && hrPartCount === 0) {
+          throw new Error('인식된 기준정보 시트 또는 데이터가 없습니다.');
+        }
+
+        if (padCount > 0) {
+          await patchInChunks('master_pad_alc', padMap, (done, total) => {
+            const p = 40 + Math.round((done / total) * 25);
+            setProg(`시트패드 ALC 업로드 중 (${done.toLocaleString()}/${total.toLocaleString()})...`, p);
+          });
+        }
+        if (hrPartCount > 0) {
+          setProg('헤드레스트 품번 사양 저장 중...', 68);
+          await patchInChunks('master_hr_parts', hrPartsMap);
+        }
+        if (hrCount > 0) {
+          await patchInChunks('master_hr_alc', hrAlcMap, (done, total) => {
+            const p = 70 + Math.round((done / total) * 28);
+            setProg(`헤드레스트 ALC 업로드 중 (${done.toLocaleString()}/${total.toLocaleString()})...`, p);
+          });
+        }
+
+        const metaPatch = {
+          updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          updatedBy: getCurrentUser().name
+        };
+        if (padCount > 0) metaPatch.padAlcCount = padCount;
+        if (hrCount > 0) metaPatch.hrAlcCount = hrCount;
+        if (hrPartCount > 0) metaPatch.hrPartCount = hrPartCount;
+        await window.fbRootRef.child('master_meta').update(metaPatch);
+
+        setProg(`업로드 완료! (시트패드 ${padCount.toLocaleString()} ALC · 헤드레스트 ${hrCount.toLocaleString()} ALC)`, 100);
+        pushAudit('기준정보', 'ADMIN', `기준정보 엑셀 업로드 완료 (패드 ${padCount} ALC, H/R ${hrCount} ALC)`);
+      } catch (e) {
+        alert('업로드 실패: ' + (e.message || e));
+        setProg('업로드 오류: ' + (e.message || e), 0);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    async function testMasterAlcLookup() {
+      const box = document.getElementById('master-lookup-result');
+      const alc = (document.getElementById('master-lookup-alc').value || '').trim().toUpperCase();
+      if (!alc) { box.innerHTML = '<span class="text-rose-600 font-bold">ALC 코드를 입력해 주세요.</span>'; return; }
+      if (!window.fbRootRef) { box.innerHTML = '<span class="text-rose-600 font-bold">Firebase 연결 후 조회 가능합니다.</span>'; return; }
+      box.innerHTML = '조회 중...';
+      try {
+        const [pSnap, hSnap] = await Promise.all([
+          window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value'),
+          window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value')
+        ]);
+        const p = pSnap.val() || {};
+        const h = hSnap.val() || {};
+        if (!pSnap.exists() && !hSnap.exists()) {
+          box.innerHTML = `<span class="text-slate-500 font-bold">[${alc}] 등록된 기준정보가 없습니다.</span>`;
+          return;
+        }
+        const pairs = [
+          ['F/C LH', p.fc_l], ['F/C RH', p.fc_r],
+          ['F/B LH', p.fb_l], ['F/B RH', p.fb_r],
+          ['R/C LH', p.rc_l], ['R/C RH', p.rc_r],
+          ['R/B LH', p.rb_l], ['R/B RH', p.rb_r],
+          ['3/C LH', p['3c_l']], ['3/C RH', p['3c_r']],
+          ['3/B LH', p['3b_l']], ['3/B RH', p['3b_r']],
+          ['FRT H/R', h.frt], ['RR H/R', h.rr], ['CTR H/R', h.ctr]
+        ].filter(([, v]) => v);
+        box.innerHTML = `
+          <div class="font-extrabold text-slate-900 mb-2">ALC: <span class="font-mono-code text-blue-700">${alc}</span></div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${pairs.map(([k, v]) => `<div class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 flex justify-between gap-2"><span class="text-slate-500 font-bold">${k}</span><span class="font-extrabold text-slate-900 truncate">${v}</span></div>`).join('')}
+          </div>
+        `;
+      } catch (e) {
+        box.innerHTML = `<span class="text-rose-600 font-bold">조회 오류: ${e.message || e}</span>`;
+      }
+    }
+
     renderSlots();
     initAuthSession();
     if (window.lucide) lucide.createIcons();
@@ -3109,6 +3520,18 @@
             if (banner) banner.innerHTML = '<b>DB 읽기 권한 오류:</b> 로그인 필요 (' + (err.code || err.message) + ')';
             if (pill) { pill.textContent = '로그인 필요'; pill.className = 'px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black'; }
           };
+          rootRef.child('master_meta').on('value', snap => {
+            const m = snap.val() || {};
+            const pEl = document.getElementById('master-pad-count');
+            const hEl = document.getElementById('master-hr-count');
+            const hpEl = document.getElementById('master-hr-part-count');
+            const uEl = document.getElementById('master-updated-at');
+            if (pEl) pEl.textContent = m.padAlcCount ? Number(m.padAlcCount).toLocaleString() + '개' : '-';
+            if (hEl) hEl.textContent = m.hrAlcCount ? Number(m.hrAlcCount).toLocaleString() + '개' : '-';
+            if (hpEl) hpEl.textContent = m.hrPartCount ? Number(m.hrPartCount).toLocaleString() + '건' : '-';
+            if (uEl) uEl.textContent = m.updatedAt ? `${m.updatedAt} (${m.updatedBy || 'ADMIN'})` : '미등록';
+          }, onErr);
+
           rootRef.child('collector_heartbeat').on('value', snap => {
             const hb = snap.val();
             if (!hb) return;
