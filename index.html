@@ -3294,14 +3294,16 @@
     ]);
 
     function extractSeatCode(partNo) {
-      const p = String(partNo || '').trim().toUpperCase();
-      if (!p) return '';
-      const dashIdx = p.indexOf('-');
-      if (dashIdx < 0) return '';
-      const afterDash = p.slice(dashIdx + 1);
-      if (afterDash.length <= 5) return '';
-      const rawCode = afterDash.slice(5);
-      return rawCode.split('_')[0].trim();
+      const raw = String(partNo || '').trim().toUpperCase();
+      if (!raw) return '';
+      const codes = raw.split(' / ').map(p => {
+        const dashIdx = p.indexOf('-');
+        if (dashIdx < 0) return '';
+        const afterDash = p.slice(dashIdx + 1);
+        if (afterDash.length <= 5) return '';
+        return afterDash.slice(5).split('_')[0].trim();
+      }).filter(Boolean);
+      return [...new Set(codes)].join('+');
     }
 
     function buildHrRowInfo(lineName, alc, m) {
@@ -3500,8 +3502,19 @@
             }
             if (!slotKey) continue;
             if (!hrAlcMap[alc]) hrAlcMap[alc] = {};
-            hrAlcMap[alc][slotKey] = (info && info.spec) ? info.spec : '미등록';
-            hrAlcMap[alc][slotKey + '_p'] = part;
+            const specVal = (info && info.spec) ? info.spec : '미등록';
+            const prevSpec = hrAlcMap[alc][slotKey];
+            const prevPart = hrAlcMap[alc][slotKey + '_p'];
+            if (!prevPart) {
+              hrAlcMap[alc][slotKey] = specVal;
+              hrAlcMap[alc][slotKey + '_p'] = part;
+            } else if (!prevPart.split(' / ').includes(part)) {
+              hrAlcMap[alc][slotKey + '_p'] = prevPart + ' / ' + part;
+              const prevSpecs = prevSpec.split(' / ');
+              if (!prevSpecs.includes(specVal)) {
+                hrAlcMap[alc][slotKey] = prevSpec + ' / ' + specVal;
+              }
+            }
           }
         }
 
