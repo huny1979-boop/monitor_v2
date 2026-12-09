@@ -395,7 +395,7 @@
       <!-- ADMIN ONLY: MASTER DATA TAB -->
       <button type="button" onclick="switchTab('master')" id="nav-master" class="hidden w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10">
         <span class="flex items-center gap-2.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>기준정보 관리 (ALC)</span></span>
-        <span class="px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950 text-[9px] font-black">ADMIN</span>
+        <span id="nav-master-badge" class="px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950 text-[9px] font-black">ADMIN</span>
       </button>
       <!-- ADMIN ONLY TAB -->
       <button type="button" onclick="switchTab('settings')" id="nav-settings" class="hidden w-full px-3.5 py-2.5 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10">
@@ -666,12 +666,12 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[11px] font-black">ADMIN 전용</span>
+            <span id="master-role-badge" class="px-2 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[11px] font-black">ADMIN 전용</span>
             <span class="text-xs font-bold text-slate-500">오더 카드 클릭 시 표시되는 시트패드(LH/RH)·헤드레스트(FRT/RR/CTR) 사양 기준정보를 관리합니다</span>
           </div>
           <h2 class="text-xl lg:text-2xl font-extrabold text-slate-900 mt-1">기준정보 관리 (ALC 사양 매핑)</h2>
         </div>
-        <button type="button" onclick="downloadMasterTemplateXlsx()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+        <button id="master-template-btn" type="button" onclick="downloadMasterTemplateXlsx()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
           <i data-lucide="download" class="w-4 h-4"></i><span>기준정보 양식 다운로드 (.xlsx)</span>
         </button>
       </div>
@@ -695,8 +695,8 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+      <div id="master-content-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div id="master-upload-card" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
           <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
             <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i><span>기준정보 엑셀 업로드</span>
           </h3>
@@ -813,6 +813,7 @@
                 <th class="px-2 py-3 text-center font-extrabold">라인·품목</th>
                 <th class="px-2 py-3 text-center font-extrabold">경보해제</th>
                 <th class="px-2 py-3 text-center font-extrabold text-cyan-700">서열프로그램</th>
+                <th class="px-2 py-3 text-center font-extrabold text-emerald-700">ALC조회</th>
                 <th class="px-3 py-3 text-center font-extrabold">관리 / 전환</th>
               </tr>
             </thead>
@@ -1141,7 +1142,8 @@
       { key: 'canCalendar', label: '특근·휴무' },
       { key: 'canLineConfig', label: '라인·품목' },
       { key: 'canAckAlert', label: '경보해제' },
-      { key: 'canSeqProgram', label: '서열프로그램' }
+      { key: 'canSeqProgram', label: '서열프로그램' },
+      { key: 'canLookupAlc', label: 'ALC조회' }
     ];
 
     let simNow = new Date();
@@ -1151,27 +1153,27 @@
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true }
+        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true }
       },
       {
         id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
         scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false }
       },
       {
         id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'HR' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false }
       },
       {
         id: 'MY01', name: '민유종합물류', role: 'USER', forceChange: false,
         scope: { lines: ['31라인', '32라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false }
       },
       {
         id: 'GUEST', name: 'GUEST', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false }
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false }
       }
     ];
 
@@ -1639,10 +1641,23 @@
           ? 'px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shrink-0'
           : 'px-2 py-0.5 rounded-md bg-slate-700 text-slate-200 text-[10px] font-extrabold shrink-0');
 
-      document.getElementById('nav-master').classList.toggle('hidden', !isAdmin);
+      const canLookupAlc = isAdmin || hasPerm('canLookupAlc');
+      document.getElementById('nav-master').classList.toggle('hidden', !canLookupAlc);
+      const masterNavBadge = document.getElementById('nav-master-badge');
+      if (masterNavBadge) masterNavBadge.textContent = isAdmin ? 'ADMIN' : '조회';
+      const masterRoleBadge = document.getElementById('master-role-badge');
+      if (masterRoleBadge) masterRoleBadge.textContent = isAdmin ? 'ADMIN 전용' : 'ALC 사양 조회';
+      const masterTplBtn = document.getElementById('master-template-btn');
+      if (masterTplBtn) masterTplBtn.classList.toggle('hidden', !isAdmin);
+      const masterUploadCard = document.getElementById('master-upload-card');
+      if (masterUploadCard) masterUploadCard.classList.toggle('hidden', !isAdmin);
+      const masterGrid = document.getElementById('master-content-grid');
+      if (masterGrid) masterGrid.className = isAdmin ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : 'grid grid-cols-1 gap-4';
+
       document.getElementById('nav-settings').classList.toggle('hidden', !isAdmin);
       document.getElementById('header-admin-hint').classList.toggle('hidden', isAdmin);
-      if (!isAdmin && (currentTab === 'settings' || currentTab === 'master')) switchTab('dashboard');
+      if (!isAdmin && currentTab === 'settings') switchTab('dashboard');
+      if (!canLookupAlc && currentTab === 'master') switchTab('dashboard');
       if (typeof syncSeqProgramToggleUI === 'function') syncSeqProgramToggleUI();
 
       const calPerm = hasPerm('canCalendar');
@@ -1783,7 +1798,7 @@
         role: 'USER',
         forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false }
+        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false }
       };
     }
 
@@ -2045,7 +2060,7 @@
       const pw = document.getElementById('new-user-pw').value.trim();
       if (pw.length < 6) return alert('초기 비밀번호는 6자 이상이어야 합니다.');
       if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
-      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false } });
+      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false } });
       addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
       saveUsersToFirebase();
       closeAddUserModal();
@@ -3096,7 +3111,8 @@
     }
 
     function switchTab(t) {
-      if ((t === 'settings' || t === 'master') && getCurrentUser().role !== 'ADMIN') return;
+      if (t === 'settings' && getCurrentUser().role !== 'ADMIN') return;
+      if (t === 'master' && getCurrentUser().role !== 'ADMIN' && !hasPerm('canLookupAlc')) return;
       currentTab = t;
       ['dashboard', 'logs', 'calendar', 'config', 'master', 'settings'].forEach(k => {
         const tabEl = document.getElementById('tab-' + k);
@@ -3112,6 +3128,7 @@
           btn.className = k === t
             ? 'w-full px-3.5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
             : 'w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10';
+          if (getCurrentUser().role !== 'ADMIN' && !hasPerm('canLookupAlc')) btn.classList.add('hidden');
         } else {
           btn.className = k === t
             ? 'w-full px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-between gap-2'
@@ -3576,6 +3593,7 @@
     }
 
     async function handleMasterExcelUpload() {
+      if (getCurrentUser().role !== 'ADMIN') return alert('기준정보 엑셀 업로드는 관리자(ADMIN) 계정만 가능합니다.');
       if (getCurrentUser().role !== 'ADMIN') { alert('관리자 계정만 업로드할 수 있습니다.'); return; }
       if (!window.fbRootRef) { alert('Firebase 연결 후 시도해 주세요.'); return; }
       const fileInput = document.getElementById('master-file-input');
@@ -3910,6 +3928,9 @@
                 const perms = { ...(u.perms || {}) };
                 if (typeof perms.canSeqProgram === 'undefined') {
                   perms.canSeqProgram = (u.role === 'ADMIN' || u.id === 'KR01');
+                }
+                if (typeof perms.canLookupAlc === 'undefined') {
+                  perms.canLookupAlc = (u.role === 'ADMIN');
                 }
                 return { ...u, perms };
               });
