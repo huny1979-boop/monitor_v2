@@ -4197,6 +4197,7 @@
           curPlt.rows.push({
             seq: Number(r.s || 0),
             seqStr,
+            orderNo: String(r.o || '').trim(),
             car,
             alc,
             qty: takeQty,
@@ -4306,6 +4307,7 @@
         rows.push({
           seq: Number(r.s || 0),
           seqStr,
+          orderNo: String(r.o || '').trim(),
           car,
           alc,
           qty,
@@ -4342,7 +4344,7 @@
                 const rr2Code = transformHrPartForScan(rr2, 'RR');
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RR1`,
-                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RR (1/2)',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr1} -> ${rr1Code}`,
@@ -4350,7 +4352,7 @@
                 });
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RR2`,
-                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RR (2/2)',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr2} -> ${rr2Code}`,
@@ -4362,7 +4364,7 @@
                 const ctrCode = transformHrPartForScan(ctr1, 'CTR');
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_CTR`,
-                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'CTR',
                   specName: info.ctrSpec || '-',
                   expectedPart: `${ctr1} -> ${ctrCode}`,
@@ -4380,7 +4382,7 @@
                 const rhCode = transformHrPartForScan(parts[1], pos);
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_LH`,
-                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'LH',
                   specName: rawSpec || '-',
                   expectedPart: `${parts[0]} -> ${lhCode}`,
@@ -4388,7 +4390,7 @@
                 });
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RH`,
-                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RH',
                   specName: rawSpec || '-',
                   expectedPart: `${parts[1]} -> ${rhCode}`,
@@ -4399,7 +4401,7 @@
                 if (usVal === 1) {
                   steps.push({
                     key: `P1_S${pr.seqStr}_U${unitIdx}_1`,
-                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1EA)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
@@ -4408,7 +4410,7 @@
                 } else {
                   steps.push({
                     key: `P1_S${pr.seqStr}_U${unitIdx}_1`,
-                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1/2)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
@@ -4416,7 +4418,7 @@
                   });
                   steps.push({
                     key: `P1_S${pr.seqStr}_U${unitIdx}_2`,
-                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (2/2)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
@@ -4498,6 +4500,7 @@
                 key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
                 palletNo: plt.palletNo,
                 seqStr: pr.seqStr,
+                orderNo: pr.orderNo || it.orderNo || '',
                 car: pr.car,
                 alc: pr.alc,
                 unitIdx,
@@ -4512,6 +4515,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
                   palletNo: plt.palletNo,
                   seqStr: pr.seqStr,
+                  orderNo: pr.orderNo || it.orderNo || '',
                   car: pr.car,
                   alc: pr.alc,
                   unitIdx,
@@ -4852,6 +4856,7 @@
         key: nextStep.key,
         palletNo: nextStep.palletNo,
         seqStr: nextStep.seqStr,
+        orderNo: nextStep.orderNo || it.orderNo || '-',
         car: nextStep.car,
         alc: nextStep.alc,
         side: nextStep.side,
@@ -5176,7 +5181,8 @@
         Object.values(scannedMap || {}).forEach(r => {
           rowsOut.push({
             '서열일자': dateStr, '오더시간': slotStr, '라인': row.line, '품목': it.name,
-            '오더번호': it.orderNo, '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
+            '시트오더번호': r.orderNo || it.orderNo || '-',
+            '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
             '차종': r.car, 'ALC': r.alc, '구분(LH/RH)': r.side,
             '기준품번': r.expectedPart, '스캔품번': r.scannedPart,
             '2D바코드원문': r.rawBarcode, '스캔시각': r.scannedAt, '작업자': r.scannedBy
@@ -5185,13 +5191,54 @@
       } else {
         const snap = await window.fbRootRef.child('seq_scans').once('value');
         const all = snap.val() || {};
+
+        // 기존 저장된 스캔 이력 중 orderNo가 없는 경우 order_rows에서 시트오더번호 보완 조회
+        const missingLineKeys = new Set();
         Object.entries(all).forEach(([dKey, slots]) => {
           Object.entries(slots || {}).forEach(([sKey, lines]) => {
             Object.entries(lines || {}).forEach(([lKey, items]) => {
+              Object.values(items || {}).forEach(recs => {
+                if (Object.values(recs || {}).some(r => !r.orderNo)) {
+                  missingLineKeys.add(`${dKey}|${sKey}|${lKey}`);
+                }
+              });
+            });
+          });
+        });
+
+        const orderLookupMap = {}; // { 'd|s|l': { bySeq: { '0098': '20261210-011' }, fallback: '20261210-011' } }
+        await Promise.all([...missingLineKeys].map(async key => {
+          const [dKey, sKey, lKey] = key.split('|');
+          try {
+            const oSnap = await window.fbRootRef.child(`order_rows/${dKey}/${sKey}/${lKey}`).once('value');
+            const rawVal = oSnap.val();
+            const list = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+            const bySeq = {};
+            let fallback = '';
+            list.forEach(or => {
+              const ono = String(or.o || '').trim();
+              if (!ono) return;
+              if (!fallback) fallback = ono;
+              const sStr = String(or.s || 0).padStart(4, '0');
+              bySeq[sStr] = ono;
+            });
+            orderLookupMap[key] = { bySeq, fallback };
+          } catch (_) {
+            orderLookupMap[key] = { bySeq: {}, fallback: '' };
+          }
+        }));
+
+        Object.entries(all).forEach(([dKey, slots]) => {
+          Object.entries(slots || {}).forEach(([sKey, lines]) => {
+            Object.entries(lines || {}).forEach(([lKey, items]) => {
+              const lkInfo = orderLookupMap[`${dKey}|${sKey}|${lKey}`];
               Object.entries(items || {}).forEach(([iKey, recs]) => {
                 Object.values(recs || {}).forEach(r => {
+                  const seqKey = String(r.seqStr || '').padStart(4, '0');
+                  const resolvedOrderNo = r.orderNo || (lkInfo && (lkInfo.bySeq[seqKey] || lkInfo.fallback)) || '-';
                   rowsOut.push({
                     '서열일자': dKey, '오더시간': sKey, '라인': lKey, '품목': iKey,
+                    '시트오더번호': resolvedOrderNo,
                     '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
                     '차종': r.car, 'ALC': r.alc, '구분(LH/RH)': r.side,
                     '기준품번': r.expectedPart, '스캔품번': r.scannedPart,
