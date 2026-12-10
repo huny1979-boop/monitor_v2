@@ -8,6 +8,7 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; }
@@ -4910,9 +4911,11 @@
       return finalName;
     }
 
-    // 해당 시간대 오더의 헤드레스트 전체 서열지 엑셀 출력 (시트별: 라인_품목)
+    // 해당 시간대 오더의 헤드레스트 전체 서열지 엑셀 출력 (서열지 출력양식 동일 적용, 시트별: 라인_품목)
     async function exportHrSeqWorkbook() {
-      if (typeof XLSX === 'undefined') return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
+      if (typeof ExcelJS === 'undefined' && typeof XLSX === 'undefined') {
+        return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
+      }
       if (!window.fbRootRef) return alert('Firebase 연결 후 사용할 수 있습니다.');
 
       const matrixRows = getActiveMatrixRows();
@@ -4930,9 +4933,8 @@
 
       const orderCache = {};
       const masterCache = {};
-      const wb = XLSX.utils.book_new();
       const usedSheetNames = new Set();
-      let sheetCount = 0;
+      const preparedSheets = [];
 
       for (const { row, it } of targets) {
         const dateStr = row.srcDate || TODAY_STR;
@@ -4980,50 +4982,187 @@
 
         const plt = plan.pallets[0];
         const isRrCtr = String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD'));
-
-        const aoa = [
-          [`${row.line} HEADREST ${it.name}`],
-          ['서열일자', dateStr, '오더시간', slotStr, '수주번호', it.orderNo || '-', '총수량', plan.totalOrderQty],
-          []
-        ];
-
-        if (isRrCtr) {
-          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명', 'RR 품번', 'CTR 품번']);
-          plt.rows.forEach(r => {
-            aoa.push([
-              r.seqStr, r.car, r.alc, r.qty, r.cumQty,
-              r.info.seatCode || '-',
-              r.info.rrSpec || '-', r.info.ctrSpec || '-',
-              r.info.rrPart || '-', r.info.ctrPart || '-'
-            ]);
-          });
-        } else {
-          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
-          plt.rows.forEach(r => {
-            aoa.push([
-              r.seqStr, r.car, r.alc, r.qty, r.cumQty,
-              r.info.seatCode || '-',
-              r.info.frtSpec || r.info.rrSpec || '-',
-              r.info.frtPart || r.info.rrPart || '-'
-            ]);
-          });
-        }
-
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = isRrCtr
-          ? [{wch:8},{wch:8},{wch:10},{wch:7},{wch:7},{wch:12},{wch:28},{wch:28},{wch:18},{wch:18}]
-          : [{wch:8},{wch:8},{wch:10},{wch:7},{wch:7},{wch:12},{wch:32},{wch:20}];
-
         const sheetName = sanitizeExcelSheetName(`${row.line}_${it.name}`, usedSheetNames);
-        XLSX.utils.book_append_sheet(wb, ws, sheetName);
-        sheetCount++;
+        const lNo = getLineNumberForPallet(row.line);
+        const dmText = `${lNo}|HR|${safeFbKey(it.name)}|${plt.palletNo}`;
+        preparedSheets.push({ row, it, dateStr, slotStr, plan, plt, isRrCtr, sheetName, dmText });
       }
 
-      if (sheetCount === 0) {
+      if (preparedSheets.length === 0) {
         return alert('다운로드할 헤드레스트 오더 상세 데이터가 없습니다.');
       }
+
       const slotClean = String(activeSlot || '').replace(':', '');
-      XLSX.writeFile(wb, `SEOYONCNF_헤드레스트_전체서열지_${TODAY_STR}_${slotClean}.xlsx`);
+      const fileName = `SEOYONCNF_헤드레스트_전체서열지_${TODAY_STR}_${slotClean}.xlsx`;
+
+      // ExcelJS가 로드된 경우 서열지 출력화면(A4 세로, 병합 헤더, 테두리, 2D바코드)과 동일하게 생성
+      if (typeof ExcelJS !== 'undefined') {
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'SEOYONCNF';
+        wb.created = new Date();
+
+        const thinBorder = {
+          top: { style: 'thin', color: { argb: 'FF334155' } },
+          left: { style: 'thin', color: { argb: 'FF334155' } },
+          bottom: { style: 'thin', color: { argb: 'FF334155' } },
+          right: { style: 'thin', color: { argb: 'FF334155' } }
+        };
+
+        for (const item of preparedSheets) {
+          const { row, it, dateStr, plan, plt, isRrCtr, sheetName, dmText } = item;
+          const ws = wb.addWorksheet(sheetName, {
+            pageSetup: {
+              paperSize: 9, // A4
+              orientation: 'portrait',
+              fitToPage: true,
+              fitToWidth: 1,
+              fitToHeight: 0,
+              margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+            }
+          });
+
+          ws.columns = isRrCtr
+            ? [
+                { width: 9 }, { width: 8 }, { width: 10 }, { width: 7 },
+                { width: 7 }, { width: 13 }, { width: 28 }, { width: 28 }
+              ]
+            : [
+                { width: 9 }, { width: 8 }, { width: 10 }, { width: 7 },
+                { width: 7 }, { width: 13 }, { width: 32 }, { width: 21 }
+              ];
+
+          // Row 1: Title (A1:G1 병합, H1:H3는 DataMatrix 공간)
+          ws.mergeCells('A1:G1');
+          const titleCell = ws.getCell('A1');
+          titleCell.value = `${row.line} HEADREST ${it.name}`;
+          titleCell.font = { name: 'Malgun Gothic', size: 18, bold: true, color: { argb: 'FF111827' } };
+          titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+          ws.getRow(1).height = 32;
+
+          // Row 2: 수주번호 / 서열일자
+          ws.mergeCells('A2:D2');
+          const cOrd = ws.getCell('A2');
+          cOrd.value = `수주번호 : ${it.orderNo || '-'}`;
+          cOrd.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+          cOrd.alignment = { horizontal: 'left', vertical: 'middle' };
+
+          ws.mergeCells('E2:G2');
+          const cDate = ws.getCell('E2');
+          cDate.value = `서열일자 : ${dateStr}`;
+          cDate.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+          cDate.alignment = { horizontal: 'left', vertical: 'middle' };
+          ws.getRow(2).height = 20;
+
+          // Row 3: 납품라인 / PLT 수량
+          ws.mergeCells('A3:D3');
+          const cLine = ws.getCell('A3');
+          cLine.value = `납품라인 : ${row.line}`;
+          cLine.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+          cLine.alignment = { horizontal: 'left', vertical: 'middle' };
+
+          ws.mergeCells('E3:G3');
+          const cPlt = ws.getCell('E3');
+          cPlt.value = `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`;
+          cPlt.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+          cPlt.alignment = { horizontal: 'left', vertical: 'middle' };
+          ws.getRow(3).height = 20;
+
+          // 2D DataMatrix 생성 후 우측 상단(H1:H3)에 삽입
+          if (typeof bwipjs !== 'undefined') {
+            try {
+              const cvs = document.createElement('canvas');
+              bwipjs.toCanvas(cvs, { bcid: 'datamatrix', text: dmText, scale: 3, includetext: false });
+              const dataUrl = cvs.toDataURL('image/png');
+              const imgId = wb.addImage({ base64: dataUrl, extension: 'png' });
+              ws.addImage(imgId, {
+                tl: { col: 7.22, row: 0.1 },
+                ext: { width: 64, height: 64 }
+              });
+            } catch (_) {}
+          }
+
+          ws.getRow(4).height = 8;
+
+          // Row 5: 테이블 헤더
+          const headers = isRrCtr
+            ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명']
+            : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번'];
+          const hdrRow = ws.getRow(5);
+          hdrRow.height = 22;
+          headers.forEach((h, idx) => {
+            const cell = hdrRow.getCell(idx + 1);
+            cell.value = h;
+            cell.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+          });
+
+          // Row 6+: 데이터 행
+          plt.rows.forEach((r, rIdx) => {
+            const vals = isRrCtr
+              ? [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']
+              : [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.frtSpec || r.info.rrSpec || '-', r.info.frtPart || r.info.rrPart || '-'];
+            const dataRow = ws.getRow(6 + rIdx);
+            dataRow.height = 20;
+            vals.forEach((v, cIdx) => {
+              const cell = dataRow.getCell(cIdx + 1);
+              cell.value = v;
+              const isBold = (cIdx === 2 || cIdx === 3 || cIdx === 4 || cIdx === 5);
+              const isLeftSpec = isRrCtr ? (cIdx === 6 || cIdx === 7) : (cIdx === 6);
+              cell.font = { name: 'Malgun Gothic', size: 9.5, bold: isBold, color: { argb: 'FF111827' } };
+              cell.alignment = {
+                horizontal: isLeftSpec ? 'left' : 'center',
+                vertical: 'middle',
+                indent: isLeftSpec ? 1 : 0
+              };
+              cell.border = thinBorder;
+            });
+          });
+
+          // 하단 Pages 표시
+          const footerRowIdx = 6 + plt.rows.length + 1;
+          const footerCell = ws.getCell(footerRowIdx, 8);
+          footerCell.value = `Pages : ${plt.palletNo}/${plan.totalPallets}`;
+          footerCell.font = { name: 'Malgun Gothic', size: 9, bold: true, color: { argb: 'FF111827' } };
+          footerCell.alignment = { horizontal: 'right', vertical: 'middle' };
+        }
+
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return;
+      }
+
+      // Fallback: SheetJS
+      const wb = XLSX.utils.book_new();
+      for (const item of preparedSheets) {
+        const { row, it, dateStr, plan, plt, isRrCtr, sheetName } = item;
+        const aoa = [
+          [`${row.line} HEADREST ${it.name}`],
+          [`수주번호 : ${it.orderNo || '-'}`, '', '', '', `서열일자 : ${dateStr}`],
+          [`납품라인 : ${row.line}`, '', '', '', `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`],
+          []
+        ];
+        if (isRrCtr) {
+          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명']);
+          plt.rows.forEach(r => aoa.push([r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']));
+        } else {
+          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
+          plt.rows.forEach(r => aoa.push([r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.frtSpec || r.info.rrSpec || '-', r.info.frtPart || r.info.rrPart || '-']));
+        }
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }];
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      }
+      XLSX.writeFile(wb, fileName);
     }
 
     // 스캔 데이터 엑셀 출력 (추후 양식 지정에 맞춰 쉽게 확장 가능)
