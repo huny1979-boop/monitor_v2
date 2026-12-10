@@ -3683,6 +3683,7 @@
             if (info && info.cat) {
               if (info.cat.includes('FRT')) slotKey = 'frt';
               else if (info.cat.includes('CTR')) slotKey = 'ctr';
+              else if (info.cat.includes('3RD')) slotKey = 'trd';
               else if (info.cat.includes('RR')) slotKey = 'rr';
             } else {
               if (part.startsWith('88700') || part.startsWith('HSD88700')) slotKey = 'frt';
@@ -3691,6 +3692,8 @@
             }
             if (!slotKey) continue;
             if (!hrAlcMap[alc]) hrAlcMap[alc] = {};
+            const usVal = Number(String(r[2] || '').trim()) || 0;
+            if (usVal > 0) hrAlcMap[alc][slotKey + '_us'] = usVal;
             const specVal = (info && info.spec) ? info.spec : '미등록';
             const prevSpec = hrAlcMap[alc][slotKey];
             const prevPart = hrAlcMap[alc][slotKey + '_p'];
@@ -4231,14 +4234,187 @@
       return { ok: !!mainPart, raw: cleaned, partNo, mainPart };
     }
 
-    // [추후 확장용] 헤드레스트 스캔 조건 변환 (FRT=1, RR=2, CTR=3, 3RD=4)
+    // 헤드레스트 스캔 조건 변환 (FRT=1, RR=2, CTR=3, 3RD=4 + 뒤 8자리 = 총 9자리, 예: 88700-T6000NG1 -> 1T6000NG1)
     function transformHrPartForScan(partNo, hrPos) {
       const prefixMap = { 'FRT': '1', 'RR': '2', 'CTR': '3', '3RD': '4' };
       const code = prefixMap[String(hrPos || '').toUpperCase()] || '';
       const clean = String(partNo || '').trim().toUpperCase().replace(/^HSD/, '');
+      if (!clean) return '';
       const idx = clean.indexOf('-');
-      const tail = idx >= 0 ? clean.slice(idx + 1) : clean;
-      return code + tail.replace(/-/g, '');
+      let tail = '';
+      if (idx >= 0) {
+        tail = clean.slice(idx + 1).replace(/-/g, '');
+      } else {
+        const noDash = clean.replace(/-/g, '');
+        tail = noDash.length >= 13 ? noDash.slice(5) : noDash.slice(-8);
+      }
+      return code + tail.slice(0, 8);
+    }
+
+    function splitHrParts(partStr) {
+      return String(partStr || '')
+        .split(' / ')
+        .map(s => s.trim())
+        .filter(s => s && s !== '-');
+    }
+
+    // 헤드레스트 9자리 바코드 파서 (예: 1T6000NG1)
+    function parseHrScanBarcode(rawInput) {
+      const cleaned = normalizeScannerInput(rawInput).toUpperCase();
+      if (!cleaned) return { ok: false, raw: '', hrCode: '' };
+      const segs = cleaned.split(/[\x1d\x1e\x04\r\n\s|]+/).filter(Boolean);
+      let hrCode = '';
+      for (const s of segs) {
+        if (/^[1234][A-Z0-9]{8}$/.test(s)) { hrCode = s; break; }
+        if (/^P[1234][A-Z0-9]{8}$/.test(s)) { hrCode = s.slice(1); break; }
+      }
+      if (!hrCode) {
+        const compact = cleaned.replace(/[\x1d\x1e\x04\r\n\s]+/g, '');
+        const m = compact.match(/([1234][A-Z0-9]{8})/);
+        if (m) hrCode = m[1];
+      }
+      return { ok: !!hrCode, raw: cleaned, hrCode };
+    }
+
+    // 헤드레스트 파렛트 플랜 (파렛트 적입 수량 별도 관리 안 함 -> 전체 1파렛트)
+    function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
+      let qtySum = 0;
+      const rows = [];
+      orderRows.forEach(r => {
+        const alc = String(r.a || '').trim().toUpperCase();
+        const seqStr = String(r.s || 0).padStart(4, '0');
+        const car = String(r.c || defaultCar || '').trim() || '-';
+        const qty = Math.max(0, Number(r.q || 0));
+        if (qty <= 0) return;
+        const m = masterMap[alc] || {};
+        const info = buildHrRowInfo(lineName, alc, m);
+        qtySum += qty;
+        rows.push({
+          seq: Number(r.s || 0),
+          seqStr,
+          car,
+          alc,
+          qty,
+          cumQty: qtySum,
+          info,
+          master: m
+        });
+      });
+      const pallets = rows.length > 0 ? [{ palletNo: 1, rows, qtySum }] : [];
+      return { isHr: true, maxCap: null, totalOrderQty: qtySum, totalPallets: pallets.length, pallets };
+    }
+
+    // 헤드레스트 서열 스캔 단계 생성
+    // - FRT / 3RD: U/S 2는 동일 품번 2회 스캔, U/S 1(또는 2품번 분리)은 LH -> RH 스캔
+    // - RR+CTR: RR -> RR -> CTR 순 (CTR H/R 없는 사양은 CTR 생략)
+    function buildHrScanSteps(itemName, plan) {
+      const steps = [];
+      const uName = String(itemName || '').toUpperCase();
+      const isRrCtr = uName.includes('RR+CTR') || (uName.includes('RR') && !uName.includes('3RD'));
+      const is3rd = uName.includes('3RD') || uName.includes('3/R');
+
+      plan.pallets.forEach(plt => {
+        plt.rows.forEach(pr => {
+          const m = pr.master || {};
+          const info = pr.info || {};
+          for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
+            if (isRrCtr) {
+              const rrParts = splitHrParts(info.rrPart);
+              const ctrParts = splitHrParts(info.ctrPart);
+              if (rrParts.length > 0) {
+                const rr1 = rrParts[0];
+                const rr2 = rrParts[1] || rrParts[0];
+                const rr1Code = transformHrPartForScan(rr1, 'RR');
+                const rr2Code = transformHrPartForScan(rr2, 'RR');
+                steps.push({
+                  key: `P1_S${pr.seqStr}_U${unitIdx}_RR1`,
+                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  unitIdx, unitTotal: pr.qty, side: 'RR (1/2)',
+                  specName: info.rrSpec || '-',
+                  expectedPart: `${rr1} -> ${rr1Code}`,
+                  expectedMain: rr1Code
+                });
+                steps.push({
+                  key: `P1_S${pr.seqStr}_U${unitIdx}_RR2`,
+                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  unitIdx, unitTotal: pr.qty, side: 'RR (2/2)',
+                  specName: info.rrSpec || '-',
+                  expectedPart: `${rr2} -> ${rr2Code}`,
+                  expectedMain: rr2Code
+                });
+              }
+              if (ctrParts.length > 0) {
+                const ctr1 = ctrParts[0];
+                const ctrCode = transformHrPartForScan(ctr1, 'CTR');
+                steps.push({
+                  key: `P1_S${pr.seqStr}_U${unitIdx}_CTR`,
+                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  unitIdx, unitTotal: pr.qty, side: 'CTR',
+                  specName: info.ctrSpec || '-',
+                  expectedPart: `${ctr1} -> ${ctrCode}`,
+                  expectedMain: ctrCode
+                });
+              }
+            } else {
+              const pos = is3rd ? '3RD' : 'FRT';
+              const rawPart = is3rd ? (m.trd_p || info.frtPart) : (info.frtPart || m.trd_p || info.rrPart);
+              const rawSpec = is3rd ? (m.trd || info.frtSpec) : (info.frtSpec || m.trd || info.rrSpec);
+              const usVal = Number((is3rd ? m.trd_us : m.frt_us) || 0);
+              const parts = splitHrParts(rawPart);
+              if (parts.length >= 2) {
+                const lhCode = transformHrPartForScan(parts[0], pos);
+                const rhCode = transformHrPartForScan(parts[1], pos);
+                steps.push({
+                  key: `P1_S${pr.seqStr}_U${unitIdx}_LH`,
+                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  unitIdx, unitTotal: pr.qty, side: 'LH',
+                  specName: rawSpec || '-',
+                  expectedPart: `${parts[0]} -> ${lhCode}`,
+                  expectedMain: lhCode
+                });
+                steps.push({
+                  key: `P1_S${pr.seqStr}_U${unitIdx}_RH`,
+                  palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                  unitIdx, unitTotal: pr.qty, side: 'RH',
+                  specName: rawSpec || '-',
+                  expectedPart: `${parts[1]} -> ${rhCode}`,
+                  expectedMain: rhCode
+                });
+              } else if (parts.length === 1) {
+                const code = transformHrPartForScan(parts[0], pos);
+                if (usVal === 1) {
+                  steps.push({
+                    key: `P1_S${pr.seqStr}_U${unitIdx}_1`,
+                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    unitIdx, unitTotal: pr.qty, side: `${pos} (1EA)`,
+                    specName: rawSpec || '-',
+                    expectedPart: `${parts[0]} -> ${code}`,
+                    expectedMain: code
+                  });
+                } else {
+                  steps.push({
+                    key: `P1_S${pr.seqStr}_U${unitIdx}_1`,
+                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    unitIdx, unitTotal: pr.qty, side: `${pos} (1/2)`,
+                    specName: rawSpec || '-',
+                    expectedPart: `${parts[0]} -> ${code}`,
+                    expectedMain: code
+                  });
+                  steps.push({
+                    key: `P1_S${pr.seqStr}_U${unitIdx}_2`,
+                    palletNo: 1, seqStr: pr.seqStr, car: pr.car, alc: pr.alc,
+                    unitIdx, unitTotal: pr.qty, side: `${pos} (2/2)`,
+                    specName: rawSpec || '-',
+                    expectedPart: `${parts[0]} -> ${code}`,
+                    expectedMain: code
+                  });
+                }
+              }
+            }
+          }
+        });
+      });
+      return steps;
     }
 
     // 오더 데이터 + 기준정보 로드 및 파렛트 분할 계산
@@ -4266,21 +4442,25 @@
         return v >= (maxVerByOrder[ono] || 1);
       }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
 
+      const isHrItem = it.type === 'HR';
+      const masterNode = isHrItem ? 'master_hr_alc' : 'master_pad_alc';
       const uniqueAlcs = [...new Set(latestRows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
       const masterMap = {};
       if (window.fbRootRef) {
         await Promise.all(uniqueAlcs.map(async alc => {
           try {
-            const mSnap = await window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value');
+            const mSnap = await window.fbRootRef.child(`${masterNode}/${safeFbKey(alc)}`).once('value');
             if (mSnap.exists()) masterMap[alc] = mSnap.val() || {};
           } catch (_) {}
         }));
       }
 
-      const plan = buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
+      const plan = isHrItem
+        ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car)
+        : buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
 
-      // Firebase pallet_plan 동기화 (check-final2 별도 프로젝트 연동용)
-      if (window.fbRootRef && plan.totalPallets > 0) {
+      // Firebase pallet_plan 동기화 (시트패드 check-final2 별도 프로젝트 연동용)
+      if (!isHrItem && window.fbRootRef && plan.totalPallets > 0) {
         const lNo = getLineNumberForPallet(row.line);
         window.fbRootRef.child(`pallet_plan/${dateStr}/${slotStr}/${lNo}/${safeFbKey(it.name)}`).set({
           line: row.line,
@@ -4294,42 +4474,44 @@
         }).catch(() => {});
       }
 
-      // LH -> RH 순차 스캔 단계 생성 (편측 품목은 RH 자동 제외)
-      const scanSteps = [];
-      plan.pallets.forEach(plt => {
-        plt.rows.forEach(pr => {
-          for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
-            scanSteps.push({
-              key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
-              palletNo: plt.palletNo,
-              seqStr: pr.seqStr,
-              car: pr.car,
-              alc: pr.alc,
-              unitIdx,
-              unitTotal: pr.qty,
-              side: 'LH',
-              specName: pr.lhSpec,
-              expectedPart: pr.lhPart,
-              expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase()
-            });
-            if (pr.rhPart && pr.rhPart !== '-') {
+      // 스캔 단계 생성 (시트패드: LH->RH, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
+      const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan) : [];
+      if (!isHrItem) {
+        plan.pallets.forEach(plt => {
+          plt.rows.forEach(pr => {
+            for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
               scanSteps.push({
-                key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
+                key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
                 palletNo: plt.palletNo,
                 seqStr: pr.seqStr,
                 car: pr.car,
                 alc: pr.alc,
                 unitIdx,
                 unitTotal: pr.qty,
-                side: 'RH',
-                specName: pr.rhSpec,
-                expectedPart: pr.rhPart,
-                expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase()
+                side: 'LH',
+                specName: pr.lhSpec,
+                expectedPart: pr.lhPart,
+                expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase()
               });
+              if (pr.rhPart && pr.rhPart !== '-') {
+                scanSteps.push({
+                  key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
+                  palletNo: plt.palletNo,
+                  seqStr: pr.seqStr,
+                  car: pr.car,
+                  alc: pr.alc,
+                  unitIdx,
+                  unitTotal: pr.qty,
+                  side: 'RH',
+                  specName: pr.rhSpec,
+                  expectedPart: pr.rhPart,
+                  expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase()
+                });
+              }
             }
-          }
+          });
         });
-      });
+      }
 
       // 기존 저장된 스캔 이력 불러오기
       let scannedMap = {};
@@ -4345,7 +4527,9 @@
 
     async function handleCardClick(rIdx, iIdx) {
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
-      const isSeqTarget = isSeqProgramActive() && SEQ_TARGET_LINES.includes(row.line) && it.type === 'PAD' && it.status !== 'NONE';
+      const isPadSeqTarget = it.type === 'PAD' && SEQ_TARGET_LINES.includes(row.line);
+      const isHrSeqTarget = it.type === 'HR';
+      const isSeqTarget = isSeqProgramActive() && (isPadSeqTarget || isHrSeqTarget) && it.status !== 'NONE';
       if (!isSeqTarget) {
         return openDetail(rIdx, iIdx);
       }
@@ -4356,9 +4540,12 @@
       const p = currentSeqContext.plan;
       const doneCnt = Object.keys(currentSeqContext.scannedMap || {}).length;
       const totalCnt = currentSeqContext.scanSteps.length;
+      const packInfo = p.isHr
+        ? `별도 관리 안 함 (전체 ${p.totalPallets || 1} 파렛트)`
+        : `${p.maxCap} / PLT (총 ${p.totalPallets} 파렛트)`;
       document.getElementById('seq-action-summary').innerHTML = `
         <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA</strong></div>
-        <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${p.maxCap} / PLT (총 ${p.totalPallets} 파렛트)</strong></div>
+        <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${packInfo}</strong></div>
         <div class="flex justify-between"><span>스캔 진행 현황</span><strong class="text-emerald-700">${doneCnt} / ${totalCnt} 완료</strong></div>
       `;
       document.getElementById('seq-action-modal').classList.remove('hidden');
@@ -4386,21 +4573,87 @@
       const area = document.getElementById('seq-print-area');
       const lNo = getLineNumberForPallet(row.line);
       const slotHour = String(slotStr || '00:00').split(':')[0];
-      const fullItemName = PAD_ITEM_FULLNAME[it.name] || it.name;
+      const isHrItem = !!plan.isHr;
+      const isRrCtr = isHrItem && (String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD')));
+      const fullItemName = isHrItem ? it.name : (PAD_ITEM_FULLNAME[it.name] || it.name);
+      const sheetHeaderTitle = isHrItem ? `${row.line} HEADREST ${fullItemName}` : `${row.line} SEAT PAD ${fullItemName}`;
 
       area.innerHTML = plan.pallets.map((plt, idx) => {
         const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
-        const rowsHtml = plt.rows.map(r => `
-          <tr>
-            <td style="font-family:monospace; font-weight:700;">${r.seqStr}</td>
-            <td>${r.car}</td>
-            <td style="font-weight:800;">${r.alc}</td>
-            <td style="font-weight:700;">${r.qty}</td>
-            <td style="font-weight:700;">${r.cumQty}</td>
-            <td style="text-align:left; padding-left:2.5mm;">${r.lhSpec}</td>
-            <td style="text-align:left; padding-left:2.5mm;">${r.rhSpec}</td>
-          </tr>
-        `).join('');
+        let tableHeadHtml = '';
+        let rowsHtml = '';
+
+        if (isHrItem && isRrCtr) {
+          tableHeadHtml = `
+            <tr>
+              <th style="width:9%;">순번</th>
+              <th style="width:8%;">차종</th>
+              <th style="width:9%;">ALC</th>
+              <th style="width:6%;">수량</th>
+              <th style="width:7%;">누계</th>
+              <th style="width:11%;">시트코드</th>
+              <th style="width:25%;">RR 사양명</th>
+              <th style="width:25%;">CTR 사양명</th>
+            </tr>`;
+          rowsHtml = plt.rows.map(r => `
+            <tr>
+              <td style="font-family:monospace; font-weight:700;">${r.seqStr}</td>
+              <td>${r.car}</td>
+              <td style="font-weight:800;">${r.alc}</td>
+              <td style="font-weight:700;">${r.qty}</td>
+              <td style="font-weight:700;">${r.cumQty}</td>
+              <td style="font-family:monospace; font-weight:800;">${r.info.seatCode || '-'}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${r.info.rrSpec || '-'}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${r.info.ctrSpec || '-'}</td>
+            </tr>
+          `).join('');
+        } else if (isHrItem) {
+          tableHeadHtml = `
+            <tr>
+              <th style="width:9%;">순번</th>
+              <th style="width:8%;">차종</th>
+              <th style="width:9%;">ALC</th>
+              <th style="width:6%;">수량</th>
+              <th style="width:7%;">누계</th>
+              <th style="width:11%;">시트코드</th>
+              <th style="width:30%;">사양명</th>
+              <th style="width:20%;">품번</th>
+            </tr>`;
+          rowsHtml = plt.rows.map(r => `
+            <tr>
+              <td style="font-family:monospace; font-weight:700;">${r.seqStr}</td>
+              <td>${r.car}</td>
+              <td style="font-weight:800;">${r.alc}</td>
+              <td style="font-weight:700;">${r.qty}</td>
+              <td style="font-weight:700;">${r.cumQty}</td>
+              <td style="font-family:monospace; font-weight:800;">${r.info.seatCode || '-'}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${r.info.frtSpec || r.info.rrSpec || '-'}</td>
+              <td style="font-family:monospace; font-size:8pt;">${r.info.frtPart || r.info.rrPart || '-'}</td>
+            </tr>
+          `).join('');
+        } else {
+          tableHeadHtml = `
+            <tr>
+              <th style="width:10%;">순번</th>
+              <th style="width:9%;">차종</th>
+              <th style="width:10%;">ALC</th>
+              <th style="width:7%;">수량</th>
+              <th style="width:8%;">누계</th>
+              <th style="width:28%;">LH 사양명</th>
+              <th style="width:28%;">RH 사양명</th>
+            </tr>`;
+          rowsHtml = plt.rows.map(r => `
+            <tr>
+              <td style="font-family:monospace; font-weight:700;">${r.seqStr}</td>
+              <td>${r.car}</td>
+              <td style="font-weight:800;">${r.alc}</td>
+              <td style="font-weight:700;">${r.qty}</td>
+              <td style="font-weight:700;">${r.cumQty}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${r.lhSpec}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${r.rhSpec}</td>
+            </tr>
+          `).join('');
+        }
 
         return `
           <div class="seq-sheet-page">
@@ -4408,7 +4661,7 @@
             <div class="seq-sheet-content">
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="flex:1; padding-top:2mm;">
-                  <div style="text-align:center; font-size:18pt; font-weight:900; letter-spacing:0.02em;">${row.line} SEAT PAD ${fullItemName}</div>
+                  <div style="text-align:center; font-size:18pt; font-weight:900; letter-spacing:0.02em;">${sheetHeaderTitle}</div>
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 8mm; margin-top:4mm; font-size:9.5pt; padding:0 4mm;">
                     <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
                     <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
@@ -4422,17 +4675,7 @@
               </div>
 
               <table class="seq-sheet-table">
-                <thead>
-                  <tr>
-                    <th style="width:10%;">순번</th>
-                    <th style="width:9%;">차종</th>
-                    <th style="width:10%;">ALC</th>
-                    <th style="width:7%;">수량</th>
-                    <th style="width:8%;">누계</th>
-                    <th style="width:28%;">LH 사양명</th>
-                    <th style="width:28%;">RH 사양명</th>
-                  </tr>
-                </thead>
+                <thead>${tableHeadHtml}</thead>
                 <tbody>${rowsHtml}</tbody>
               </table>
 
@@ -4449,7 +4692,9 @@
         plan.pallets.forEach((plt, idx) => {
           const canvas = document.getElementById(`seq-dm-canvas-${idx}`);
           if (!canvas) return;
-          const dmText = buildPallet2DCode(row.line, it.name, plt.palletNo);
+          const dmText = isHrItem
+            ? `${lNo}|HR|${safeFbKey(it.name)}|${plt.palletNo}`
+            : buildPallet2DCode(row.line, it.name, plt.palletNo);
           try {
             bwipjs.toCanvas(canvas, {
               bcid: 'datamatrix',
@@ -4502,9 +4747,13 @@
         document.getElementById('seq-scan-seq-badge').textContent = `순번 ${nextStep.seqStr} (${nextStep.unitIdx}/${nextStep.unitTotal})`;
         const sideEl = document.getElementById('seq-scan-side-badge');
         sideEl.textContent = `${nextStep.side} 스캔`;
-        sideEl.className = nextStep.side === 'LH'
-          ? 'px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
-          : 'px-3 py-1 rounded-lg bg-cyan-400 text-slate-950 text-xs font-black';
+        const isFirstSide = nextStep.side === 'LH' || nextStep.side.includes('1/2') || nextStep.side.includes('1EA');
+        const isCtrSide = nextStep.side === 'CTR';
+        sideEl.className = isCtrSide
+          ? 'px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 text-xs font-black'
+          : (isFirstSide
+            ? 'px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
+            : 'px-3 py-1 rounded-lg bg-cyan-400 text-slate-950 text-xs font-black');
         document.getElementById('seq-scan-alc-badge').textContent = `${nextStep.car} · ALC ${nextStep.alc}`;
         document.getElementById('seq-scan-spec-name').textContent = nextStep.specName || '-';
         document.getElementById('seq-scan-expected-part').textContent = nextStep.expectedPart || '품번 미등록';
@@ -4552,9 +4801,14 @@
         return;
       }
 
-      const parsed = parseHk2dBarcode(raw);
-      if (!parsed.ok) {
-        fb.textContent = `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`;
+      const isHrItem = it.type === 'HR';
+      const parsed = isHrItem ? parseHrScanBarcode(raw) : parseHk2dBarcode(raw);
+      const scannedCode = isHrItem ? parsed.hrCode : parsed.mainPart;
+
+      if (!parsed.ok || !scannedCode) {
+        fb.textContent = isHrItem
+          ? `인식 오류: 헤드레스트 9자리 코드 추출 실패 (${raw.slice(0, 24)})`
+          : `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`;
         fb.className = 'text-xs font-black text-rose-600';
         return;
       }
@@ -4565,8 +4819,8 @@
         return;
       }
 
-      if (parsed.mainPart !== nextStep.expectedMain) {
-        fb.textContent = `이종 불일치! 스캔:${parsed.mainPart} ≠ 기준:${nextStep.expectedMain}`;
+      if (scannedCode !== nextStep.expectedMain) {
+        fb.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${nextStep.expectedMain}`;
         fb.className = 'text-xs font-black text-rose-600';
         return;
       }
@@ -4581,7 +4835,7 @@
         alc: nextStep.alc,
         side: nextStep.side,
         expectedPart: nextStep.expectedPart,
-        scannedPart: parsed.partNo || parsed.mainPart,
+        scannedPart: isHrItem ? scannedCode : (parsed.partNo || scannedCode),
         rawBarcode: parsed.raw,
         scannedAt: nowTimeStr(),
         scannedBy: actor
@@ -4592,7 +4846,7 @@
         window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
       }
 
-      fb.textContent = `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${parsed.mainPart})`;
+      fb.textContent = `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`;
       fb.className = 'text-xs font-black text-emerald-600';
       renderSeqScanModal();
 
