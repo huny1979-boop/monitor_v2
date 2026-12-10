@@ -32,7 +32,6 @@
       #slot-tabs > *, #slot-tabs-yesterday > * { flex-shrink: 0; white-space: nowrap; min-height: 44px; }
     }
 
-    @page { size: A5 landscape; margin: 6mm; }
     #seq-print-area { display: none; }
     @media print {
       body > *:not(#seq-print-area) { display: none !important; }
@@ -73,9 +72,15 @@
         text-align: center;
         background: rgba(255,255,255,0.68);
       }
+      .seq-sheet-table thead { display: table-header-group; }
+      .seq-sheet-table tr { page-break-inside: avoid; break-inside: avoid; }
       .seq-sheet-table th { background: #e2e8f0 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .seq-sheet-page.seq-sheet-a4 { min-height: 270mm; padding: 6mm 7mm; }
+      .seq-sheet-page.seq-sheet-a4 .seq-watermark { font-size: 84pt; }
+      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table { font-size: 9pt; }
     }
   </style>
+  <style id="seq-page-size-style">@page { size: A5 landscape; margin: 6mm; }</style>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -4574,6 +4579,12 @@
       const lNo = getLineNumberForPallet(row.line);
       const slotHour = String(slotStr || '00:00').split(':')[0];
       const isHrItem = !!plan.isHr;
+      const pageStyleEl = document.getElementById('seq-page-size-style');
+      if (pageStyleEl) {
+        pageStyleEl.textContent = isHrItem
+          ? '@page { size: A4 portrait; margin: 10mm; }'
+          : '@page { size: A5 landscape; margin: 6mm; }';
+      }
       const isRrCtr = isHrItem && (String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD')));
       const fullItemName = isHrItem ? it.name : (PAD_ITEM_FULLNAME[it.name] || it.name);
       const sheetHeaderTitle = isHrItem ? `${row.line} HEADREST ${fullItemName}` : `${row.line} SEAT PAD ${fullItemName}`;
@@ -4656,7 +4667,7 @@
         }
 
         return `
-          <div class="seq-sheet-page">
+          <div class="seq-sheet-page ${isHrItem ? 'seq-sheet-a4' : ''}">
             <div class="seq-watermark">${wmText}</div>
             <div class="seq-sheet-content">
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
