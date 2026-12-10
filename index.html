@@ -40,8 +40,8 @@
       .seq-sheet-page {
         position: relative;
         width: 100%;
-        min-height: 132mm;
-        padding: 4mm 5mm;
+        min-height: 134mm;
+        padding: 1.5mm 0;
         box-sizing: border-box;
         page-break-after: always;
         break-after: page;
@@ -56,7 +56,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 76pt;
+        font-size: 84pt;
         font-weight: 900;
         color: rgba(71, 85, 105, 0.16);
         letter-spacing: 0.04em;
@@ -65,22 +65,23 @@
         user-select: none;
       }
       .seq-sheet-content { position: relative; z-index: 2; }
-      .seq-sheet-table { width: 100%; border-collapse: collapse; margin-top: 3mm; font-size: 8.5pt; }
+      .seq-sheet-table { width: 100%; border-collapse: collapse; margin-top: 2.5mm; font-size: 10pt; }
       .seq-sheet-table th, .seq-sheet-table td {
         border: 1px solid #334155;
-        padding: 1.4mm 1.8mm;
+        padding: 1.8mm 2mm;
         text-align: center;
-        background: rgba(255,255,255,0.68);
+        background: rgba(255,255,255,0.85);
       }
       .seq-sheet-table thead { display: table-header-group; }
       .seq-sheet-table tr { page-break-inside: avoid; break-inside: avoid; }
       .seq-sheet-table th { background: #e2e8f0 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .seq-sheet-page.seq-sheet-a4 { min-height: 270mm; padding: 6mm 7mm; }
-      .seq-sheet-page.seq-sheet-a4 .seq-watermark { font-size: 84pt; }
-      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table { font-size: 9pt; }
+      .seq-sheet-page.seq-sheet-a4 { min-height: 270mm; padding: 3mm 0; }
+      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table { font-size: 9.5pt; }
+      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table th,
+      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table td { padding: 1.5mm 1.8mm; }
     }
   </style>
-  <style id="seq-page-size-style">@page { size: A5 landscape; margin: 6mm; }</style>
+  <style id="seq-page-size-style">@page { size: A5 landscape; margin: 5mm 10mm; }</style>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -417,6 +418,10 @@
           <span class="flex items-center gap-2"><i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>서열 스캔데이터 엑셀</span></span>
           <span class="text-[10px] font-black text-emerald-400">XLSX</span>
         </button>
+        <button type="button" onclick="exportHrSeqWorkbook()" id="nav-hr-seq-excel" class="w-full px-3.5 py-2 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-xs flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10 transition">
+          <span class="flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span></span>
+          <span class="text-[10px] font-black text-amber-400">XLSX</span>
+        </button>
       </div>
     </nav>
 
@@ -470,6 +475,9 @@
           </button>
           <button type="button" onclick="openExcelDownloadModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>2시간 오더 엑셀</span>
+          </button>
+          <button type="button" onclick="exportHrSeqWorkbook()" id="head-hr-seq-excel" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span>
           </button>
         </div>
       </div>
@@ -4583,7 +4591,7 @@
       if (pageStyleEl) {
         pageStyleEl.textContent = isHrItem
           ? '@page { size: A4 portrait; margin: 10mm; }'
-          : '@page { size: A5 landscape; margin: 6mm; }';
+          : '@page { size: A5 landscape; margin: 5mm 10mm; }';
       }
       const isRrCtr = isHrItem && (String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD')));
       const fullItemName = isHrItem ? it.name : (PAD_ITEM_FULLNAME[it.name] || it.name);
@@ -4666,22 +4674,23 @@
           `).join('');
         }
 
+        const watermarkHtml = isHrItem ? '' : `<div class="seq-watermark">${wmText}</div>`;
         return `
           <div class="seq-sheet-page ${isHrItem ? 'seq-sheet-a4' : ''}">
-            <div class="seq-watermark">${wmText}</div>
+            ${watermarkHtml}
             <div class="seq-sheet-content">
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div style="flex:1; padding-top:2mm;">
-                  <div style="text-align:center; font-size:18pt; font-weight:900; letter-spacing:0.02em;">${sheetHeaderTitle}</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 8mm; margin-top:4mm; font-size:9.5pt; padding:0 4mm;">
+                <div style="flex:1; padding-top:1mm;">
+                  <div style="text-align:center; font-size:20pt; font-weight:900; letter-spacing:0.02em;">${sheetHeaderTitle}</div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 6mm; margin-top:3mm; font-size:10.5pt; padding:0 1mm;">
                     <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
                     <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
                     <div><span style="font-weight:700;">납품라인 :</span> <span style="font-weight:700;">${row.line}</span></div>
                     <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.qtySum} / ${plan.totalOrderQty}</span></div>
                   </div>
                 </div>
-                <div style="margin-left:4mm; text-align:center;">
-                  <canvas id="seq-dm-canvas-${idx}" style="width:20mm; height:20mm;"></canvas>
+                <div style="margin-left:3mm; text-align:center;">
+                  <canvas id="seq-dm-canvas-${idx}" style="width:22mm; height:22mm;"></canvas>
                 </div>
               </div>
 
@@ -4882,6 +4891,139 @@
         }
         fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
       }
+    }
+
+    function sanitizeExcelSheetName(name, usedSet) {
+      let clean = String(name || 'Sheet')
+        .replace(/H\/R/gi, 'HR')
+        .replace(/[\\\/?*\[\]:]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 31) || 'Sheet';
+      let finalName = clean;
+      let seq = 2;
+      while (usedSet.has(finalName)) {
+        const suffix = `_${seq++}`;
+        finalName = clean.slice(0, 31 - suffix.length) + suffix;
+      }
+      usedSet.add(finalName);
+      return finalName;
+    }
+
+    // 해당 시간대 오더의 헤드레스트 전체 서열지 엑셀 출력 (시트별: 라인_품목)
+    async function exportHrSeqWorkbook() {
+      if (typeof XLSX === 'undefined') return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
+      if (!window.fbRootRef) return alert('Firebase 연결 후 사용할 수 있습니다.');
+
+      const matrixRows = getActiveMatrixRows();
+      const targets = [];
+      matrixRows.forEach(row => {
+        (row.items || []).forEach(it => {
+          if (it.type === 'HR' && it.status !== 'NONE') {
+            targets.push({ row, it });
+          }
+        });
+      });
+      if (targets.length === 0) {
+        return alert('현재 선택한 시간대에 헤드레스트 오더가 없습니다.');
+      }
+
+      const orderCache = {};
+      const masterCache = {};
+      const wb = XLSX.utils.book_new();
+      const usedSheetNames = new Set();
+      let sheetCount = 0;
+
+      for (const { row, it } of targets) {
+        const dateStr = row.srcDate || TODAY_STR;
+        const slotStr = row.srcSlot || activeSlot;
+        const cacheKey = `${dateStr}|${slotStr}|${row.line}`;
+
+        if (!orderCache[cacheKey]) {
+          let rawList = [];
+          try {
+            const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${slotStr}/${row.line}`).once('value');
+            const rawVal = snap.val();
+            rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+          } catch (_) {}
+          const maxVerByOrder = {};
+          rawList.forEach(r => {
+            const ono = String(r.o || '').trim();
+            const v = Number(r.v || 1);
+            if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+          });
+          orderCache[cacheKey] = rawList.filter(r => {
+            const ono = String(r.o || '').trim();
+            const v = Number(r.v || 1);
+            return v >= (maxVerByOrder[ono] || 1);
+          }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+        }
+
+        const latestRows = orderCache[cacheKey];
+        if (!latestRows || latestRows.length === 0) continue;
+
+        const uniqueAlcs = [...new Set(latestRows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+        const missingAlcs = uniqueAlcs.filter(alc => !(alc in masterCache));
+        if (missingAlcs.length > 0) {
+          await Promise.all(missingAlcs.map(async alc => {
+            try {
+              const mSnap = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value');
+              masterCache[alc] = mSnap.exists() ? (mSnap.val() || {}) : {};
+            } catch (_) {
+              masterCache[alc] = {};
+            }
+          }));
+        }
+
+        const plan = buildHrPalletPlan(row.line, it.name, latestRows, masterCache, row.car);
+        if (!plan.pallets || plan.pallets.length === 0 || plan.pallets[0].rows.length === 0) continue;
+
+        const plt = plan.pallets[0];
+        const isRrCtr = String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD'));
+
+        const aoa = [
+          [`${row.line} HEADREST ${it.name}`],
+          ['서열일자', dateStr, '오더시간', slotStr, '수주번호', it.orderNo || '-', '총수량', plan.totalOrderQty],
+          []
+        ];
+
+        if (isRrCtr) {
+          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명', 'RR 품번', 'CTR 품번']);
+          plt.rows.forEach(r => {
+            aoa.push([
+              r.seqStr, r.car, r.alc, r.qty, r.cumQty,
+              r.info.seatCode || '-',
+              r.info.rrSpec || '-', r.info.ctrSpec || '-',
+              r.info.rrPart || '-', r.info.ctrPart || '-'
+            ]);
+          });
+        } else {
+          aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
+          plt.rows.forEach(r => {
+            aoa.push([
+              r.seqStr, r.car, r.alc, r.qty, r.cumQty,
+              r.info.seatCode || '-',
+              r.info.frtSpec || r.info.rrSpec || '-',
+              r.info.frtPart || r.info.rrPart || '-'
+            ]);
+          });
+        }
+
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = isRrCtr
+          ? [{wch:8},{wch:8},{wch:10},{wch:7},{wch:7},{wch:12},{wch:28},{wch:28},{wch:18},{wch:18}]
+          : [{wch:8},{wch:8},{wch:10},{wch:7},{wch:7},{wch:12},{wch:32},{wch:20}];
+
+        const sheetName = sanitizeExcelSheetName(`${row.line}_${it.name}`, usedSheetNames);
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        sheetCount++;
+      }
+
+      if (sheetCount === 0) {
+        return alert('다운로드할 헤드레스트 오더 상세 데이터가 없습니다.');
+      }
+      const slotClean = String(activeSlot || '').replace(':', '');
+      XLSX.writeFile(wb, `SEOYONCNF_헤드레스트_전체서열지_${TODAY_STR}_${slotClean}.xlsx`);
     }
 
     // 스캔 데이터 엑셀 출력 (추후 양식 지정에 맞춰 쉽게 확장 가능)
