@@ -4200,12 +4200,14 @@
       const lpk = lk + 'p', rpk = rk + 'p';
 
       const pallets = [];
-      let curPlt = { palletNo: 1, rows: [], qtySum: 0, slotUsed: 0 };
+      let runningCumQty = 0;
+      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0, slotUsed: 0 };
 
       const pushCurPallet = () => {
         if (curPlt.rows.length > 0) {
+          curPlt.cumQtyEnd = runningCumQty;
           pallets.push(curPlt);
-          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, slotUsed: 0 };
+          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyEnd: runningCumQty, slotUsed: 0 };
         }
       };
 
@@ -4237,6 +4239,8 @@
           const takeQty = curPlt.rows.length === 0 && canFit <= 0 ? 1 : Math.min(remQty, Math.max(1, canFit));
           const used = Math.round(takeQty * mult * 1000) / 1000;
           curPlt.qtySum += takeQty;
+          runningCumQty += takeQty;
+          curPlt.cumQtyEnd = runningCumQty;
           curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
           curPlt.rows.push({
             seq: Number(r.s || 0),
@@ -4245,7 +4249,7 @@
             car,
             alc,
             qty: takeQty,
-            cumQty: curPlt.qtySum,
+            cumQty: runningCumQty,
             lhSpec: lhSpec || '-',
             rhSpec: rhSpec || '-',
             lhPart,
@@ -4360,7 +4364,7 @@
           master: m
         });
       });
-      const pallets = rows.length > 0 ? [{ palletNo: 1, rows, qtySum }] : [];
+      const pallets = rows.length > 0 ? [{ palletNo: 1, rows, qtySum, cumQtyEnd: qtySum }] : [];
       return { isHr: true, maxCap: null, totalOrderQty: qtySum, totalPallets: pallets.length, pallets };
     }
 
@@ -4736,7 +4740,7 @@
                     <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
                     <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
                     <div style="font-size:13.5pt; font-weight:900; color:#0f172a;"><span>납품라인 :</span> <span>${row.line}</span></div>
-                    <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                    <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
                     <div style="font-size:13.5pt; font-weight:900; color:#0f172a;"><span>오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
                     <div></div>
                   </div>
@@ -5451,7 +5455,7 @@
 
           ws.mergeCells('E3:G3');
           const cPlt = ws.getCell('E3');
-          cPlt.value = `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`;
+          cPlt.value = `PLT 수량 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}`;
           cPlt.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
           cPlt.alignment = { horizontal: 'left', vertical: 'middle' };
           ws.getRow(3).height = 24;
@@ -5545,7 +5549,7 @@
         const aoa = [
           [`${row.line} HEADREST ${it.name}`],
           [`수주번호 : ${it.orderNo || '-'}`, '', '', '', `서열일자 : ${dateStr}`],
-          [`납품라인 : ${row.line}`, '', '', '', `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`],
+          [`납품라인 : ${row.line}`, '', '', '', `PLT 수량 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}`],
           [`오더시간 : ${item.slotStr || '-'}`],
           []
         ];
