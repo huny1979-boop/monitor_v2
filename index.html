@@ -1387,8 +1387,32 @@
     ];
 
     function _fmtLocalDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-    const TODAY_STR = _fmtLocalDate(new Date());
-    const PREV_DATES_DESC = [1,2,3].map(n => { const d = new Date(); d.setDate(d.getDate()-n); return _fmtLocalDate(d); });
+    let TODAY_STR = _fmtLocalDate(new Date());
+    let PREV_DATES_DESC = [1,2,3].map(n => { const d = new Date(); d.setDate(d.getDate()-n); return _fmtLocalDate(d); });
+
+    // 자정(00:00) 경과 시 새로고침 없이도 금일/전일 날짜 및 기본 회차를 자동 갱신
+    function syncCalendarDayIfChanged(nowDate) {
+      const curToday = _fmtLocalDate(nowDate || new Date());
+      if (curToday === TODAY_STR) return false;
+      const base = nowDate ? new Date(nowDate.getTime()) : new Date();
+      TODAY_STR = curToday;
+      PREV_DATES_DESC = [1,2,3].map(n => {
+        const d = new Date(base.getTime());
+        d.setDate(d.getDate() - n);
+        return _fmtLocalDate(d);
+      });
+      if (typeof activeDay !== 'undefined') {
+        if (activeDay === 'PREV' && !PREV_DATES_DESC.includes(activePrevDate)) {
+          activePrevDate = PREV_DATES_DESC[0] || TODAY_STR;
+        }
+        if (activeDay === 'TODAY') {
+          userPickedSlot = false;
+          activeSlot = getDefaultSlotForNow();
+        }
+      }
+      if (typeof refreshAllSlotsFromLive === 'function') refreshAllSlotsFromLive();
+      return true;
+    }
     const SLOT_DATA_STORE = {};
 
     window.LIVE_ORDERS = window.LIVE_ORDERS || {};
@@ -3903,11 +3927,14 @@
       // 실시간 시계 동기화 (30초마다 갱신)
       function updateWallClock() {
         simNow = new Date();
+        const dayChanged = (typeof syncCalendarDayIfChanged === 'function') ? syncCalendarDayIfChanged(simNow) : false;
         const p = n => String(n).padStart(2, '0');
         const el = document.getElementById('sim-clock-side');
         if (el) el.textContent = `시각: ${simNow.getFullYear()}-${p(simNow.getMonth()+1)}-${p(simNow.getDate())} ${p(simNow.getHours())}:${p(simNow.getMinutes())}`;
-        if (typeof renderSlots === 'function') renderSlots();
-        if (typeof renderMatrix === 'function') renderMatrix();
+        if (!dayChanged) {
+          if (typeof renderSlots === 'function') renderSlots();
+          if (typeof renderMatrix === 'function') renderMatrix();
+        }
       }
       updateWallClock();
       setInterval(updateWallClock, 30000);
