@@ -4863,7 +4863,7 @@
         expectedPart: nextStep.expectedPart,
         scannedPart: isHrItem ? scannedCode : (parsed.partNo || scannedCode),
         rawBarcode: parsed.raw,
-        scannedAt: nowTimeStr(),
+        scannedAt: nowFullStr(),
         scannedBy: actor
       };
       scannedMap[nextStep.key] = rec;
