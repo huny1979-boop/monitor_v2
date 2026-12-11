@@ -352,7 +352,7 @@
               placeholder="스캐너로 2D 매트릭스를 스캔하세요..."
               onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }"
               class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-indigo-600 outline-none font-mono-code text-sm font-bold bg-white" />
-            <button type="button" onclick="processSeqBarcodeInput()" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shrink-0">확인</button>
+            <button id="seq-scan-submit-btn" type="button" onclick="processSeqBarcodeInput()" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">확인</button>
           </div>
         </div>
 
@@ -364,6 +364,28 @@
           </div>
           <div id="seq-scan-checklist" class="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 스캔 이종 불일치 경고 팝업 (해제 버튼 클릭 전까지 스캔 차단 및 경고음 지속) -->
+  <div id="seq-mismatch-modal" class="hidden fixed inset-0 z-[120] bg-rose-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border-4 border-rose-600 overflow-hidden">
+      <div class="px-5 py-4 bg-rose-600 text-white flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 animate-pulse">
+          <i data-lucide="alert-triangle" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-rose-100 block">SCAN MISMATCH ALERT</span>
+          <h3 class="text-lg font-black">스캔 이종 불일치 경보</h3>
+        </div>
+      </div>
+      <div class="p-6 space-y-5 text-center">
+        <div class="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4">
+          <p id="seq-mismatch-msg" class="text-lg sm:text-xl font-black text-rose-900 leading-relaxed break-keep"></p>
+        </div>
+        <p class="text-xs font-bold text-slate-500">아래 <span class="text-rose-600 font-black">해제</span> 버튼을 누르기 전까지 스캔이 중단되며 경고음이 계속 울립니다.</p>
+        <button id="seq-mismatch-dismiss-btn" type="button" onclick="dismissSeqMismatchModal()" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-base font-black shadow-lg transition">해제</button>
       </div>
     </div>
   </div>
@@ -4788,11 +4810,128 @@
       setTimeout(() => window.print(), 180);
     }
 
+    let seqAudioCtx = null;
+    let seqMismatchLocked = false;
+    let seqMismatchAlarmTimer = null;
+
+    function getSeqAudioCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!seqAudioCtx) seqAudioCtx = new AC();
+      if (seqAudioCtx.state === 'suspended') {
+        seqAudioCtx.resume().catch(() => {});
+      }
+      return seqAudioCtx;
+    }
+
+    // 정상 스캔 시 큰 소리로 "띵동" 알림음 재생
+    function playScanDingDong() {
+      try {
+        const ctx = getSeqAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const playTone = (freq, startAt, dur, peakGain) => {
+          const o1 = ctx.createOscillator();
+          const o2 = ctx.createOscillator();
+          const g = ctx.createGain();
+          o1.type = 'sine';
+          o2.type = 'triangle';
+          o1.frequency.setValueAtTime(freq, startAt);
+          o2.frequency.setValueAtTime(freq * 2, startAt);
+          g.gain.setValueAtTime(0.001, startAt);
+          g.gain.linearRampToValueAtTime(peakGain, startAt + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+          const g2 = ctx.createGain();
+          g2.gain.setValueAtTime(0.22, startAt);
+          o1.connect(g);
+          o2.connect(g2);
+          g2.connect(g);
+          g.connect(ctx.destination);
+          o1.start(startAt);
+          o2.start(startAt);
+          o1.stop(startAt + dur + 0.02);
+          o2.stop(startAt + dur + 0.02);
+        };
+        playTone(1046.5, now, 0.22, 0.80);        // 띵 (C6)
+        playTone(783.99, now + 0.14, 0.45, 0.85); // 동 (G5)
+      } catch (e) {}
+    }
+
+    function playScanMismatchBurst() {
+      try {
+        const ctx = getSeqAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(980, now);
+        o.frequency.setValueAtTime(680, now + 0.18);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.75, now + 0.02);
+        g.gain.setValueAtTime(0.75, now + 0.34);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(now);
+        o.stop(now + 0.44);
+      } catch (e) {}
+    }
+
+    function startScanMismatchAlarm() {
+      stopScanMismatchAlarm();
+      playScanMismatchBurst();
+      seqMismatchAlarmTimer = setInterval(playScanMismatchBurst, 550);
+    }
+
+    function stopScanMismatchAlarm() {
+      if (seqMismatchAlarmTimer) {
+        clearInterval(seqMismatchAlarmTimer);
+        seqMismatchAlarmTimer = null;
+      }
+    }
+
+    function setSeqScanInputLocked(locked) {
+      seqMismatchLocked = !!locked;
+      const inp = document.getElementById('seq-scan-input');
+      const btn = document.getElementById('seq-scan-submit-btn');
+      if (inp) {
+        inp.disabled = seqMismatchLocked;
+        if (seqMismatchLocked) inp.blur();
+      }
+      if (btn) btn.disabled = seqMismatchLocked;
+    }
+
+    function showSeqMismatchPopup(scannedCode, expectedCode) {
+      setSeqScanInputLocked(true);
+      const msgEl = document.getElementById('seq-mismatch-msg');
+      if (msgEl) {
+        msgEl.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${expectedCode} 확인 바랍니다.`;
+      }
+      const modal = document.getElementById('seq-mismatch-modal');
+      if (modal) modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+      startScanMismatchAlarm();
+    }
+
+    function dismissSeqMismatchModal() {
+      stopScanMismatchAlarm();
+      const modal = document.getElementById('seq-mismatch-modal');
+      if (modal) modal.classList.add('hidden');
+      setSeqScanInputLocked(false);
+      const inp = document.getElementById('seq-scan-input');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+    }
+
     function openSeqScanFromModal() {
       if (!currentSeqContext) return;
       if (currentSeqContext.scanSteps.length === 0) {
         return alert('스캔할 오더 수량이 없습니다.');
       }
+      dismissSeqMismatchModal();
       closeSeqActionModal();
       renderSeqScanModal();
       document.getElementById('seq-scan-modal').classList.remove('hidden');
@@ -4804,6 +4943,7 @@
     }
 
     function closeSeqScanModal() {
+      dismissSeqMismatchModal();
       document.getElementById('seq-scan-modal').classList.add('hidden');
     }
 
@@ -4863,7 +5003,8 @@
     }
 
     async function processSeqBarcodeInput() {
-      if (!currentSeqContext) return;
+      if (!currentSeqContext || seqMismatchLocked) return;
+      getSeqAudioCtx();
       const inp = document.getElementById('seq-scan-input');
       const fb = document.getElementById('seq-scan-feedback');
       const raw = inp ? inp.value : '';
@@ -4898,8 +5039,9 @@
       }
 
       if (scannedCode !== nextStep.expectedMain) {
-        fb.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${nextStep.expectedMain}`;
+        fb.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${nextStep.expectedMain} 확인 바랍니다.`;
         fb.className = 'text-xs font-black text-rose-600';
+        showSeqMismatchPopup(scannedCode, nextStep.expectedMain);
         return;
       }
 
@@ -4927,6 +5069,7 @@
 
       fb.textContent = `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`;
       fb.className = 'text-xs font-black text-emerald-600';
+      playScanDingDong();
       renderSeqScanModal();
 
       // 전체 스캔 완료 시 자동 서열완료 처리
