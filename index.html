@@ -221,6 +221,42 @@
   </div>
 
   <!-- Detailed Item Drilldown Modal -->
+  <!-- 타사(JIS) 2시간 오더 엑셀 자동변환 업로드 모달 -->
+  <div id="ext-order-upload-modal" class="hidden fixed inset-0 z-[92] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-indigo-700 text-white flex items-center justify-between">
+        <div>
+          <p class="text-[11px] font-bold text-indigo-200">회선·수집기 장애 비상 대응 / 외부 오더 변환</p>
+          <h3 class="text-base font-black">타사 양식(JIS 2시간 오더) 엑셀 업로드</h3>
+        </div>
+        <button type="button" onclick="closeExternalOrderUploadModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
+          <div class="font-extrabold">자동 변환 지원 항목</div>
+          <p class="text-[11px] text-indigo-800 leading-relaxed">
+            <code>공장·라인</code>(1-1→11라인, 2-T→22-3라인 등), <code>지시번호</code>, <code>모델</code>, <code>일자</code>, <code>시간</code>, <code>VER</code>, <code>SEQ</code>, <code>ACODE</code>, <code>수량</code>, <code>생성일시</code>를 자동 변환하여 반영합니다. 기존 완료 상태(<code>서열완료·입고완료</code>)와 스캔 이력은 유지됩니다.
+          </p>
+        </div>
+        <div>
+          <label class="block font-extrabold text-slate-700 mb-1.5">타사 오더 엑셀 파일 선택 (.xlsx / .xls)</label>
+          <input id="ext-order-file-input" type="file" accept=".xlsx,.xls" onchange="previewExternalOrderFile()" class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-indigo-700 file:text-white hover:file:bg-indigo-800 border border-slate-300 rounded-xl p-1.5 bg-slate-50" />
+        </div>
+        <div id="ext-order-preview-box" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600 font-bold">
+          파일을 선택하면 날짜·회차·라인별 변환 결과가 미리 표시됩니다.
+        </div>
+        <div id="ext-order-progress-wrap" class="hidden space-y-1.5">
+          <div class="flex justify-between font-bold text-indigo-800"><span id="ext-order-prog-text">업로드 준비 중...</span><span id="ext-order-prog-pct">0%</span></div>
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="ext-order-prog-bar" class="h-full bg-indigo-600 transition-all" style="width:0%"></div></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeExternalOrderUploadModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold">닫기</button>
+          <button type="button" id="ext-order-upload-btn" onclick="uploadExternalOrderData()" disabled class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold shadow">Firebase 반영 업로드</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 서열지 출력 / 스캔 선택 팝업 모달 -->
   <div id="seq-action-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4">
@@ -479,6 +515,9 @@
           </button>
           <button type="button" onclick="exportHrSeqWorkbook()" id="head-hr-seq-excel" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span>
+          </button>
+          <button type="button" onclick="openExternalOrderUploadModal()" id="head-ext-order-upload" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>타사 오더 업로드</span>
           </button>
         </div>
       </div>
@@ -4914,6 +4953,343 @@
       }
       usedSet.add(finalName);
       return finalName;
+    }
+
+    // =========================================================================
+    // [타사 오더 자동 변환 업로드] JIS_2시간오더_*.xlsx -> SEOYONCNF Firebase 구조 변환
+    // =========================================================================
+    let pendingExternalOrderBundle = null;
+
+    function buildErpToLineMap() {
+      const map = {};
+      (LINE_CONFIGS || []).forEach(c => {
+        if (c.erp && c.line) map[String(c.erp).trim().toUpperCase()] = c.line;
+      });
+      // 기본 매핑 보완
+      const defaults = {
+        '1-1': '11라인', '1-2': '12라인',
+        '2-1': '21라인', '2-2': '22라인', '2-T': '22-3라인', '2-J': '21-3라인',
+        '3-1': '31라인', '3-2': '32라인'
+      };
+      Object.entries(defaults).forEach(([k, v]) => { if (!map[k]) map[k] = v; });
+      return map;
+    }
+
+    function normalizeExcelDateStr(v) {
+      if (v instanceof Date && !isNaN(v)) {
+        const y = v.getFullYear();
+        const m = String(v.getMonth() + 1).padStart(2, '0');
+        const d = String(v.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      if (typeof v === 'number' && v > 20000) {
+        const utc = new Date(Math.round((v - 25569) * 86400 * 1000));
+        return utc.toISOString().slice(0, 10);
+      }
+      const s = String(v || '').trim().replace(/\./g, '-').replace(/\//g, '-');
+      const m = s.match(/(\d{4}-\d{1,2}-\d{1,2})/);
+      if (!m) return '';
+      const [yy, mm, dd] = m[1].split('-');
+      return `${yy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+    }
+
+    function normalizeExcelTimeSlot(v) {
+      if (v instanceof Date && !isNaN(v)) {
+        return String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0');
+      }
+      if (typeof v === 'number' && v >= 0 && v < 1) {
+        const totalMin = Math.round(v * 24 * 60);
+        const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
+        const mm = String(totalMin % 60).padStart(2, '0');
+        return `${hh}:${mm}`;
+      }
+      const s = String(v || '').trim();
+      const m = s.match(/(\d{1,2}):(\d{2})/);
+      if (!m) return '';
+      return `${m[1].padStart(2, '0')}:${m[2]}`;
+    }
+
+    function normalizeExcelDateTimeStr(v, dateStr, slotStr) {
+      if (v instanceof Date && !isNaN(v)) {
+        const d = normalizeExcelDateStr(v);
+        const hh = String(v.getHours()).padStart(2, '0');
+        const mm = String(v.getMinutes()).padStart(2, '0');
+        const ss = String(v.getSeconds()).padStart(2, '0');
+        return `${d} ${hh}:${mm}:${ss}`;
+      }
+      const s = String(v || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+        return s.length === 16 ? s + ':00' : s;
+      }
+      return `${dateStr} ${slotStr}:00`;
+    }
+
+    function parseExternalJisOrderRows(aoa) {
+      if (!Array.isArray(aoa) || aoa.length < 2) {
+        throw new Error('엑셀 시트에 데이터가 없습니다.');
+      }
+      const hdrIdx = aoa.findIndex(r => {
+        const joined = (r || []).map(c => String(c || '').trim()).join('|');
+        return joined.includes('공장') && joined.includes('라인') && (joined.includes('ACODE') || joined.includes('지시번호'));
+      });
+      if (hdrIdx < 0) {
+        throw new Error('타사 오더 양식 헤더(공장, 라인, 지시번호, 모델, 일자, 시간, VER, SEQ, ACODE, 수량)를 찾을 수 없습니다.');
+      }
+
+      const hdr = aoa[hdrIdx].map(c => String(c || '').trim().toUpperCase());
+      const col = name => hdr.findIndex(h => h === name || h.includes(name));
+      const cPlant = col('공장');
+      const cLine = col('라인');
+      const cOrd = col('지시번호');
+      const cModel = col('모델');
+      const cDate = col('일자');
+      const cTime = col('시간');
+      const cVer = col('VER');
+      const cSeq = col('SEQ');
+      const cAlc = col('ACODE');
+      const cQty = col('수량');
+      const cCreated = col('생성일시');
+
+      if ([cPlant, cLine, cOrd, cDate, cTime, cSeq, cAlc, cQty].some(i => i < 0)) {
+        throw new Error('필수 칼럼(공장, 라인, 지시번호, 일자, 시간, SEQ, ACODE, 수량)이 누락되었습니다.');
+      }
+
+      const erpToLine = buildErpToLineMap();
+      const grouped = {}; // { [date]: { [slot]: { [lineName]: { meta, rows } } } }
+      let totalRows = 0;
+      let totalQty = 0;
+      const unmappedErps = new Set();
+
+      for (let i = hdrIdx + 1; i < aoa.length; i++) {
+        const r = aoa[i];
+        if (!r || r.length === 0) continue;
+        const plantRaw = String(r[cPlant] ?? '').trim();
+        if (!plantRaw || plantRaw.startsWith('합계')) continue;
+        const lineRaw = String(r[cLine] ?? '').trim().toUpperCase();
+        const erpCode = `${plantRaw}-${lineRaw}`;
+        const lineName = erpToLine[erpCode];
+        if (!lineName) {
+          unmappedErps.add(erpCode);
+          continue;
+        }
+
+        const dateStr = normalizeExcelDateStr(r[cDate]);
+        const slotStr = normalizeExcelTimeSlot(r[cTime]);
+        const seqNum = Number(r[cSeq] || 0);
+        const qtyNum = Number(r[cQty] || 0);
+        if (!dateStr || !slotStr || seqNum <= 0 || qtyNum <= 0) continue;
+
+        const orderNo = String(r[cOrd] || '').trim();
+        const car = cModel >= 0 ? String(r[cModel] || '').trim() : '';
+        const verNum = cVer >= 0 ? (Number(r[cVer] || 1) || 1) : 1;
+        const alc = String(r[cAlc] || '').trim().toUpperCase();
+        const createdAt = cCreated >= 0 ? normalizeExcelDateTimeStr(r[cCreated], dateStr, slotStr) : `${dateStr} ${slotStr}:00`;
+
+        if (!grouped[dateStr]) grouped[dateStr] = {};
+        if (!grouped[dateStr][slotStr]) grouped[dateStr][slotStr] = {};
+        if (!grouped[dateStr][slotStr][lineName]) {
+          grouped[dateStr][slotStr][lineName] = {
+            order_no: orderNo,
+            carSet: new Set(),
+            total_qty: 0,
+            row_count: 0,
+            min_seq: null,
+            last_seq: 0,
+            max_version: 1,
+            deployed_at: createdAt,
+            rows: []
+          };
+        }
+        const bucket = grouped[dateStr][slotStr][lineName];
+        if (car) bucket.carSet.add(car);
+        bucket.total_qty += qtyNum;
+        bucket.row_count += 1;
+        if (bucket.min_seq === null || seqNum < bucket.min_seq) bucket.min_seq = seqNum;
+        if (seqNum > bucket.last_seq) bucket.last_seq = seqNum;
+        if (verNum > bucket.max_version) bucket.max_version = verNum;
+        if (orderNo) bucket.order_no = orderNo;
+        if (createdAt && createdAt < bucket.deployed_at) bucket.deployed_at = createdAt;
+
+        bucket.rows.push({
+          d: dateStr,
+          f: plantRaw,
+          l: lineRaw,
+          o: orderNo,
+          v: verNum,
+          s: seqNum,
+          a: alc,
+          q: qtyNum,
+          c: car,
+          t: createdAt
+        });
+        totalRows++;
+        totalQty += qtyNum;
+      }
+
+      if (totalRows === 0) {
+        throw new Error('변환 가능한 오더 행이 없습니다.');
+      }
+
+      // 정렬 및 최종 구조화
+      Object.values(grouped).forEach(slots => {
+        Object.values(slots).forEach(lines => {
+          Object.values(lines).forEach(b => {
+            b.rows.sort((x, y) => x.s - y.s || String(x.o).localeCompare(String(y.o)));
+          });
+        });
+      });
+
+      return { grouped, totalRows, totalQty, unmappedErps: [...unmappedErps] };
+    }
+
+    function openExternalOrderUploadModal() {
+      pendingExternalOrderBundle = null;
+      const inp = document.getElementById('ext-order-file-input');
+      const box = document.getElementById('ext-order-preview-box');
+      const btn = document.getElementById('ext-order-upload-btn');
+      const wrap = document.getElementById('ext-order-progress-wrap');
+      if (inp) inp.value = '';
+      if (box) box.innerHTML = '파일을 선택하면 날짜·회차·라인별 변환 결과가 미리 표시됩니다.';
+      if (btn) btn.disabled = true;
+      if (wrap) wrap.classList.add('hidden');
+      document.getElementById('ext-order-upload-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeExternalOrderUploadModal() {
+      document.getElementById('ext-order-upload-modal').classList.add('hidden');
+    }
+
+    async function previewExternalOrderFile() {
+      const inp = document.getElementById('ext-order-file-input');
+      const box = document.getElementById('ext-order-preview-box');
+      const btn = document.getElementById('ext-order-upload-btn');
+      const file = inp && inp.files && inp.files[0];
+      if (!file) return;
+      if (typeof XLSX === 'undefined') {
+        box.innerHTML = '<span class="text-rose-600">엑셀 라이브러리가 아직 로드되지 않았습니다.</span>';
+        return;
+      }
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+        const sheetName = wb.SheetNames.find(n => n.includes('오더')) || wb.SheetNames[0];
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+        const parsed = parseExternalJisOrderRows(aoa);
+        pendingExternalOrderBundle = parsed;
+
+        const dates = Object.keys(parsed.grouped).sort();
+        const summaryLines = [];
+        dates.forEach(dt => {
+          const slots = Object.keys(parsed.grouped[dt]).sort();
+          slots.forEach(sl => {
+            const lineNames = Object.keys(parsed.grouped[dt][sl]);
+            const slotQty = lineNames.reduce((s, ln) => s + parsed.grouped[dt][sl][ln].total_qty, 0);
+            summaryLines.push(`<div>• <b>${dt} ${sl}</b> : ${lineNames.join(', ')} (${slotQty.toLocaleString()} EA)</div>`);
+          });
+        });
+
+        const warnHtml = parsed.unmappedErps.length > 0
+          ? `<div class="mt-1.5 text-[11px] text-amber-700">미매핑 라인코드 제외됨: ${parsed.unmappedErps.join(', ')}</div>`
+          : '';
+        box.innerHTML = `
+          <div class="text-emerald-700 font-extrabold mb-1.5">변환 준비 완료 — 총 ${parsed.totalRows.toLocaleString()}행 · ${parsed.totalQty.toLocaleString()} EA</div>
+          <div class="space-y-0.5 text-[11px] text-slate-700 max-h-36 overflow-y-auto">${summaryLines.join('')}</div>
+          ${warnHtml}
+        `;
+        btn.disabled = false;
+      } catch (err) {
+        pendingExternalOrderBundle = null;
+        btn.disabled = true;
+        box.innerHTML = `<span class="text-rose-600">${err.message || err}</span>`;
+      }
+    }
+
+    async function uploadExternalOrderData() {
+      if (!pendingExternalOrderBundle) return;
+      if (!window.fbRootRef) return alert('Firebase 연결 후 업로드할 수 있습니다.');
+
+      const btn = document.getElementById('ext-order-upload-btn');
+      const wrap = document.getElementById('ext-order-progress-wrap');
+      const pTxt = document.getElementById('ext-order-prog-text');
+      const pPct = document.getElementById('ext-order-prog-pct');
+      const pBar = document.getElementById('ext-order-prog-bar');
+      btn.disabled = true;
+      wrap.classList.remove('hidden');
+
+      try {
+        const { grouped, totalRows, totalQty } = pendingExternalOrderBundle;
+        const tasks = [];
+        Object.entries(grouped).forEach(([dateStr, slots]) => {
+          Object.entries(slots).forEach(([slotStr, lines]) => {
+            Object.entries(lines).forEach(([lineName, b]) => {
+              tasks.push({ dateStr, slotStr, lineName, b });
+            });
+          });
+        });
+
+        const nowStamp = `${TODAY_STR} ${nowFullStr()}`;
+        let done = 0;
+
+        for (const { dateStr, slotStr, lineName, b } of tasks) {
+          // 기존 orders 조회로 버전 변경 감지
+          let prevInfo = null;
+          try {
+            const snap = await window.fbRootRef.child(`orders/${dateStr}/${slotStr}/${lineName}`).once('value');
+            if (snap.exists()) prevInfo = snap.val();
+          } catch (_) {}
+
+          const orderPayload = {
+            order_no: b.order_no || '-',
+            car: [...b.carSet].join('/') || '-',
+            total_qty: b.total_qty,
+            row_count: b.row_count,
+            min_seq: b.min_seq,
+            last_seq: b.last_seq,
+            max_version: b.max_version,
+            deployed_at: b.deployed_at,
+            collected_at: nowStamp,
+            source: 'EXCEL_JIS'
+          };
+
+          if (prevInfo && Number(b.max_version) > Number(prevInfo.max_version || 1)) {
+            const prevSeq = Number(prevInfo.last_seq || 0);
+            orderPayload.version_change = {
+              prev_version: Number(prevInfo.max_version || 1),
+              new_version: b.max_version,
+              prev_qty: Number(prevInfo.total_qty || 0),
+              new_qty: b.total_qty,
+              qty_diff: b.total_qty - Number(prevInfo.total_qty || 0),
+              prev_last_seq: prevSeq,
+              new_last_seq: b.last_seq,
+              added_seq: b.last_seq > prevSeq ? `${prevSeq + 1}~${b.last_seq}번` : '순번 변동없음',
+              detected_at: nowStamp
+            };
+          } else if (prevInfo && prevInfo.version_change) {
+            orderPayload.version_change = prevInfo.version_change;
+          }
+
+          await Promise.all([
+            window.fbRootRef.child(`orders/${dateStr}/${slotStr}/${lineName}`).set(orderPayload),
+            window.fbRootRef.child(`order_rows/${dateStr}/${slotStr}/${lineName}`).set(b.rows)
+          ]);
+
+          done++;
+          const pct = Math.round((done / tasks.length) * 100);
+          pTxt.textContent = `${dateStr} ${slotStr} ${lineName} 반영 중 (${done}/${tasks.length})`;
+          pPct.textContent = `${pct}%`;
+          pBar.style.width = `${pct}%`;
+        }
+
+        const actor = getCurrentUser().name.split(' ')[0];
+        addAuditLog('타사오더업로드', `${actor}: JIS 엑셀 ${totalRows}행 (${totalQty} EA) 자동변환 업로드`);
+        alert(`타사 오더 업로드 완료!\n총 ${totalRows.toLocaleString()}행 (${totalQty.toLocaleString()} EA)이 관제 화면에 반영되었습니다.`);
+        closeExternalOrderUploadModal();
+      } catch (err) {
+        alert('업로드 실패: ' + (err.message || err));
+        btn.disabled = false;
+      }
     }
 
     // 해당 시간대 오더의 헤드레스트 전체 서열지 엑셀 출력 (서열지 출력양식 동일 적용, 시트별: 라인_품목)
