@@ -65,8 +65,8 @@
         z-index: 10;
         user-select: none;
       }
-      .seq-sheet-content { position: relative; z-index: 2; }
-      .seq-sheet-table { width: 100%; border-collapse: collapse; margin-top: 2.5mm; font-size: 10pt; }
+      .seq-sheet-content { position: relative; z-index: 2; padding-right: 1px; box-sizing: border-box; }
+      .seq-sheet-table { width: calc(100% - 1px); border-collapse: collapse; border: 1.2px solid #334155; margin-top: 2.5mm; font-size: 10pt; }
       .seq-sheet-table th, .seq-sheet-table td {
         border: 1px solid #334155;
         padding: 1.8mm 2mm;
@@ -4726,11 +4726,13 @@
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="flex:1; padding-top:1mm;">
                   <div style="text-align:center; font-size:20pt; font-weight:900; letter-spacing:0.02em;">${sheetHeaderTitle}</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 6mm; margin-top:3mm; font-size:10.5pt; padding:0 1mm;">
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5mm 6mm; margin-top:3mm; font-size:10.5pt; padding:0 1mm; align-items:baseline;">
                     <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
                     <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
-                    <div><span style="font-weight:700;">납품라인 :</span> <span style="font-weight:700;">${row.line}</span></div>
+                    <div style="font-size:13.5pt; font-weight:900; color:#0f172a;"><span>납품라인 :</span> <span>${row.line}</span></div>
                     <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                    <div style="font-size:13.5pt; font-weight:900; color:#0f172a;"><span>오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
+                    <div></div>
                   </div>
                 </div>
                 <div style="margin-left:3mm; text-align:center;">
@@ -5434,11 +5436,11 @@
           cDate.alignment = { horizontal: 'left', vertical: 'middle' };
           ws.getRow(2).height = 20;
 
-          // Row 3: 납품라인 / PLT 수량
+          // Row 3: 납품라인 (크게 강조) / PLT 수량
           ws.mergeCells('A3:D3');
           const cLine = ws.getCell('A3');
           cLine.value = `납품라인 : ${row.line}`;
-          cLine.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
+          cLine.font = { name: 'Malgun Gothic', size: 13, bold: true, color: { argb: 'FF0F172A' } };
           cLine.alignment = { horizontal: 'left', vertical: 'middle' };
 
           ws.mergeCells('E3:G3');
@@ -5446,9 +5448,17 @@
           cPlt.value = `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`;
           cPlt.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
           cPlt.alignment = { horizontal: 'left', vertical: 'middle' };
-          ws.getRow(3).height = 20;
+          ws.getRow(3).height = 24;
 
-          // 2D DataMatrix 생성 후 우측 상단(H1:H3)에 삽입
+          // Row 4: 오더시간 (크게 강조)
+          ws.mergeCells('A4:D4');
+          const cTime = ws.getCell('A4');
+          cTime.value = `오더시간 : ${item.slotStr || '-'}`;
+          cTime.font = { name: 'Malgun Gothic', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+          cTime.alignment = { horizontal: 'left', vertical: 'middle' };
+          ws.getRow(4).height = 24;
+
+          // 2D DataMatrix 생성 후 우측 상단(H1:H4)에 삽입
           if (typeof bwipjs !== 'undefined') {
             try {
               const cvs = document.createElement('canvas');
@@ -5456,19 +5466,19 @@
               const dataUrl = cvs.toDataURL('image/png');
               const imgId = wb.addImage({ base64: dataUrl, extension: 'png' });
               ws.addImage(imgId, {
-                tl: { col: 7.22, row: 0.1 },
-                ext: { width: 64, height: 64 }
+                tl: { col: 7.2, row: 0.15 },
+                ext: { width: 68, height: 68 }
               });
             } catch (_) {}
           }
 
-          ws.getRow(4).height = 8;
+          ws.getRow(5).height = 8;
 
-          // Row 5: 테이블 헤더
+          // Row 6: 테이블 헤더
           const headers = isRrCtr
             ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명']
             : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번'];
-          const hdrRow = ws.getRow(5);
+          const hdrRow = ws.getRow(6);
           hdrRow.height = 22;
           headers.forEach((h, idx) => {
             const cell = hdrRow.getCell(idx + 1);
@@ -5479,12 +5489,12 @@
             cell.border = thinBorder;
           });
 
-          // Row 6+: 데이터 행
+          // Row 7+: 데이터 행
           plt.rows.forEach((r, rIdx) => {
             const vals = isRrCtr
               ? [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']
               : [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.frtSpec || r.info.rrSpec || '-', r.info.frtPart || r.info.rrPart || '-'];
-            const dataRow = ws.getRow(6 + rIdx);
+            const dataRow = ws.getRow(7 + rIdx);
             dataRow.height = 20;
             vals.forEach((v, cIdx) => {
               const cell = dataRow.getCell(cIdx + 1);
@@ -5502,7 +5512,7 @@
           });
 
           // 하단 Pages 표시
-          const footerRowIdx = 6 + plt.rows.length + 1;
+          const footerRowIdx = 7 + plt.rows.length + 1;
           const footerCell = ws.getCell(footerRowIdx, 8);
           footerCell.value = `Pages : ${plt.palletNo}/${plan.totalPallets}`;
           footerCell.font = { name: 'Malgun Gothic', size: 9, bold: true, color: { argb: 'FF111827' } };
@@ -5530,6 +5540,7 @@
           [`${row.line} HEADREST ${it.name}`],
           [`수주번호 : ${it.orderNo || '-'}`, '', '', '', `서열일자 : ${dateStr}`],
           [`납품라인 : ${row.line}`, '', '', '', `PLT 수량 : ${plt.qtySum} / ${plan.totalOrderQty}`],
+          [`오더시간 : ${item.slotStr || '-'}`],
           []
         ];
         if (isRrCtr) {
