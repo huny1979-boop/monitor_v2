@@ -4075,7 +4075,7 @@
     // =========================================================================
     // [서열 프로그램] 11/12/22/22-3(23)라인 시트패드 파렛트 분할 · A5 출력 · 2D 스캔
     // =========================================================================
-    const SEQ_TARGET_LINES = ['11라인', '12라인', '22라인', '22-3라인'];
+    const SEQ_TARGET_LINES = ['11라인', '12라인', '22라인', '22-3라인', '31라인', '32라인'];
     const PAD_PACK_LIMITS = {
       '11라인': { 'F/B': 13, 'F/C': 15, 'R/B': 12, 'R/C': 8 },
       '12라인': { 'F/B': 13, 'F/C': 14, 'R/B': 12, 'R/C': 9 },
@@ -4175,6 +4175,10 @@
 
     function buildPallet2DCode(lineName, itemName, palletNo) {
       const lNo = getLineNumberForPallet(lineName);
+      if (lNo === '31' || lNo === '32') {
+        const itemClean = String(itemName || '').replace('/', '');
+        return `${lNo}${itemClean}${String(Math.max(0, palletNo - 1)).padStart(2, '0')}`;
+      }
       const mid = PAD_2D_CODES[itemName] || PAD_2D_CODES['F/C'];
       return `${lNo}|${mid}|${palletNo}`;
     }
@@ -4189,7 +4193,7 @@
 
     // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5, R/C x0.9 반영)
     function buildPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
-      const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || 13;
+      const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
       const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
       const lk = keys[0], rk = keys[1];
       const lpk = lk + 'p', rpk = rk + 'p';
@@ -4221,7 +4225,7 @@
         // 1개씩 또는 분할 적입 (수량이 남은 공간 초과 시 자동 분할)
         let remQty = qty;
         while (remQty > 0) {
-          const availSlots = Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000;
+          const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
           const canFit = Math.floor((availSlots + 1e-9) / mult);
           if (canFit <= 0) {
             if (curPlt.rows.length > 0) {
@@ -4598,8 +4602,8 @@
       const p = currentSeqContext.plan;
       const doneCnt = Object.keys(currentSeqContext.scannedMap || {}).length;
       const totalCnt = currentSeqContext.scanSteps.length;
-      const packInfo = p.isHr
-        ? `별도 관리 안 함 (전체 ${p.totalPallets || 1} 파렛트)`
+      const packInfo = (p.isHr || !p.maxCap)
+        ? `별도 분할 없음 (전체 ${p.totalPallets || 1} 파렛트)`
         : `${p.maxCap} / PLT (총 ${p.totalPallets} 파렛트)`;
       document.getElementById('seq-action-summary').innerHTML = `
         <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA</strong></div>
