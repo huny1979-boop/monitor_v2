@@ -4412,8 +4412,9 @@
               }
             } else {
               const pos = is3rd ? '3RD' : 'FRT';
-              const rawPart = is3rd ? (m.trd_p || info.frtPart) : (info.frtPart || m.trd_p || info.rrPart);
-              const rawSpec = is3rd ? (m.trd || info.frtSpec) : (info.frtSpec || m.trd || info.rrSpec);
+              const isExplicitFrt = uName.includes('FRT');
+              const rawPart = is3rd ? (m.trd_p || '') : (isExplicitFrt ? (info.frtPart || '') : (info.frtPart || m.trd_p || info.rrPart || ''));
+              const rawSpec = is3rd ? (m.trd || '') : (isExplicitFrt ? (info.frtSpec || '') : (info.frtSpec || m.trd || info.rrSpec || ''));
               const usVal = Number((is3rd ? m.trd_us : m.frt_us) || 0);
               const parts = splitHrParts(rawPart);
               if (parts.length >= 2) {
@@ -4690,8 +4691,8 @@
               <td style="font-weight:700;">${r.qty}</td>
               <td style="font-weight:700;">${r.cumQty}</td>
               <td style="font-family:monospace; font-weight:800;">${r.info.seatCode || '-'}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${r.info.frtSpec || r.info.rrSpec || '-'}</td>
-              <td style="font-family:monospace; font-size:8pt;">${r.info.frtPart || r.info.rrPart || '-'}</td>
+              <td style="text-align:left; padding-left:2.5mm;">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-'}</td>
+              <td style="font-family:monospace; font-size:8pt;">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'}</td>
             </tr>
           `).join('');
         } else {
@@ -5493,7 +5494,7 @@
           plt.rows.forEach((r, rIdx) => {
             const vals = isRrCtr
               ? [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']
-              : [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.frtSpec || r.info.rrSpec || '-', r.info.frtPart || r.info.rrPart || '-'];
+              : [r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'];
             const dataRow = ws.getRow(7 + rIdx);
             dataRow.height = 20;
             vals.forEach((v, cIdx) => {
@@ -5548,7 +5549,7 @@
           plt.rows.forEach(r => aoa.push([r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']));
         } else {
           aoa.push(['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
-          plt.rows.forEach(r => aoa.push([r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.frtSpec || r.info.rrSpec || '-', r.info.frtPart || r.info.rrPart || '-']));
+          plt.rows.forEach(r => aoa.push([r.seqStr, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-']));
         }
         const ws = XLSX.utils.aoa_to_sheet(aoa);
         ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }];
