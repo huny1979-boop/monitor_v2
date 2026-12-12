@@ -9,6 +9,7 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; }
@@ -341,12 +342,45 @@
           </div>
         </div>
 
-        <!-- 스캐너 입력 영역 -->
-        <div class="space-y-2">
-          <label class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
-            <span>2D 매트릭스 스캔 입력 (스캐너 리딩 시 자동 판정 · 엔터 지원)</span>
+        <!-- 스캐너 입력 및 카메라/통과처리 영역 -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="text-xs font-extrabold text-slate-700">
+              2D 매트릭스 스캔 입력 (기본: 스캐너 리딩 · 엔터 지원)
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button id="seq-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold flex items-center gap-1.5">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="seq-camera-toggle-label">카메라 전환</span>
+              </button>
+              <button id="seq-scan-pass-btn" type="button" onclick="passSeqCurrentStep()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i><span>통과처리</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="seq-camera-wrap" class="hidden relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-cyan-500 shadow-inner">
+            <video id="seq-camera-video" autoplay playsinline muted class="w-full h-56 sm:h-64 object-cover"></video>
+            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div class="w-44 h-44 sm:w-52 sm:h-52 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
+                <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
+              </div>
+            </div>
+            <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+              <span id="seq-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
+              <div class="flex items-center gap-1.5">
+                <button id="seq-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
+                <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
+              </div>
+            </div>
+            <div class="px-3 py-1.5 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
+              사각형 중앙에 2D DataMatrix를 가까이 맞추면 자동 인식됩니다 (HTTPS 환경 필수)
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-bold">판정 결과</span>
             <span id="seq-scan-feedback" class="text-xs font-black text-slate-500">대기 중</span>
-          </label>
+          </div>
           <div class="flex gap-2">
             <input id="seq-scan-input" type="text" autocomplete="off" spellcheck="false"
               placeholder="스캐너로 2D 매트릭스를 스캔하세요..."
@@ -363,6 +397,42 @@
             <span id="seq-scan-list-count" class="text-indigo-700">0건</span>
           </div>
           <div id="seq-scan-checklist" class="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 통과처리 관리자 패스워드(4자리) 인증 모달 -->
+  <div id="seq-pass-auth-modal" class="hidden fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border-2 border-amber-400 overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="text-[10px] font-black uppercase tracking-wider text-amber-300 block">ADMIN PASS AUTH</span>
+            <h3 class="text-base font-black">통과처리 관리자 인증</h3>
+          </div>
+        </div>
+        <button type="button" onclick="closeSeqPassAuthModal()" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="seq-pass-auth-target" class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-extrabold text-amber-900">-</div>
+        <div class="space-y-1.5">
+          <label class="text-xs font-extrabold text-slate-700 block">관리자 패스워드 4자리 입력</label>
+          <input id="seq-pass-pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"
+            placeholder="●●●●"
+            oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);"
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); confirmSeqPassAuth(); }"
+            class="w-full px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-amber-500 outline-none text-center font-mono-code text-2xl font-black tracking-[0.5em] bg-slate-50" />
+          <p id="seq-pass-pin-error" class="hidden text-xs font-black text-rose-600">관리자 패스워드 4자리가 일치하지 않습니다.</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeSeqPassAuthModal()" class="flex-1 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-extrabold">취소</button>
+          <button type="button" onclick="confirmSeqPassAuth()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow">확인 · 통과처리</button>
         </div>
       </div>
     </div>
@@ -778,7 +848,7 @@
             <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i><span>기준정보 엑셀 업로드</span>
           </h3>
           <p class="text-xs text-slate-600 leading-relaxed">
-            다운로드한 <b>업로드 양식</b> 또는 기존 <b>기준정보_확인필요.xlsx</b>(<code class="bg-slate-100 px-1 rounded">시트패드 조건</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 ALC별 품번현황</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 품번별 사양정보</code>)를 그대로 선택해 업로드할 수 있습니다.
+            다운로드한 <b>업로드 양식</b>(공장구분 1, 2, 3 포함) 또는 기존 <b>기준정보_확인필요.xlsx</b>(<code class="bg-slate-100 px-1 rounded">시트패드 조건</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 ALC별 품번현황</code>, <code class="bg-slate-100 px-1 rounded">헤드레스트 품번별 사양정보</code>)를 그대로 선택해 업로드할 수 있습니다.
           </p>
           <div class="space-y-2.5 text-xs">
             <div>
@@ -817,8 +887,71 @@
             <input id="master-lookup-alc" type="text" placeholder="ALC 입력 (예: B3TA)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-code font-bold uppercase" onkeydown="if(event.key==='Enter') testMasterAlcLookup();" />
             <button type="button" onclick="testMasterAlcLookup()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">조회</button>
           </div>
-          <div id="master-lookup-result" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 min-h-[160px]">
+          <div id="master-lookup-result" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 min-h-[120px]">
             ALC 코드를 입력하고 조회 버튼을 눌러주세요.
+          </div>
+          <div class="border-t border-slate-200 pt-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i><span>등록된 ALC 엑셀 다운로드</span>
+              </span>
+              <span class="text-[11px] text-slate-400 font-bold">미선택 시 전체 다운로드</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label class="text-[11px] font-bold text-slate-500 block mb-1">공장 구분</label>
+                <select id="master-dl-factory" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                  <option value="ALL">전체 공장</option>
+                  <option value="1">1공장 (1)</option>
+                  <option value="2">2공장 (2)</option>
+                  <option value="3">3공장 (3)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[11px] font-bold text-slate-500 block mb-1">차종 필터</label>
+                <input id="master-dl-car" list="master-dl-car-list" type="text" placeholder="전체 (예: SX2, NE, NEN, MX5)"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase bg-white" />
+                <datalist id="master-dl-car-list">
+                  <option value="SX2"></option>
+                  <option value="NE"></option>
+                  <option value="NEN"></option>
+                  <option value="MX5"></option>
+                  <option value="LX3"></option>
+                  <option value="CN7"></option>
+                  <option value="NX4"></option>
+                  <option value="DL3"></option>
+                  <option value="MV"></option>
+                  <option value="GN7"></option>
+                  <option value="JX1"></option>
+                  <option value="QX"></option>
+                  <option value="CN8"></option>
+                </datalist>
+              </div>
+              <div>
+                <label class="text-[11px] font-bold text-slate-500 block mb-1">품목 필터</label>
+                <select id="master-dl-item" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                  <option value="ALL">전체 품목</option>
+                  <option value="PAD_ALL">시트패드 전체</option>
+                  <option value="HR_ALL">헤드레스트 전체</option>
+                  <option value="F/C">F/C (프론트 쿠션)</option>
+                  <option value="F/B">F/B (프론트 백)</option>
+                  <option value="R/C">R/C (리어 쿠션)</option>
+                  <option value="R/B">R/B (리어 백)</option>
+                  <option value="3/C">3/C (3열 쿠션)</option>
+                  <option value="3/B">3/B (3열 백)</option>
+                  <option value="FRT H/R">FRT H/R</option>
+                  <option value="RR H/R">RR H/R</option>
+                  <option value="CTR H/R">CTR H/R</option>
+                  <option value="3RD H/R">3RD H/R</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span id="master-dl-status" class="text-[11px] font-bold text-slate-500 truncate">조건 선택 후 다운로드하세요.</span>
+              <button id="master-dl-btn" type="button" onclick="downloadMasterAlcExcel()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i><span>ALC 엑셀 다운로드</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -861,6 +994,33 @@
               시범 모드로 되돌리기
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Admin Pass PIN Settings Card (ADMIN ONLY) -->
+      <div class="bg-white rounded-2xl border-2 border-amber-300 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">ADMIN 전용 설정</span>
+              <h3 class="text-base font-extrabold">서열 스캔 통과처리 관리자 패스워드 (4자리)</h3>
+            </div>
+            <p class="text-xs text-slate-300 mt-0.5">현장에서 서열 스캔 중 <b>통과처리</b> 버튼 클릭 시 요구되는 관리자 4자리 패스워드를 변경·적용합니다.</p>
+          </div>
+          <span id="cfg-admin-pass-pin-status" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black font-mono-code">설정됨 (기본 0000)</span>
+        </div>
+        <div class="p-5 flex flex-wrap items-center justify-between gap-3 bg-amber-50/40">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="text-xs font-extrabold text-slate-700">새 패스워드(숫자 4자리):</label>
+            <input id="cfg-admin-pass-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"
+              placeholder="0000"
+              oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);"
+              class="w-32 px-3 py-2 rounded-xl border-2 border-slate-300 focus:border-amber-500 outline-none text-center font-mono-code text-sm font-black tracking-[0.35em] bg-white" />
+            <button type="button" onclick="toggleAdminPassPinVisibility()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">표시/숨김</button>
+          </div>
+          <button type="button" onclick="saveAdminPassPin()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow flex items-center gap-1.5">
+            <i data-lucide="key-round" class="w-4 h-4"></i><span>패스워드 변경 및 적용</span>
+          </button>
         </div>
       </div>
 
@@ -3655,20 +3815,20 @@
       if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리 로딩 중입니다.'); return; }
       const wb = XLSX.utils.book_new();
       const padRows = [
-        ['ALC', '차종', 'U/S', '품번', '사양'],
-        ['B3TA', 'SX2', 1, '88150-BE100', 'F/C 비통풍 LH'],
-        ['B3TA', 'SX2', 1, '88250-BE130', 'SX2 R SBR★'],
-        ['B3TA', 'SX2', 1, '88350-BE020', 'SX2 SL'],
-        ['B3TA', 'SX2', 1, '88450-BE020', 'SX2 SR'],
-        ['B3TA', 'SX2', 1, '89150-BE020', 'SX2 1P ICE SBR'],
-        ['B3TA', 'SX2', 1, '89350-BE010', 'SX2 1AR 6측'],
-        ['B3TA', 'SX2', 1, '89450-BE000', 'SX2 1R 4측 공용']
+        ['ALC', '차종', 'U/S', '품번', '사양', '공장구분'],
+        ['B3TA', 'SX2', 1, '88150-BE100', 'F/C 비통풍 LH', '1'],
+        ['B3TA', 'SX2', 1, '88250-BE130', 'SX2 R SBR★', '1'],
+        ['B3TA', 'SX2', 1, '88350-BE020', 'SX2 SL', '2'],
+        ['B3TA', 'SX2', 1, '88450-BE020', 'SX2 SR', '2'],
+        ['B3TA', 'SX2', 1, '89150-BE020', 'SX2 1P ICE SBR', '3'],
+        ['B3TA', 'SX2', 1, '89350-BE010', 'SX2 1AR 6측', '3'],
+        ['B3TA', 'SX2', 1, '89450-BE000', 'SX2 1R 4측 공용', '1']
       ];
       const hrAlcRows = [
-        ['ALC', '차종', 'U/S', '품번', '조회키(자동)'],
-        ['B3TA', 'SX2', 2, '88700-BE101XPN', 'B3TA|88700'],
-        ['B3TA', 'SX2', 2, '89700-BE410XPN', 'B3TA|89700'],
-        ['B3TA', 'SX2', 1, '89705-BE400XPN', 'B3TA|89705']
+        ['ALC', '차종', 'U/S', '품번', '조회키(자동)', '공장구분'],
+        ['B3TA', 'SX2', 2, '88700-BE101XPN', 'B3TA|88700', '1'],
+        ['B3TA', 'SX2', 2, '89700-BE410XPN', 'B3TA|89700', '2'],
+        ['B3TA', 'SX2', 1, '89705-BE400XPN', 'B3TA|89705', '3']
       ];
       const hrSpecRows = [
         ['기본품번(11자리)', '차종', '품목구분', '사양정보'],
@@ -3734,6 +3894,9 @@
           const rows = XLSX.utils.sheet_to_json(wb.Sheets[padSheetName], { header: 1, defval: '' });
           let hdrIdx = rows.findIndex(r => String(r[0] || '').trim() === 'ALC' && String(r[3] || '').trim() === '품번');
           if (hdrIdx < 0) hdrIdx = 0;
+          const padHdr = rows[hdrIdx] || [];
+          let padFactCol = padHdr.findIndex(c => String(c || '').includes('공장'));
+          if (padFactCol < 0) padFactCol = 5;
           for (let i = hdrIdx + 1; i < rows.length; i++) {
             const r = rows[i];
             const alc = String(r[0] || '').trim().toUpperCase();
@@ -3742,7 +3905,16 @@
             if (!alc || !part || !spec) continue;
             const key = classifyPadPartPrefix(part);
             if (!key) continue;
+            const car = String(r[1] || '').trim().toUpperCase();
+            const factRaw = String(r[padFactCol] || '').trim();
+            const factM = factRaw.match(/[123]/);
+            const factVal = factM ? factM[0] : '';
             if (!padMap[alc]) padMap[alc] = {};
+            if (car && !padMap[alc].car) padMap[alc].car = car;
+            if (factVal) {
+              padMap[alc][key + 'f'] = factVal;
+              if (!padMap[alc].factory) padMap[alc].factory = factVal;
+            }
             padMap[alc][key] = spec;
             padMap[alc][key + 'p'] = String(part).toUpperCase();
           }
@@ -3774,6 +3946,9 @@
           const rows = XLSX.utils.sheet_to_json(wb.Sheets[hrAlcSheetName], { header: 1, defval: '' });
           let hdrIdx = rows.findIndex(r => String(r[0] || '').trim() === 'ALC');
           if (hdrIdx < 0) hdrIdx = 0;
+          const hrHdr = rows[hdrIdx] || [];
+          let hrFactCol = hrHdr.findIndex(c => String(c || '').includes('공장'));
+          if (hrFactCol < 0) hrFactCol = 5;
           for (let i = hdrIdx + 1; i < rows.length; i++) {
             const r = rows[i];
             const alc = String(r[0] || '').trim().toUpperCase();
@@ -3793,7 +3968,16 @@
               else if (part.startsWith('89700') || part.startsWith('HSD89700')) slotKey = 'rr';
             }
             if (!slotKey) continue;
+            const car = String(r[1] || '').trim().toUpperCase();
+            const factRaw = String(r[hrFactCol] || '').trim();
+            const factM = factRaw.match(/[123]/);
+            const factVal = factM ? factM[0] : '';
             if (!hrAlcMap[alc]) hrAlcMap[alc] = {};
+            if (car && !hrAlcMap[alc].car) hrAlcMap[alc].car = car;
+            if (factVal) {
+              hrAlcMap[alc][slotKey + '_f'] = factVal;
+              if (!hrAlcMap[alc].factory) hrAlcMap[alc].factory = factVal;
+            }
             const usVal = Number(String(r[2] || '').trim()) || 0;
             if (usVal > 0) hrAlcMap[alc][slotKey + '_us'] = usVal;
             const specVal = (info && info.spec) ? info.spec : '미등록';
@@ -3845,6 +4029,8 @@
         if (hrPartCount > 0) metaPatch.hrPartCount = hrPartCount;
         await window.fbRootRef.child('master_meta').update(metaPatch);
 
+        cachedMasterPadAll = null;
+        cachedMasterHrAll = null;
         setProg(`업로드 완료! (시트패드 ${padCount.toLocaleString()} ALC · 헤드레스트 ${hrCount.toLocaleString()} ALC)`, 100);
         addAuditLog('기준정보', `기준정보 엑셀 업로드 완료 (패드 ${padCount} ALC, H/R ${hrCount} ALC)`);
       } catch (e) {
@@ -3891,6 +4077,210 @@
         `;
       } catch (e) {
         box.innerHTML = `<span class="text-rose-600 font-bold">조회 오류: ${e.message || e}</span>`;
+      }
+    }
+
+    let cachedMasterPadAll = null;
+    let cachedMasterHrAll = null;
+
+    function buildLiveAlcCarMap() {
+      const map = {};
+      try {
+        Object.values(LIVE_ORDERS || {}).forEach(dateObj => {
+          Object.values(dateObj || {}).forEach(slotObj => {
+            Object.values(slotObj || {}).forEach(lineObj => {
+              Object.values(lineObj || {}).forEach(itemObj => {
+                (itemObj && itemObj.rows || []).forEach(r => {
+                  const a = String(r.a || '').trim().toUpperCase();
+                  const c = String(r.c || '').trim().toUpperCase();
+                  if (a && c && !map[a]) map[a] = c;
+                });
+              });
+            });
+          });
+        });
+      } catch (_) {}
+      return map;
+    }
+
+    function buildMasterAlcExportRows(padAll, hrAll, carFilter, itemFilter, liveAlcCarMap, factoryFilter) {
+      const carQ = String(carFilter || '').trim().toUpperCase();
+      const itemQ = String(itemFilter || 'ALL').trim().toUpperCase();
+      const factQ = String(factoryFilter || 'ALL').trim().toUpperCase();
+      const rows = [];
+      let hasAnyCarInfo = false;
+      let hasAnyFactoryInfo = false;
+
+      const padCols = [
+        ['F/C', 'LH', 'fc_l', 'fc_lp'], ['F/C', 'RH', 'fc_r', 'fc_rp'],
+        ['F/B', 'LH', 'fb_l', 'fb_lp'], ['F/B', 'RH', 'fb_r', 'fb_rp'],
+        ['R/C', 'LH', 'rc_l', 'rc_lp'], ['R/C', 'RH', 'rc_r', 'rc_rp'],
+        ['R/B', 'LH', 'rb_l', 'rb_lp'], ['R/B', 'RH', 'rb_r', 'rb_rp'],
+        ['3/C', 'LH', '3c_l', '3c_lp'], ['3/C', 'RH', '3c_r', '3c_rp'],
+        ['3/B', 'LH', '3b_l', '3b_lp'], ['3/B', 'RH', '3b_r', '3b_rp']
+      ];
+      const hrCols = [
+        ['FRT H/R', 'FRT', 'frt', 'frt_p'],
+        ['RR H/R', 'RR', 'rr', 'rr_p'],
+        ['CTR H/R', 'CTR', 'ctr', 'ctr_p'],
+        ['3RD H/R', '3RD', 'trd', 'trd_p']
+      ];
+
+      const matchItem = (groupType, itemName) => {
+        if (itemQ === 'ALL') return true;
+        if (itemQ === 'PAD_ALL') return groupType === '시트패드';
+        if (itemQ === 'HR_ALL') return groupType === '헤드레스트';
+        return itemName.toUpperCase() === itemQ;
+      };
+
+      const wantPad = itemQ === 'ALL' || itemQ === 'PAD_ALL' || ['F/C','F/B','R/C','R/B','3/C','3/B'].includes(itemQ);
+      const wantHr = itemQ === 'ALL' || itemQ === 'HR_ALL' || ['FRT H/R','RR H/R','CTR H/R','3RD H/R'].includes(itemQ);
+
+      if (wantPad) {
+        Object.entries(padAll || {}).forEach(([alc, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const car = String(rec.car || (liveAlcCarMap && liveAlcCarMap[alc]) || '').trim().toUpperCase();
+          if (car) hasAnyCarInfo = true;
+          if (carQ && car !== carQ) return;
+          padCols.forEach(([itemName, side, sk, pk]) => {
+            if (!matchItem('시트패드', itemName)) return;
+            const spec = String(rec[sk] || '').trim();
+            const part = String(rec[pk] || '').trim();
+            if (!spec && !part) return;
+            const fk = sk.replace(/_[lr]$/, '') + (sk.endsWith('_l') ? '_lf' : '_rf');
+            const factory = String(rec[fk] || rec.factory || '').trim();
+            if (factory) hasAnyFactoryInfo = true;
+            if (factQ && factQ !== 'ALL' && factory !== factQ) return;
+            rows.push({
+              ALC: alc,
+              공장구분: factory || '-',
+              차종: car || '-',
+              구분: '시트패드',
+              품목: itemName,
+              위치: side,
+              품번: part || '-',
+              사양명: spec || '-'
+            });
+          });
+        });
+      }
+
+      if (wantHr) {
+        Object.entries(hrAll || {}).forEach(([alc, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const car = String(rec.car || (liveAlcCarMap && liveAlcCarMap[alc]) || '').trim().toUpperCase();
+          if (car) hasAnyCarInfo = true;
+          if (carQ && car !== carQ) return;
+          hrCols.forEach(([itemName, side, sk, pk]) => {
+            if (!matchItem('헤드레스트', itemName)) return;
+            const spec = String(rec[sk] || '').trim();
+            const part = String(rec[pk] || '').trim();
+            if (!spec && !part) return;
+            const factory = String(rec[sk + '_f'] || rec.factory || '').trim();
+            if (factory) hasAnyFactoryInfo = true;
+            if (factQ && factQ !== 'ALL' && factory !== factQ) return;
+            rows.push({
+              ALC: alc,
+              공장구분: factory || '-',
+              차종: car || '-',
+              구분: '헤드레스트',
+              품목: itemName,
+              위치: side,
+              품번: part || '-',
+              사양명: spec || '-'
+            });
+          });
+        });
+      }
+
+      rows.sort((a, b) => a.ALC.localeCompare(b.ALC) || a.구분.localeCompare(b.구분) || a.품목.localeCompare(b.품목));
+      return { rows, hasAnyCarInfo, hasAnyFactoryInfo };
+    }
+
+    async function downloadMasterAlcExcel() {
+      if (!window.fbRootRef) {
+        alert('Firebase 연결 후 다운로드 가능합니다.');
+        return;
+      }
+      const btn = document.getElementById('master-dl-btn');
+      const statusEl = document.getElementById('master-dl-status');
+      const factoryFilter = (document.getElementById('master-dl-factory')?.value || 'ALL').trim().toUpperCase();
+      const carFilter = (document.getElementById('master-dl-car')?.value || '').trim().toUpperCase();
+      const itemFilter = (document.getElementById('master-dl-item')?.value || 'ALL').trim().toUpperCase();
+
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      statusEl.textContent = 'Firebase에서 기준정보 조회 중...';
+      statusEl.className = 'text-[11px] font-bold text-blue-600 truncate';
+
+      try {
+        const wantPad = itemFilter === 'ALL' || itemFilter === 'PAD_ALL' || ['F/C','F/B','R/C','R/B','3/C','3/B'].includes(itemFilter);
+        const wantHr = itemFilter === 'ALL' || itemFilter === 'HR_ALL' || ['FRT H/R','RR H/R','CTR H/R','3RD H/R'].includes(itemFilter);
+
+        if (wantPad && !cachedMasterPadAll) {
+          const snap = await window.fbRootRef.child('master_pad_alc').once('value');
+          cachedMasterPadAll = snap.val() || {};
+        }
+        if (wantHr && !cachedMasterHrAll) {
+          const snap = await window.fbRootRef.child('master_hr_alc').once('value');
+          cachedMasterHrAll = snap.val() || {};
+        }
+
+        const liveCarMap = buildLiveAlcCarMap();
+        const { rows, hasAnyCarInfo, hasAnyFactoryInfo } = buildMasterAlcExportRows(
+          wantPad ? cachedMasterPadAll : {},
+          wantHr ? cachedMasterHrAll : {},
+          carFilter,
+          itemFilter,
+          liveCarMap,
+          factoryFilter
+        );
+
+        if (rows.length === 0) {
+          if (factoryFilter !== 'ALL' && !hasAnyFactoryInfo) {
+            statusEl.textContent = '기존 데이터에 공장구분 없음 — 양식 재업로드 필요';
+            statusEl.className = 'text-[11px] font-bold text-rose-600 truncate';
+            alert('기존에 업로드된 기준정보에는 공장구분(1,2,3) 정보가 없어 필터 결과가 0건입니다.\n\n수정된 기준정보 양식으로 1회 재업로드하시면 공장구분 필터가 정상 동작하며, 전체 공장으로 두면 전체 다운로드가 가능합니다.');
+          } else if (carFilter && !hasAnyCarInfo) {
+            statusEl.textContent = '기존 데이터에 차종 정보 없음 — 기준정보 재업로드 필요';
+            statusEl.className = 'text-[11px] font-bold text-rose-600 truncate';
+            alert('기존에 업로드된 기준정보에는 차종 정보가 저장되어 있지 않아 차종 필터링 결과가 0건입니다.\n\n기준정보 엑셀을 1회 재업로드하시면 차종 필터가 정상 동작하며, 필터를 비워두면 전체 다운로드가 가능합니다.');
+          } else {
+            statusEl.textContent = '조건에 맞는 ALC 데이터가 없습니다.';
+            statusEl.className = 'text-[11px] font-bold text-amber-600 truncate';
+            alert('선택한 조건에 해당하는 등록 ALC 데이터가 없습니다.');
+          }
+          return;
+        }
+
+        if (rows.length > 60000) {
+          statusEl.textContent = '용량 초과 — 차종 또는 품목을 선택하세요.';
+          statusEl.className = 'text-[11px] font-bold text-rose-600 truncate';
+          alert(`전체 데이터가 ${rows.length.toLocaleString()}행으로 너무 큽니다. 차종을 선택하거나 품목을 선택하여 다운로드해 주세요.`);
+          return;
+        }
+
+        statusEl.textContent = `엑셀 생성 중 (${rows.length.toLocaleString()}행)...`;
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 42 }];
+        XLSX.utils.book_append_sheet(wb, ws, 'ALC_기준정보');
+        const tagFact = factoryFilter === 'ALL' ? '전체공장' : `${factoryFilter}공장`;
+        const tagCar = carFilter || '전체차종';
+        const tagItem = itemFilter === 'ALL' ? '전체품목' : itemFilter.replace(/[\/\s]/g, '');
+        const fname = `SEOYONCNF_ALC기준정보_${tagFact}_${tagCar}_${tagItem}_${TODAY_STR}.xlsx`;
+        XLSX.writeFile(wb, fname);
+
+        statusEl.textContent = `다운로드 완료 (${rows.length.toLocaleString()}건)`;
+        statusEl.className = 'text-[11px] font-bold text-emerald-700 truncate';
+        addAuditLog('기준정보', `ALC 기준정보 엑셀 다운로드 (${tagCar}/${tagItem}, ${rows.length}건)`);
+      } catch (e) {
+        statusEl.textContent = '오류: 차종 또는 품목을 선택해 주세요.';
+        statusEl.className = 'text-[11px] font-bold text-rose-600 truncate';
+        alert('다운로드 중 시간/용량 초과 또는 오류가 발생했습니다. 차종이나 품목을 선택하여 다시 시도해 주세요.\n' + (e.message || e));
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
       }
     }
 
@@ -4020,6 +4410,11 @@
             if (s.unackRepeatMin) {
               const el = document.getElementById('cfg-repeat-min');
               if (el) el.value = Number(s.unackRepeatMin);
+            }
+            if (s.adminPassPin && /^\d{4}$/.test(String(s.adminPassPin))) {
+              adminPassPin = String(s.adminPassPin);
+              try { localStorage.setItem('seoyon_admin_pass_pin', adminPassPin); } catch (_) {}
+              syncAdminPassPinUI();
             }
             if (s.operationMode === 'OFFICIAL' || s.operationMode === 'PILOT') {
               operationMode = s.operationMode;
@@ -4591,10 +4986,16 @@
       }
 
       // 스캔 단계 생성 (시트패드: LH->RH, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
+      // 22라인 시트패드(F/C, F/B, R/C, R/B)에서 차종 LX3는 2D 매트릭스 없음 -> 자동 PASS (22-3라인은 기존 유지)
+      const is22PadLx3AutoPass = (carCode) => {
+        return row.line === '22라인' && !isHrItem && String(carCode || '').trim().toUpperCase() === 'LX3';
+      };
+
       const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan) : [];
       if (!isHrItem) {
         plan.pallets.forEach(plt => {
           plt.rows.forEach(pr => {
+            const autoPass = is22PadLx3AutoPass(pr.car);
             for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
               scanSteps.push({
                 key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
@@ -4608,7 +5009,8 @@
                 side: 'LH',
                 specName: pr.lhSpec,
                 expectedPart: pr.lhPart,
-                expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase()
+                expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase(),
+                autoPass
               });
               if (pr.rhPart && pr.rhPart !== '-') {
                 scanSteps.push({
@@ -4623,7 +5025,8 @@
                   side: 'RH',
                   specName: pr.rhSpec,
                   expectedPart: pr.rhPart,
-                  expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase()
+                  expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase(),
+                  autoPass
                 });
               }
             }
@@ -4638,6 +5041,34 @@
           const sSnap = await window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).once('value');
           if (sSnap.exists()) scannedMap = sSnap.val() || {};
         } catch (_) {}
+      }
+
+      // 22라인 시트패드 LX3 자동 PASS 적용
+      const autoPatch = {};
+      scanSteps.forEach(st => {
+        if (st.autoPass && !scannedMap[st.key]) {
+          const rec = {
+            key: st.key,
+            palletNo: st.palletNo,
+            seqStr: st.seqStr,
+            orderNo: st.orderNo || it.orderNo || '-',
+            car: st.car,
+            alc: st.alc,
+            side: st.side,
+            expectedPart: st.expectedPart,
+            scannedPart: 'AUTO_PASS(LX3)',
+            rawBarcode: 'AUTO_PASS_LX3',
+            pass: true,
+            autoPass: true,
+            scannedAt: nowTimeStr(),
+            scannedBy: '자동PASS(LX3)'
+          };
+          scannedMap[st.key] = rec;
+          autoPatch[safeFbKey(st.key)] = rec;
+        }
+      });
+      if (window.fbRootRef && Object.keys(autoPatch).length > 0) {
+        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).update(autoPatch).catch(() => {});
       }
 
       return { rIdx, iIdx, row, it, dateStr, slotStr, plan, scanSteps, scannedMap };
@@ -4953,16 +5384,34 @@
       }
     }
 
+    let seqCameraActive = false;
+    let seqCameraStream = null;
+    let seqCameraFacing = 'environment';
+    let seqCameraTorchOn = false;
+    let seqCameraLoopTimer = null;
+    let seqCameraCanvas = null;
+    let seqZxingReader = null;
+    let seqLastCamCode = '';
+    let seqLastCamAt = 0;
+
     function openSeqScanFromModal() {
       if (!currentSeqContext) return;
       if (currentSeqContext.scanSteps.length === 0) {
         return alert('스캔할 오더 수량이 없습니다.');
       }
+      stopSeqCameraScan();
       dismissSeqMismatchModal();
       closeSeqActionModal();
       renderSeqScanModal();
       document.getElementById('seq-scan-modal').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
+
+      // 모든 스텝이 LX3 자동 PASS 등으로 이미 완료된 경우 자동 서열완료 처리
+      const remaining = currentSeqContext.scanSteps.filter(st => !currentSeqContext.scannedMap[st.key]);
+      if (remaining.length === 0) {
+        completeSeqOrderIfAllDone(currentSeqContext);
+      }
+
       setTimeout(() => {
         const inp = document.getElementById('seq-scan-input');
         if (inp) { inp.value = ''; inp.focus(); }
@@ -4970,8 +5419,373 @@
     }
 
     function closeSeqScanModal() {
+      stopSeqCameraScan();
       dismissSeqMismatchModal();
+      const passModal = document.getElementById('seq-pass-auth-modal');
+      if (passModal) passModal.classList.add('hidden');
       document.getElementById('seq-scan-modal').classList.add('hidden');
+    }
+
+    function completeSeqOrderIfAllDone(ctx) {
+      if (!ctx) return;
+      const { row, it, dateStr, slotStr, scanSteps, scannedMap } = ctx;
+      const remaining = scanSteps.filter(st => !scannedMap[st.key]);
+      if (remaining.length > 0) return false;
+      const actor = getCurrentUser().name.split(' ')[0];
+      const eff = effectiveStatus(it, row.line, dateStr, slotStr).code;
+      if (eff === 'WAIT' || eff === 'OVER_90') {
+        it.status = 'SEQ_DONE';
+        it.seqAt = nowTimeStr();
+        it.seqBy = actor;
+        it.history = it.history || [];
+        it.history.push(`${it.seqAt} 2D 스캔 자동 서열완료 (${actor})`);
+        addAuditLog('서열완료', `${row.line} ${it.name} (${it.qty} EA) 2D 스캔 완료로 자동 서열완료`);
+        if (typeof window.pushStage2StatusToFirebase === 'function') {
+          window.pushStage2StatusToFirebase(dateStr, slotStr, row.line, it.name, {
+            status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history
+          });
+        }
+        renderSlots();
+        renderMatrix();
+      }
+      const fb = document.getElementById('seq-scan-feedback');
+      if (fb) {
+        fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
+        fb.className = 'text-xs font-black text-emerald-600';
+      }
+      return true;
+    }
+
+    let adminPassPin = (function() {
+      try {
+        const saved = localStorage.getItem('seoyon_admin_pass_pin');
+        if (saved && /^\d{4}$/.test(saved)) return saved;
+      } catch (_) {}
+      return '0000';
+    })();
+
+    function getAdminPassPin() {
+      return /^\d{4}$/.test(String(adminPassPin || '')) ? String(adminPassPin) : '0000';
+    }
+
+    function syncAdminPassPinUI() {
+      const stEl = document.getElementById('cfg-admin-pass-pin-status');
+      const pin = getAdminPassPin();
+      if (stEl) stEl.textContent = `현재 적용: ${'*'.repeat(4)} (${pin === '0000' ? '기본값' : '사용자 지정'})`;
+    }
+
+    function toggleAdminPassPinVisibility() {
+      const inp = document.getElementById('cfg-admin-pass-pin');
+      if (!inp) return;
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function saveAdminPassPin() {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('관리자(ADMIN) 계정만 통과처리 패스워드를 변경할 수 있습니다.');
+        return;
+      }
+      const inp = document.getElementById('cfg-admin-pass-pin');
+      const val = String(inp ? inp.value : '').trim();
+      if (!/^\d{4}$/.test(val)) {
+        alert('관리자 패스워드는 숫자 4자리로 입력해 주세요.');
+        if (inp) inp.focus();
+        return;
+      }
+      adminPassPin = val;
+      try { localStorage.setItem('seoyon_admin_pass_pin', val); } catch (_) {}
+      if (window.fbRootRef) {
+        window.fbRootRef.child('settings').update({
+          adminPassPin: val,
+          adminPassUpdatedBy: getCurrentUser().name,
+          adminPassUpdatedAt: new Date().toISOString()
+        });
+      }
+      if (inp) inp.value = '';
+      syncAdminPassPinUI();
+      addAuditLog('설정변경', `ADMIN이 서열 통과처리 패스워드(4자리)를 변경 적용함`);
+      alert('통과처리 관리자 패스워드(4자리)가 저장·적용되었습니다.');
+    }
+
+    function passSeqCurrentStep() {
+      if (!currentSeqContext || seqMismatchLocked) return;
+      const { scanSteps, scannedMap } = currentSeqContext;
+      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      const fb = document.getElementById('seq-scan-feedback');
+      if (!nextStep) {
+        if (fb) {
+          fb.textContent = '이미 모든 스캔이 완료되었습니다.';
+          fb.className = 'text-xs font-black text-emerald-600';
+        }
+        return;
+      }
+      const targetEl = document.getElementById('seq-pass-auth-target');
+      if (targetEl) {
+        targetEl.textContent = `${nextStep.palletNo}번 파렛트 · 순번 ${nextStep.seqStr} · ${nextStep.alc} (${nextStep.side})`;
+      }
+      const pinInp = document.getElementById('seq-pass-pin-input');
+      const errEl = document.getElementById('seq-pass-pin-error');
+      if (errEl) errEl.classList.add('hidden');
+      if (pinInp) pinInp.value = '';
+      document.getElementById('seq-pass-auth-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+      setTimeout(() => { if (pinInp) pinInp.focus(); }, 80);
+    }
+
+    function closeSeqPassAuthModal() {
+      document.getElementById('seq-pass-auth-modal').classList.add('hidden');
+      if (!seqCameraActive) {
+        const inp = document.getElementById('seq-scan-input');
+        if (inp) inp.focus();
+      }
+    }
+
+    function confirmSeqPassAuth() {
+      const pinInp = document.getElementById('seq-pass-pin-input');
+      const errEl = document.getElementById('seq-pass-pin-error');
+      const entered = String(pinInp ? pinInp.value : '').trim();
+      if (entered !== getAdminPassPin()) {
+        if (errEl) errEl.classList.remove('hidden');
+        if (pinInp) { pinInp.value = ''; pinInp.focus(); }
+        return;
+      }
+      document.getElementById('seq-pass-auth-modal').classList.add('hidden');
+      executeSeqPassCurrentStep();
+    }
+
+    function executeSeqPassCurrentStep() {
+      if (!currentSeqContext || seqMismatchLocked) return;
+      getSeqAudioCtx();
+      const { row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
+      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      const fb = document.getElementById('seq-scan-feedback');
+      if (!nextStep) {
+        if (fb) {
+          fb.textContent = '이미 모든 스캔이 완료되었습니다.';
+          fb.className = 'text-xs font-black text-emerald-600';
+        }
+        return;
+      }
+      const actor = getCurrentUser().name.split(' ')[0];
+      const rec = {
+        key: nextStep.key,
+        palletNo: nextStep.palletNo,
+        seqStr: nextStep.seqStr,
+        orderNo: nextStep.orderNo || it.orderNo || '-',
+        car: nextStep.car,
+        alc: nextStep.alc,
+        side: nextStep.side,
+        expectedPart: nextStep.expectedPart,
+        scannedPart: 'PASS',
+        rawBarcode: 'MANUAL_PASS',
+        pass: true,
+        scannedAt: nowFullStr(),
+        scannedBy: actor
+      };
+      scannedMap[nextStep.key] = rec;
+      if (window.fbRootRef) {
+        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
+      }
+      if (fb) {
+        fb.textContent = `통과처리 완료 (${nextStep.seqStr} ${nextStep.side})`;
+        fb.className = 'text-xs font-black text-amber-600';
+      }
+      playScanDingDong();
+      renderSeqScanModal();
+      completeSeqOrderIfAllDone(currentSeqContext);
+      if (!seqCameraActive) {
+        const inp = document.getElementById('seq-scan-input');
+        if (inp) inp.focus();
+      }
+    }
+
+    async function toggleSeqCameraScan() {
+      if (seqCameraActive) {
+        stopSeqCameraScan();
+      } else {
+        await startSeqCameraScan();
+      }
+    }
+
+    async function switchSeqCameraFacing() {
+      seqCameraFacing = seqCameraFacing === 'environment' ? 'user' : 'environment';
+      if (seqCameraActive) {
+        await startSeqCameraScan();
+      }
+    }
+
+    async function toggleSeqCameraTorch() {
+      if (!seqCameraStream) return;
+      const track = seqCameraStream.getVideoTracks()[0];
+      if (!track) return;
+      try {
+        seqCameraTorchOn = !seqCameraTorchOn;
+        await track.applyConstraints({ advanced: [{ torch: seqCameraTorchOn }] });
+        const tBtn = document.getElementById('seq-camera-torch-btn');
+        if (tBtn) tBtn.textContent = seqCameraTorchOn ? '플래시 ON' : '플래시';
+      } catch (_) {}
+    }
+
+    async function startSeqCameraScan() {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('모바일/웹 카메라 스캔은 HTTPS 보안 접속(또는 localhost) 환경에서만 브라우저가 허용합니다.\n현재 주소가 file:// 또는 http:// 인 경우 HTTPS로 접속해 주세요.');
+        return;
+      }
+      stopSeqCameraScan();
+      const wrap = document.getElementById('seq-camera-wrap');
+      const video = document.getElementById('seq-camera-video');
+      const pill = document.getElementById('seq-camera-status-pill');
+      const lbl = document.getElementById('seq-camera-toggle-label');
+      const tBtn = document.getElementById('seq-camera-torch-btn');
+
+      try {
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: seqCameraFacing },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 },
+            focusMode: { ideal: 'continuous' }
+          }
+        };
+        seqCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = seqCameraStream;
+        await video.play();
+
+        const track = seqCameraStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities();
+          if (caps && caps.focusMode && caps.focusMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+          if (caps && caps.torch && tBtn) {
+            tBtn.classList.remove('hidden');
+            tBtn.textContent = '플래시';
+          } else if (tBtn) {
+            tBtn.classList.add('hidden');
+          }
+        }
+
+        seqCameraActive = true;
+        seqCameraTorchOn = false;
+        wrap.classList.remove('hidden');
+        if (lbl) lbl.textContent = '스캐너 전환';
+
+        const s = track ? track.getSettings() : {};
+        const resTag = (s.width && s.height) ? `${s.width}x${s.height}` : 'HD';
+        const hasNativeBD = typeof window.BarcodeDetector === 'function';
+        if (pill) pill.textContent = `고해상도 ${resTag} · ${hasNativeBD ? '하드웨어 인식' : 'ZXing 고감도'}`;
+
+        runSeqCameraDecodeLoop();
+      } catch (e) {
+        stopSeqCameraScan();
+        alert('카메라를 시작할 수 없습니다: ' + (e.message || e));
+      }
+    }
+
+    function stopSeqCameraScan() {
+      seqCameraActive = false;
+      seqCameraTorchOn = false;
+      if (seqCameraLoopTimer) {
+        clearTimeout(seqCameraLoopTimer);
+        seqCameraLoopTimer = null;
+      }
+      if (seqCameraStream) {
+        seqCameraStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        seqCameraStream = null;
+      }
+      const video = document.getElementById('seq-camera-video');
+      if (video) video.srcObject = null;
+      const wrap = document.getElementById('seq-camera-wrap');
+      if (wrap) wrap.classList.add('hidden');
+      const lbl = document.getElementById('seq-camera-toggle-label');
+      if (lbl) lbl.textContent = '카메라 전환';
+    }
+
+    function getSeqZxingReader() {
+      if (seqZxingReader) return seqZxingReader;
+      if (!window.ZXing || !window.ZXing.MultiFormatReader) return null;
+      const hints = new Map();
+      hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+      hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+        window.ZXing.BarcodeFormat.DATA_MATRIX,
+        window.ZXing.BarcodeFormat.QR_CODE,
+        window.ZXing.BarcodeFormat.CODE_128,
+        window.ZXing.BarcodeFormat.CODE_39
+      ]);
+      const reader = new window.ZXing.MultiFormatReader();
+      reader.setHints(hints);
+      seqZxingReader = reader;
+      return seqZxingReader;
+    }
+
+    async function runSeqCameraDecodeLoop() {
+      if (!seqCameraActive) return;
+      const video = document.getElementById('seq-camera-video');
+      if (!video || video.readyState < 2 || seqMismatchLocked || !currentSeqContext) {
+        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 220);
+        return;
+      }
+
+      try {
+        const vw = video.videoWidth || 1280;
+        const vh = video.videoHeight || 720;
+        if (!seqCameraCanvas) seqCameraCanvas = document.createElement('canvas');
+
+        // 중앙 정밀 ROI 크롭 (작은 DataMatrix 픽셀 밀도 확보)
+        const cropSide = Math.round(Math.min(vw, vh) * 0.65);
+        const sx = Math.max(0, Math.round((vw - cropSide) / 2));
+        const sy = Math.max(0, Math.round((vh - cropSide) / 2));
+        const targetSide = Math.min(960, cropSide);
+        seqCameraCanvas.width = targetSide;
+        seqCameraCanvas.height = targetSide;
+        const ctx = seqCameraCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, sx, sy, cropSide, cropSide, 0, 0, targetSide, targetSide);
+
+        let decoded = '';
+        if (typeof window.BarcodeDetector === 'function') {
+          try {
+            if (!window._seqNativeDetector) {
+              window._seqNativeDetector = new window.BarcodeDetector({
+                formats: ['data_matrix', 'qr_code', 'code_128', 'code_39']
+              });
+            }
+            const hits = await window._seqNativeDetector.detect(seqCameraCanvas);
+            if (hits && hits.length > 0 && hits[0].rawValue) {
+              decoded = hits[0].rawValue;
+            }
+          } catch (_) {}
+        }
+
+        if (!decoded) {
+          const reader = getSeqZxingReader();
+          if (reader && window.ZXing.HTMLCanvasElementLuminanceSource) {
+            try {
+              const lum = new window.ZXing.HTMLCanvasElementLuminanceSource(seqCameraCanvas);
+              const bin = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
+              const res = reader.decode(bin);
+              if (res && res.getText) decoded = res.getText();
+            } catch (_) {}
+          }
+        }
+
+        if (decoded) {
+          const now = Date.now();
+          if (decoded !== seqLastCamCode || (now - seqLastCamAt) > 1300) {
+            seqLastCamCode = decoded;
+            seqLastCamAt = now;
+            const inp = document.getElementById('seq-scan-input');
+            if (inp) {
+              inp.value = decoded;
+              await processSeqBarcodeInput();
+            }
+          }
+        }
+      } catch (_) {}
+
+      if (seqCameraActive) {
+        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 180);
+      }
     }
 
     function renderSeqScanModal() {
@@ -5011,6 +5825,8 @@
         document.getElementById('seq-scan-expected-part').textContent = '-';
       }
 
+      const passBtn = document.getElementById('seq-scan-pass-btn');
+      if (passBtn) passBtn.disabled = !nextStep || seqMismatchLocked;
       document.getElementById('seq-scan-list-count').textContent = `${doneSteps.length}/${scanSteps.length}건`;
       document.getElementById('seq-scan-checklist').innerHTML = scanSteps.map(st => {
         const rec = scannedMap[st.key];
@@ -5023,7 +5839,7 @@
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${st.side==='LH'?'bg-amber-100 text-amber-800':'bg-cyan-100 text-cyan-800'}">${st.side}</span>
               <span class="font-mono-code text-slate-500 truncate">${st.expectedPart || '-'}</span>
             </div>
-            <span class="text-[11px] font-bold shrink-0 ${rec ? 'text-emerald-700' : 'text-slate-400'}">${rec ? `완료 (${rec.scannedAt})` : '대기'}</span>
+            <span class="text-[11px] font-bold shrink-0 ${rec ? (rec.pass ? 'text-amber-600' : 'text-emerald-700') : 'text-slate-400'}">${rec ? (rec.pass ? (rec.autoPass ? '자동 PASS (LX3)' : `PASS (${rec.scannedAt})`) : `완료 (${rec.scannedAt})`) : '대기'}</span>
           </div>
         `;
       }).join('');
@@ -5037,7 +5853,7 @@
       const raw = inp ? inp.value : '';
       if (!raw.trim()) return;
       inp.value = '';
-      inp.focus();
+      if (!seqCameraActive) inp.focus();
 
       const { rIdx, iIdx, row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
       const nextStep = scanSteps.find(st => !scannedMap[st.key]);
