@@ -1148,6 +1148,42 @@
           </div>
         </div>
       </div>
+
+      <!-- Firebase 용량 · 사용량 점검 카드 (ADMIN 전용) -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="hard-drive" class="w-4 h-4 text-sky-600"></i><span>Firebase 용량 · 사용량 점검 (Spark 무료 한도)</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">저장 용량(1 GB 한도)은 버튼 클릭 시 노드별로 실측하며, 월간 다운로드(10 GB/월)·동시 접속(100명)은 콘솔에서 확인합니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="fb-usage-check-btn" type="button" onclick="checkFirebaseUsageStats()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="activity" class="w-3.5 h-3.5"></i><span>저장 용량 측정</span>
+            </button>
+            <button type="button" onclick="openFirebaseUsageConsole()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>Firebase 콘솔 사용량 열기</span>
+            </button>
+          </div>
+        </div>
+        <div id="fb-usage-summary" class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600">
+          <b>저장 용량 측정</b> 버튼을 누르면 주요 노드별 데이터 크기(MB)와 Spark 무료 한도(1 GB) 대비 점유율을 계산합니다. (트래픽 절약을 위해 자동 실행하지 않습니다.)
+        </div>
+        <div id="fb-usage-table-wrap" class="hidden overflow-x-auto">
+          <table class="w-full text-xs border-collapse border border-slate-200">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700">
+                <th class="border border-slate-200 px-3 py-2 text-left font-extrabold">DB 노드</th>
+                <th class="border border-slate-200 px-3 py-2 text-left font-extrabold">설명</th>
+                <th class="border border-slate-200 px-3 py-2 text-right font-extrabold">항목/키 수</th>
+                <th class="border border-slate-200 px-3 py-2 text-right font-extrabold">추정 크기</th>
+              </tr>
+            </thead>
+            <tbody id="fb-usage-tbody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -4398,6 +4434,135 @@
     }
 
     renderSlots();
+    function formatBytesReadable(bytes) {
+      const b = Number(bytes) || 0;
+      if (b < 1024) return `${b} B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function openFirebaseUsageConsole() {
+      const cfg = window.SEOYON_FIREBASE_CONFIG || {};
+      const pid = String(cfg.projectId || '').trim();
+      const url = pid
+        ? `https://console.firebase.google.com/project/${encodeURIComponent(pid)}/database/${encodeURIComponent(pid + '-default-rtdb')}/usage`
+        : 'https://console.firebase.google.com/';
+      window.open(url, '_blank', 'noopener');
+    }
+
+    async function checkFirebaseUsageStats() {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('Firebase 사용량 점검은 관리자(ADMIN) 계정만 가능합니다.');
+        return;
+      }
+      if (!window.fbRootRef) {
+        alert('Firebase 연결 후 확인 가능합니다.');
+        return;
+      }
+      const btn = document.getElementById('fb-usage-check-btn');
+      const sumEl = document.getElementById('fb-usage-summary');
+      const wrapEl = document.getElementById('fb-usage-table-wrap');
+      const tbodyEl = document.getElementById('fb-usage-tbody');
+      if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
+      if (sumEl) sumEl.innerHTML = '<span class="font-bold text-sky-700">주요 노드별 저장 용량 및 건수를 측정하는 중입니다...</span>';
+
+      try {
+        const cfg = window.SEOYON_FIREBASE_CONFIG || {};
+        const dbUrl = String(cfg.databaseURL || '').replace(/\/$/, '');
+        let idToken = '';
+        try {
+          if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+            idToken = await firebase.auth().currentUser.getIdToken();
+          }
+        } catch (_) {}
+
+        const lightNodes = [
+          { key: 'orders', label: '오더 헤더 (14일 보관)' },
+          { key: 'order_rows', label: '오더 상세 행 (14일 보관)' },
+          { key: 'dist_snapshots', label: '10분 단위 배포 스냅샷' },
+          { key: 'seq_scans', label: '2D 스캔 이력 (14일 보관)' },
+          { key: 'status_overrides', label: '수동 상태 변경 이력' },
+          { key: 'alerts', label: '경보 내역' },
+          { key: 'audit_logs', label: '감사 로그' },
+          { key: 'settings', label: '시스템 설정' }
+        ];
+
+        const results = [];
+        let totalMeasuredBytes = 0;
+
+        for (const n of lightNodes) {
+          const snap = await window.fbRootRef.child(n.key).once('value');
+          const val = snap.val();
+          const count = val && typeof val === 'object' ? Object.keys(val).length : 0;
+          const bytes = val ? new Blob([JSON.stringify(val)]).size : 0;
+          totalMeasuredBytes += bytes;
+          results.push({ key: n.key, label: n.label, countText: `${count.toLocaleString()}건`, bytes, note: '' });
+        }
+
+        // 대용량 기준정보 노드는 로컬 캐시가 있으면 0바이트로 실측, 없으면 shallow=true로 키 개수만 조회해 다운로드 트래픽 절약
+        const masterNodes = [
+          { key: 'master_pad_alc', label: '기준정보: 시트패드 ALC', mem: cachedMasterPadAll },
+          { key: 'master_hr_alc', label: '기준정보: 헤드레스트 ALC', mem: cachedMasterHrAll },
+          { key: 'master_hr_parts', label: '기준정보: 헤드레스트 품번사양', mem: null }
+        ];
+
+        for (const m of masterNodes) {
+          let dataObj = m.mem;
+          if (!dataObj && m.key !== 'master_hr_parts') {
+            const cached = await getMasterCacheItem(m.key);
+            if (cached && cached.data) dataObj = cached.data;
+          }
+          if (dataObj) {
+            const count = Object.keys(dataObj).length;
+            const bytes = new Blob([JSON.stringify(dataObj)]).size;
+            totalMeasuredBytes += bytes;
+            results.push({ key: m.key, label: m.label, countText: `${count.toLocaleString()} ALC`, bytes, note: '로컬 캐시 실측 (트래픽 0)' });
+          } else if (dbUrl && idToken) {
+            const resp = await fetch(`${dbUrl}/seoyoncnf_monitor/${m.key}.json?shallow=true&auth=${encodeURIComponent(idToken)}`);
+            const shallowObj = resp.ok ? (await resp.json()) : null;
+            const count = shallowObj && typeof shallowObj === 'object' ? Object.keys(shallowObj).length : 0;
+            results.push({ key: m.key, label: m.label, countText: `${count.toLocaleString()} 키`, bytes: null, note: '미캐시 (트래픽 절약 위해 건수만 조회)' });
+          } else {
+            results.push({ key: m.key, label: m.label, countText: '-', bytes: null, note: '로컬 캐시 없음' });
+          }
+        }
+
+        const sparkLimitBytes = 1024 * 1024 * 1024; // 1 GB
+        const pct = ((totalMeasuredBytes / sparkLimitBytes) * 100).toFixed(2);
+        const hasUnmeasuredMaster = results.some(r => r.bytes === null);
+
+        if (sumEl) {
+          sumEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="font-extrabold text-slate-900">측정된 저장 용량 합계:</span>
+                <span class="font-mono-code font-black text-sky-700 text-sm ml-1">${formatBytesReadable(totalMeasuredBytes)}</span>
+                <span class="text-slate-500 ml-1">/ Spark 1 GB (${pct}%)</span>
+              </div>
+              <span class="text-[11px] font-bold text-slate-500">점검 시각: ${nowFullStr()}</span>
+            </div>
+            ${hasUnmeasuredMaster ? '<p class="text-[11px] text-amber-700 font-bold mt-1.5">* 기준정보(ALC) 일부가 현재 브라우저에 캐시되지 않아 트래픽 절약을 위해 키 개수만 조회했습니다. (ALC 엑셀 다운로드 1회 실행 후 다시 측정하면 정확한 MB까지 표시됩니다.)</p>' : ''}
+          `;
+        }
+
+        if (tbodyEl && wrapEl) {
+          tbodyEl.innerHTML = results.map(r => `
+            <tr class="hover:bg-slate-50">
+              <td class="border border-slate-200 px-3 py-1.5 font-mono-code font-bold text-slate-800">${escapeHtml(r.key)}</td>
+              <td class="border border-slate-200 px-3 py-1.5 text-slate-700">${escapeHtml(r.label)}${r.note ? ` <span class="text-[10px] text-slate-400">(${escapeHtml(r.note)})</span>` : ''}</td>
+              <td class="border border-slate-200 px-3 py-1.5 text-right font-mono-code font-bold text-slate-700">${escapeHtml(r.countText)}</td>
+              <td class="border border-slate-200 px-3 py-1.5 text-right font-mono-code font-extrabold ${r.bytes === null ? 'text-slate-400' : 'text-sky-700'}">${r.bytes === null ? '미측정(절약)' : formatBytesReadable(r.bytes)}</td>
+            </tr>
+          `).join('');
+          wrapEl.classList.remove('hidden');
+        }
+      } catch (err) {
+        if (sumEl) sumEl.innerHTML = `<span class="font-bold text-rose-600">측정 실패: ${escapeHtml(err.message || String(err))}</span>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
+      }
+    }
+
     initAuthSession();
     if (window.lucide) lucide.createIcons();
   </script>
