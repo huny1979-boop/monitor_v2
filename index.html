@@ -890,7 +890,7 @@
           <div id="master-lookup-result" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 min-h-[120px]">
             ALC 코드를 입력하고 조회 버튼을 눌러주세요.
           </div>
-          <div class="border-t border-slate-200 pt-3 space-y-2.5">
+          <div id="master-download-section" class="border-t border-slate-200 pt-3 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
                 <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i><span>등록된 ALC 엑셀 다운로드</span>
@@ -1913,6 +1913,8 @@
       if (masterTplBtn) masterTplBtn.classList.toggle('hidden', !isAdmin);
       const masterUploadCard = document.getElementById('master-upload-card');
       if (masterUploadCard) masterUploadCard.classList.toggle('hidden', !isAdmin);
+      const masterDownloadSection = document.getElementById('master-download-section');
+      if (masterDownloadSection) masterDownloadSection.classList.toggle('hidden', !isAdmin);
       const masterGrid = document.getElementById('master-content-grid');
       if (masterGrid) masterGrid.className = isAdmin ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : 'grid grid-cols-1 gap-4';
 
@@ -4082,6 +4084,46 @@
 
     let cachedMasterPadAll = null;
     let cachedMasterHrAll = null;
+    let currentMasterMetaVersion = '';
+
+    function openMasterCacheDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+        const req = indexedDB.open('seoyoncnf_master_cache', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('master_store')) {
+            db.createObjectStore('master_store');
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function getMasterCacheItem(key) {
+      try {
+        const db = await openMasterCacheDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction('master_store', 'readonly');
+          const req = tx.objectStore('master_store').get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (_) { return null; }
+    }
+
+    async function setMasterCacheItem(key, val) {
+      try {
+        const db = await openMasterCacheDb();
+        await new Promise((resolve) => {
+          const tx = db.transaction('master_store', 'readwrite');
+          tx.objectStore('master_store').put(val, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (_) {}
+    }
 
     function buildLiveAlcCarMap() {
       const map = {};
@@ -4198,6 +4240,10 @@
     }
 
     async function downloadMasterAlcExcel() {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('등록된 ALC 엑셀 다운로드는 관리자(ADMIN) 계정만 가능합니다.');
+        return;
+      }
       if (!window.fbRootRef) {
         alert('Firebase 연결 후 다운로드 가능합니다.');
         return;
@@ -4217,13 +4263,35 @@
         const wantPad = itemFilter === 'ALL' || itemFilter === 'PAD_ALL' || ['F/C','F/B','R/C','R/B','3/C','3/B'].includes(itemFilter);
         const wantHr = itemFilter === 'ALL' || itemFilter === 'HR_ALL' || ['FRT H/R','RR H/R','CTR H/R','3RD H/R'].includes(itemFilter);
 
+        let usedCacheOnly = true;
         if (wantPad && !cachedMasterPadAll) {
-          const snap = await window.fbRootRef.child('master_pad_alc').once('value');
-          cachedMasterPadAll = snap.val() || {};
+          const cached = currentMasterMetaVersion ? await getMasterCacheItem('master_pad_alc') : null;
+          if (cached && cached.version === currentMasterMetaVersion && cached.data) {
+            cachedMasterPadAll = cached.data;
+          } else {
+            usedCacheOnly = false;
+            const snap = await window.fbRootRef.child('master_pad_alc').once('value');
+            cachedMasterPadAll = snap.val() || {};
+            if (currentMasterMetaVersion) {
+              await setMasterCacheItem('master_pad_alc', { version: currentMasterMetaVersion, data: cachedMasterPadAll });
+            }
+          }
         }
         if (wantHr && !cachedMasterHrAll) {
-          const snap = await window.fbRootRef.child('master_hr_alc').once('value');
-          cachedMasterHrAll = snap.val() || {};
+          const cached = currentMasterMetaVersion ? await getMasterCacheItem('master_hr_alc') : null;
+          if (cached && cached.version === currentMasterMetaVersion && cached.data) {
+            cachedMasterHrAll = cached.data;
+          } else {
+            usedCacheOnly = false;
+            const snap = await window.fbRootRef.child('master_hr_alc').once('value');
+            cachedMasterHrAll = snap.val() || {};
+            if (currentMasterMetaVersion) {
+              await setMasterCacheItem('master_hr_alc', { version: currentMasterMetaVersion, data: cachedMasterHrAll });
+            }
+          }
+        }
+        if (usedCacheOnly) {
+          statusEl.textContent = '로컬 캐시에서 기준정보 로드 완료 (트래픽 절약)...';
         }
 
         const liveCarMap = buildLiveAlcCarMap();
@@ -4353,6 +4421,12 @@
           };
           rootRef.child('master_meta').on('value', snap => {
             const m = snap.val() || {};
+            const nextVer = `${m.updatedAt || ''}|${m.padAlcCount || 0}|${m.hrAlcCount || 0}`;
+            if (currentMasterMetaVersion && nextVer !== currentMasterMetaVersion) {
+              cachedMasterPadAll = null;
+              cachedMasterHrAll = null;
+            }
+            currentMasterMetaVersion = nextVer;
             const pEl = document.getElementById('master-pad-count');
             const hEl = document.getElementById('master-hr-count');
             const hpEl = document.getElementById('master-hr-part-count');
