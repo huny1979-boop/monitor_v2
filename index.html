@@ -649,17 +649,6 @@
         </button>
       </div>
 
-      <!-- 엑셀 출력 보조 버튼 -->
-      <div class="pt-4 mt-4 border-t border-slate-800/80 space-y-1.5">
-        <button type="button" onclick="exportSeqScansToExcel()" id="nav-seq-excel" class="hidden w-full px-3.5 py-2 rounded-xl text-emerald-300 hover:bg-slate-900 font-bold text-xs flex items-center justify-between gap-2 border border-emerald-500/30 bg-emerald-500/10 transition">
-          <span class="flex items-center gap-2"><i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>서열 스캔데이터 엑셀</span></span>
-          <span class="text-[10px] font-black text-emerald-400">XLSX</span>
-        </button>
-        <button type="button" onclick="exportHrSeqWorkbook()" id="nav-hr-seq-excel" class="w-full px-3.5 py-2 rounded-xl text-amber-300 hover:bg-slate-900 font-bold text-xs flex items-center justify-between gap-2 border border-amber-500/30 bg-amber-500/10 transition">
-          <span class="flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span></span>
-          <span class="text-[10px] font-black text-amber-400">XLSX</span>
-        </button>
-      </div>
     </nav>
 
     <div class="p-4 border-t border-slate-800 space-y-3 text-xs">
@@ -1137,7 +1126,7 @@
           </span>
           <span class="text-[11px] text-slate-400 font-bold">클릭 시 해당 관리 화면으로 이동합니다</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full px-4 py-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-800 font-extrabold text-xs flex items-center justify-between gap-2 transition">
             <span class="flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-blue-600"></i><span>실시간 처리 · 경보 이력</span></span>
             <span id="nav-log-count" class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 text-[11px] font-mono-code font-black">3</span>
@@ -1149,6 +1138,10 @@
           <button type="button" onclick="switchTab('config')" id="nav-config" class="w-full px-4 py-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-800 font-extrabold text-xs flex items-center justify-between gap-2 transition">
             <span class="flex items-center gap-2"><i data-lucide="sliders" class="w-4 h-4 text-indigo-600"></i><span>라인 · 품목 확장 설정</span></span>
             <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+          </button>
+          <button type="button" onclick="exportSeqScansToExcel()" id="settings-seq-excel" class="w-full px-4 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 hover:border-emerald-300 text-emerald-800 font-extrabold text-xs flex items-center justify-between gap-2 transition">
+            <span class="flex items-center gap-2"><i data-lucide="file-down" class="w-4 h-4 text-emerald-600"></i><span>서열 스캔데이터 엑셀</span></span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">XLSX</span>
           </button>
         </div>
       </div>
@@ -5286,14 +5279,12 @@
     function syncSeqProgramToggleUI() {
       const btn = document.getElementById('nav-seq-toggle');
       const badge = document.getElementById('nav-seq-badge');
-      const xlsBtn = document.getElementById('nav-seq-excel');
       if (!btn || !badge) return;
 
       const allowed = hasSeqProgramPermission();
       const active = isSeqProgramActive();
 
       const isAdminUser = getCurrentUser().role === 'ADMIN';
-      if (xlsBtn) xlsBtn.classList.toggle('hidden', !isAdminUser);
       const histDlBtn = document.getElementById('scan-hist-download-btn');
       if (histDlBtn) histDlBtn.classList.toggle('hidden', !isAdminUser);
       if (!allowed) {
