@@ -494,15 +494,36 @@
         <div id="hr-scan-grid" class="grid gap-1.5 sm:gap-2 flex-1 h-full"></div>
       </div>
 
+      <!-- 헤드레스트 카메라 스캔 프리뷰 -->
+      <div id="hr-camera-wrap" class="hidden relative bg-slate-950 border-t-2 border-cyan-500 shadow-inner shrink-0">
+        <video id="hr-camera-video" autoplay playsinline muted class="w-full h-52 sm:h-64 object-cover"></video>
+        <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div class="w-44 h-44 sm:w-52 sm:h-52 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
+            <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
+          </div>
+        </div>
+        <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+          <span id="hr-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
+          <div class="flex items-center gap-1.5">
+            <button id="hr-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
+            <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
+            <button type="button" onclick="stopSeqCameraScan()" class="px-2.5 py-1 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white text-[11px] font-extrabold">닫기</button>
+          </div>
+        </div>
+        <div class="px-3 py-1 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
+          사각형 중앙에 2D DataMatrix를 가까이 맞추면 자동 인식됩니다 (HTTPS 환경 필수)
+        </div>
+      </div>
+
       <!-- 스캔 입력 바 (스캐너 포커스 + 카메라 전환) -->
-      <div class="bg-slate-900 px-3 py-2 flex flex-wrap items-center gap-2 border-t border-slate-700">
+      <div class="bg-slate-900 px-3 py-2 flex flex-wrap items-center gap-2 border-t border-slate-700 shrink-0">
         <span class="text-[11px] font-extrabold text-cyan-300 shrink-0">2D 스캔 입력:</span>
         <input id="hr-scan-input" type="text" autocomplete="off" placeholder="헤드레스트 2D 바코드를 스캔하세요 (자동 저장)"
           class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-white text-slate-900 font-mono-code text-xs font-bold border-2 border-cyan-400 focus:outline-none"
           onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }" />
         <button type="button" onclick="processSeqBarcodeInput()" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold">확인</button>
-        <button type="button" onclick="toggleSeqCameraScan()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold flex items-center gap-1">
-          <i data-lucide="camera" class="w-3.5 h-3.5"></i><span>카메라</span>
+        <button id="hr-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold flex items-center gap-1">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="hr-camera-toggle-label">카메라</span>
         </button>
       </div>
 
@@ -6337,6 +6358,10 @@
       }
     }
 
+    function getCamPrefix() {
+      return isHrScanMode() ? 'hr-camera' : 'seq-camera';
+    }
+
     async function toggleSeqCameraTorch() {
       if (!seqCameraStream) return;
       const track = seqCameraStream.getVideoTracks()[0];
@@ -6344,8 +6369,10 @@
       try {
         seqCameraTorchOn = !seqCameraTorchOn;
         await track.applyConstraints({ advanced: [{ torch: seqCameraTorchOn }] });
-        const tBtn = document.getElementById('seq-camera-torch-btn');
-        if (tBtn) tBtn.textContent = seqCameraTorchOn ? '플래시 ON' : '플래시';
+        ['seq-camera-torch-btn', 'hr-camera-torch-btn'].forEach(id => {
+          const tBtn = document.getElementById(id);
+          if (tBtn) tBtn.textContent = seqCameraTorchOn ? '플래시 ON' : '플래시';
+        });
       } catch (_) {}
     }
 
@@ -6355,11 +6382,13 @@
         return;
       }
       stopSeqCameraScan();
-      const wrap = document.getElementById('seq-camera-wrap');
-      const video = document.getElementById('seq-camera-video');
-      const pill = document.getElementById('seq-camera-status-pill');
-      const lbl = document.getElementById('seq-camera-toggle-label');
-      const tBtn = document.getElementById('seq-camera-torch-btn');
+      const prefix = getCamPrefix();
+      const wrap = document.getElementById(`${prefix}-wrap`);
+      const video = document.getElementById(`${prefix}-video`);
+      const pill = document.getElementById(`${prefix}-status-pill`);
+      const lbl = document.getElementById(`${prefix}-toggle-label`);
+      const tBtn = document.getElementById(`${prefix}-torch-btn`);
+      if (!wrap || !video) return;
 
       try {
         const constraints = {
@@ -6417,12 +6446,16 @@
         seqCameraStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
         seqCameraStream = null;
       }
-      const video = document.getElementById('seq-camera-video');
-      if (video) video.srcObject = null;
-      const wrap = document.getElementById('seq-camera-wrap');
-      if (wrap) wrap.classList.add('hidden');
-      const lbl = document.getElementById('seq-camera-toggle-label');
-      if (lbl) lbl.textContent = '카메라 전환';
+      ['seq-camera', 'hr-camera'].forEach(prefix => {
+        const video = document.getElementById(`${prefix}-video`);
+        if (video) video.srcObject = null;
+        const wrap = document.getElementById(`${prefix}-wrap`);
+        if (wrap) wrap.classList.add('hidden');
+      });
+      const seqLbl = document.getElementById('seq-camera-toggle-label');
+      if (seqLbl) seqLbl.textContent = '카메라 전환';
+      const hrLbl = document.getElementById('hr-camera-toggle-label');
+      if (hrLbl) hrLbl.textContent = '카메라';
     }
 
     function getSeqZxingReader() {
@@ -6444,7 +6477,7 @@
 
     async function runSeqCameraDecodeLoop() {
       if (!seqCameraActive) return;
-      const video = document.getElementById('seq-camera-video');
+      const video = document.getElementById(`${getCamPrefix()}-video`);
       if (!video || video.readyState < 2 || seqMismatchLocked || !currentSeqContext) {
         seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 220);
         return;
