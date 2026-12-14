@@ -1804,8 +1804,31 @@
       const past = [...SLOTS].reverse().find(s => s.id <= hm);
       return past ? past.id : SLOTS[0].id;
     }
+    function getSlotByClock(nowDate = new Date()) {
+      const hm = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`;
+      const past = [...SLOTS].reverse().find(s => s.id <= hm);
+      return past ? past.id : SLOTS[0].id;
+    }
+    let autoSlotEnabled = (function() {
+      try { return localStorage.getItem('SEOYON_AUTO_SLOT_ENABLED') !== '0'; } catch (_) { return true; }
+    })();
+    let lastClockSlotId = getSlotByClock(new Date());
     let userPickedSlot = false;
     let activeSlot = getDefaultSlotForNow();
+
+    function toggleAutoSlotSwitch() {
+      autoSlotEnabled = !autoSlotEnabled;
+      try { localStorage.setItem('SEOYON_AUTO_SLOT_ENABLED', autoSlotEnabled ? '1' : '0'); } catch (_) {}
+      if (autoSlotEnabled) {
+        const curSlot = getSlotByClock(new Date());
+        lastClockSlotId = curSlot;
+        activeDay = 'TODAY';
+        activeSlot = curSlot;
+        userPickedSlot = false;
+        if (typeof renderMatrix === 'function') renderMatrix();
+      }
+      if (typeof renderSlots === 'function') renderSlots();
+    }
     let currentTab = 'dashboard';
     let operationMode = 'PILOT';
     let officialSwitchedAt = null;
@@ -2616,7 +2639,8 @@
               </label>
             </td>
           `;
-        }).join('');
+        }).join('') +
+        `<button type="button" onclick="toggleAutoSlotSwitch()" title="오더 시간 도달 시 다음 회차로 자동 전환" class="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition shrink-0 ${autoSlotEnabled ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-slate-200 text-slate-600 border-slate-300'}">자동전환 ${autoSlotEnabled ? 'ON' : 'OFF'}</button>`;
         return `
           <tr class="${u.id === currentUserId ? 'bg-blue-50/60' : 'hover:bg-slate-50'}">
             <td class="px-3 py-3">
@@ -5158,10 +5182,19 @@
       const banner = document.getElementById('fb-mode-banner');
       const pill = document.getElementById('live-status-pill');
 
-      // 실시간 시계 동기화 (30초마다 갱신)
+      // 실시간 시계 동기화 및 오더시간 자동 회차 전환 (10초마다 갱신)
       function updateWallClock() {
         simNow = new Date();
         const dayChanged = (typeof syncCalendarDayIfChanged === 'function') ? syncCalendarDayIfChanged(simNow) : false;
+        const newClockSlotId = getSlotByClock(simNow);
+        if (newClockSlotId !== lastClockSlotId) {
+          lastClockSlotId = newClockSlotId;
+          if (autoSlotEnabled && (activeDay === 'TODAY' || activeDay === 'PREV_LATEST')) {
+            activeDay = 'TODAY';
+            activeSlot = newClockSlotId;
+            userPickedSlot = false;
+          }
+        }
         const p = n => String(n).padStart(2, '0');
         const el = document.getElementById('sim-clock-side');
         if (el) el.textContent = `시각: ${simNow.getFullYear()}-${p(simNow.getMonth()+1)}-${p(simNow.getDate())} ${p(simNow.getHours())}:${p(simNow.getMinutes())}`;
@@ -5171,7 +5204,7 @@
         }
       }
       updateWallClock();
-      setInterval(updateWallClock, 30000);
+      setInterval(updateWallClock, 10000);
 
       const isConfigured = cfg && cfg.databaseURL && !cfg.databaseURL.includes('YOUR_PROJECT_ID') && !cfg.apiKey.includes('YOUR_NEW_FIREBASE');
       if (!isConfigured || !window.firebase) {
