@@ -3032,11 +3032,12 @@
                   <span class="shrink-0 font-mono-code leading-none ${it.ver > 1 ? 'text-[18px] xl:text-[20px] text-red-600 font-black' : 'text-[10px] text-slate-500 font-semibold'}">${it.ver > 0 ? 'v' + it.ver : '-'}</span>
                   <div class="flex-1 flex justify-center min-w-0">
                     <span class="font-mono-code font-black leading-none whitespace-nowrap tracking-tight ${it.qty > 0
-                      ? 'text-xs xl:text-[13px] px-1.5 py-0.5 rounded-md border bg-white/95 shadow-2xs ' + (
-                          (code === 'OVER_90' || code === 'OVER_150') ? 'text-rose-700 border-rose-300'
-                          : code === 'DONE' ? 'text-emerald-700 border-emerald-300'
-                          : code === 'SEQ_DONE' ? 'text-amber-800 border-amber-300'
-                          : 'text-indigo-700 border-indigo-200'
+                      ? 'text-xs xl:text-[13px] px-1.5 py-0.5 rounded-md border shadow-2xs ' + (
+                          it.ver > 1 ? 'text-red-600 border-red-300 bg-red-50/90'
+                          : (code === 'OVER_90' || code === 'OVER_150') ? 'text-rose-700 border-rose-300 bg-white/95'
+                          : code === 'DONE' ? 'text-emerald-700 border-emerald-300 bg-white/95'
+                          : code === 'SEQ_DONE' ? 'text-amber-800 border-amber-300 bg-white/95'
+                          : 'text-indigo-700 border-indigo-200 bg-white/95'
                         )
                       : 'text-xs text-slate-400'}">${it.qty > 0 ? (it.minSeq > 0 && it.lastSeq > 0 ? (it.minSeq === it.lastSeq ? `${it.qty}EA / SEQ ${it.lastSeq}` : `${it.qty}EA / SEQ ${it.minSeq}~${it.lastSeq}`) : (it.lastSeq > 0 ? `${it.qty}EA / SEQ ${it.lastSeq}` : `${it.qty}EA`)) : '-'}</span>
                   </div>
