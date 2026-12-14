@@ -7992,7 +7992,12 @@
         const pushRecs = (sKey, lKey, iKey, recs) => {
           Object.values(recs || {}).forEach(r => {
             if (!r || typeof r !== 'object') return;
-            const isPass = !!r.pass || !!r.autoPass || String(r.scannedPart || '').toUpperCase().includes('PASS');
+            const isAutoPass = !!r.autoPass ||
+              String(r.scannedPart || '').toUpperCase().startsWith('AUTO_PASS') ||
+              String(r.rawBarcode || '').toUpperCase().startsWith('AUTO_PASS') ||
+              String(r.scannedBy || '').includes('자동PASS');
+            if (isAutoPass) return;
+            const isPass = !!r.pass || String(r.scannedPart || '').toUpperCase().includes('PASS');
             const isNg = !!r.ng || String(r.status || '').toUpperCase() === 'NG';
             rows.push({
               date: dateStr,
