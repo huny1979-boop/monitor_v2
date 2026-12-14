@@ -906,13 +906,49 @@
           <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
             <i data-lucide="search" class="w-4 h-4 text-emerald-600"></i><span>등록된 ALC 사양 즉시 조회</span>
           </h3>
-          <p class="text-xs text-slate-500">업로드된 기준정보가 정상 매핑되었는지 ALC 코드(예: <code class="bg-slate-100 px-1 rounded">B3TA</code>, <code class="bg-slate-100 px-1 rounded">SZ4D</code>)로 확인합니다.</p>
-          <div class="flex gap-2">
-            <input id="master-lookup-alc" type="text" placeholder="ALC 입력 (예: B3TA)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-code font-bold uppercase" onkeydown="if(event.key==='Enter') testMasterAlcLookup();" />
-            <button type="button" onclick="testMasterAlcLookup()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">조회</button>
+          <p class="text-xs text-slate-500">ALC 코드 또는 공장·차종·품목 필터로 등록된 기준정보를 조회합니다. <b class="text-slate-700">(전체 조회 불가 — 최소 공장 또는 차종 선택 필수)</b></p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 block mb-1">공장 구분 (필수 택1)</label>
+              <select id="master-lookup-factory" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                <option value="ALL">전체 공장 (단독 불가)</option>
+                <option value="1">1공장 (1)</option>
+                <option value="2">2공장 (2)</option>
+                <option value="3">3공장 (3)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 block mb-1">차종 필터 (필수 택1)</label>
+              <input id="master-lookup-car" list="master-dl-car-list" type="text" placeholder="예: SX2, NE, NEN, MX5" onkeydown="if(event.key==='Enter') testMasterAlcLookup();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase bg-white" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 block mb-1">품목 필터</label>
+              <select id="master-lookup-item" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                <option value="ALL">전체 품목</option>
+                <option value="PAD_ALL">시트패드 전체</option>
+                <option value="HR_ALL">헤드레스트 전체</option>
+                <option value="F/C">F/C</option>
+                <option value="F/B">F/B</option>
+                <option value="R/C">R/C</option>
+                <option value="R/B">R/B</option>
+                <option value="3/C">3/C</option>
+                <option value="3/B">3/B</option>
+                <option value="FRT H/R">FRT H/R</option>
+                <option value="RR H/R">RR H/R</option>
+                <option value="CTR H/R">CTR H/R</option>
+                <option value="3RD H/R">3RD H/R</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 block mb-1">ALC 코드 (선택)</label>
+              <div class="flex gap-1.5">
+                <input id="master-lookup-alc" type="text" placeholder="예: B3TA" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-code font-bold uppercase bg-white" onkeydown="if(event.key==='Enter') testMasterAlcLookup();" />
+                <button type="button" onclick="testMasterAlcLookup()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shrink-0">조회</button>
+              </div>
+            </div>
           </div>
           <div id="master-lookup-result" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 min-h-[120px]">
-            ALC 코드를 입력하고 조회 버튼을 눌러주세요.
+            공장 구분 또는 차종을 선택(또는 ALC 코드 입력) 후 조회 버튼을 눌러주세요.
           </div>
           <div id="master-download-section" class="border-t border-slate-200 pt-3 space-y-2.5">
             <div class="flex items-center justify-between">
@@ -4284,39 +4320,114 @@
 
     async function testMasterAlcLookup() {
       const box = document.getElementById('master-lookup-result');
-      const alc = (document.getElementById('master-lookup-alc').value || '').trim().toUpperCase();
-      if (!alc) { box.innerHTML = '<span class="text-rose-600 font-bold">ALC 코드를 입력해 주세요.</span>'; return; }
-      if (!window.fbRootRef) { box.innerHTML = '<span class="text-rose-600 font-bold">Firebase 연결 후 조회 가능합니다.</span>'; return; }
-      box.innerHTML = '조회 중...';
+      const alc = (document.getElementById('master-lookup-alc')?.value || '').trim().toUpperCase();
+      const factoryFilter = (document.getElementById('master-lookup-factory')?.value || 'ALL').trim().toUpperCase();
+      const carFilter = (document.getElementById('master-lookup-car')?.value || '').trim().toUpperCase();
+      const itemFilter = (document.getElementById('master-lookup-item')?.value || 'ALL').trim().toUpperCase();
+
+      if (!alc && factoryFilter === 'ALL' && !carFilter) {
+        box.innerHTML = '<span class="text-rose-600 font-bold">전체 조회는 불가합니다. 최소 <b>공장 구분</b> 또는 <b>차종</b>을 선택(또는 ALC 입력)한 뒤 조회해 주세요.</span>';
+        return;
+      }
+      if (!window.fbRootRef) {
+        box.innerHTML = '<span class="text-rose-600 font-bold">Firebase 연결 후 조회 가능합니다.</span>';
+        return;
+      }
+      box.innerHTML = '<span class="font-bold text-blue-600">기준정보를 조회 중입니다...</span>';
+
       try {
-        const [pSnap, hSnap] = await Promise.all([
-          window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value'),
-          window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value')
-        ]);
-        const p = pSnap.val() || {};
-        const h = hSnap.val() || {};
-        if (!pSnap.exists() && !hSnap.exists()) {
-          box.innerHTML = `<span class="text-slate-500 font-bold">[${alc}] 등록된 기준정보가 없습니다.</span>`;
+        const wantPad = itemFilter === 'ALL' || itemFilter === 'PAD_ALL' || ['F/C','F/B','R/C','R/B','3/C','3/B'].includes(itemFilter);
+        const wantHr = itemFilter === 'ALL' || itemFilter === 'HR_ALL' || ['FRT H/R','RR H/R','CTR H/R','3RD H/R'].includes(itemFilter);
+
+        let padSource = {};
+        let hrSource = {};
+
+        if (alc) {
+          const [pSnap, hSnap] = await Promise.all([
+            wantPad ? window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value') : Promise.resolve(null),
+            wantHr ? window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value') : Promise.resolve(null)
+          ]);
+          if (pSnap && pSnap.exists()) padSource[alc] = pSnap.val();
+          if (hSnap && hSnap.exists()) hrSource[alc] = hSnap.val();
+        } else {
+          if (wantPad) {
+            if (!cachedMasterPadAll) {
+              const cached = currentMasterMetaVersion ? await getMasterCacheItem('master_pad_alc') : null;
+              if (cached && cached.version === currentMasterMetaVersion && cached.data) {
+                cachedMasterPadAll = cached.data;
+              } else {
+                const snap = await window.fbRootRef.child('master_pad_alc').once('value');
+                cachedMasterPadAll = snap.val() || {};
+                if (currentMasterMetaVersion) {
+                  await setMasterCacheItem('master_pad_alc', { version: currentMasterMetaVersion, data: cachedMasterPadAll });
+                }
+              }
+            }
+            padSource = cachedMasterPadAll || {};
+          }
+          if (wantHr) {
+            if (!cachedMasterHrAll) {
+              const cached = currentMasterMetaVersion ? await getMasterCacheItem('master_hr_alc') : null;
+              if (cached && cached.version === currentMasterMetaVersion && cached.data) {
+                cachedMasterHrAll = cached.data;
+              } else {
+                const snap = await window.fbRootRef.child('master_hr_alc').once('value');
+                cachedMasterHrAll = snap.val() || {};
+                if (currentMasterMetaVersion) {
+                  await setMasterCacheItem('master_hr_alc', { version: currentMasterMetaVersion, data: cachedMasterHrAll });
+                }
+              }
+            }
+            hrSource = cachedMasterHrAll || {};
+          }
+        }
+
+        const res = buildMasterAlcExportRows(padSource, hrSource, carFilter, itemFilter, buildLiveAlcCarMap(), factoryFilter);
+        const rows = res.rows || [];
+        if (rows.length === 0) {
+          box.innerHTML = `<span class="text-slate-500 font-bold">선택한 조건에 해당하는 등록된 ALC 기준정보가 없습니다.</span>`;
           return;
         }
-        const fmt = (s, pt) => s ? (pt ? `${s} (${pt})` : s) : (pt || '');
-        const pairs = [
-          ['F/C LH', fmt(p.fc_l, p.fc_lp)], ['F/C RH', fmt(p.fc_r, p.fc_rp)],
-          ['F/B LH', fmt(p.fb_l, p.fb_lp)], ['F/B RH', fmt(p.fb_r, p.fb_rp)],
-          ['R/C LH', fmt(p.rc_l, p.rc_lp)], ['R/C RH', fmt(p.rc_r, p.rc_rp)],
-          ['R/B LH', fmt(p.rb_l, p.rb_lp)], ['R/B RH', fmt(p.rb_r, p.rb_rp)],
-          ['3/C LH', fmt(p['3c_l'], p['3c_lp'])], ['3/C RH', fmt(p['3c_r'], p['3c_rp'])],
-          ['3/B LH', fmt(p['3b_l'], p['3b_lp'])], ['3/B RH', fmt(p['3b_r'], p['3b_rp'])],
-          ['FRT H/R', fmt(h.frt, h.frt_p)], ['RR H/R', fmt(h.rr, h.rr_p)], ['CTR H/R', fmt(h.ctr, h.ctr_p)]
-        ].filter(([, v]) => v);
+
+        const shown = rows.slice(0, 300);
         box.innerHTML = `
-          <div class="font-extrabold text-slate-900 mb-2">ALC: <span class="font-mono-code text-blue-700">${alc}</span></div>
-          <div class="grid grid-cols-2 gap-1.5">
-            ${pairs.map(([k, v]) => `<div class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 flex justify-between gap-2"><span class="text-slate-500 font-bold">${k}</span><span class="font-extrabold text-slate-900 truncate">${v}</span></div>`).join('')}
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="font-extrabold text-slate-900">조회 결과: <span class="text-blue-700">${rows.length.toLocaleString()}건</span>${rows.length > 300 ? ' <span class="text-amber-700 text-[11px]">(화면에는 상위 300건만 표시)</span>' : ''}</span>
+            <span class="text-[11px] font-bold text-slate-400">로컬 캐시 연동 (재조회 시 트래픽 0)</span>
+          </div>
+          <div class="overflow-auto max-h-[300px] rounded-lg border border-slate-200 bg-white">
+            <table class="w-full text-[11px] border-collapse">
+              <thead class="sticky top-0 bg-slate-100 text-slate-700">
+                <tr>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">ALC</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-center font-extrabold">공장</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">차종</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">구분</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">품목</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-center font-extrabold">위치</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">품번</th>
+                  <th class="border-b border-slate-200 px-2.5 py-1.5 text-left font-extrabold">사양명</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${shown.map(r => `
+                  <tr class="hover:bg-slate-50 border-b border-slate-100">
+                    <td class="px-2.5 py-1.5 font-mono-code font-black text-blue-700">${escapeHtml(r.ALC)}</td>
+                    <td class="px-2.5 py-1.5 text-center font-bold">${escapeHtml(r.공장구분)}</td>
+                    <td class="px-2.5 py-1.5 font-bold">${escapeHtml(r.차종)}</td>
+                    <td class="px-2.5 py-1.5 text-slate-600">${escapeHtml(r.구분)}</td>
+                    <td class="px-2.5 py-1.5 font-bold">${escapeHtml(r.품목)}</td>
+                    <td class="px-2.5 py-1.5 text-center font-bold">${escapeHtml(r.위치)}</td>
+                    <td class="px-2.5 py-1.5 font-mono-code font-bold text-slate-800">${escapeHtml(r.품번)}</td>
+                    <td class="px-2.5 py-1.5 text-slate-700">${escapeHtml(r.사양명)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
           </div>
         `;
       } catch (e) {
-        box.innerHTML = `<span class="text-rose-600 font-bold">조회 오류: ${e.message || e}</span>`;
+        box.innerHTML = `<span class="text-rose-600 font-bold">조회 오류: ${escapeHtml(e.message || String(e))}</span>`;
       }
     }
 
