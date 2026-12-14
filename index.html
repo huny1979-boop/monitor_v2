@@ -1231,29 +1231,48 @@
 
       <!-- 조회 조건 바 -->
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 items-end text-xs">
           <div>
-            <label class="block font-extrabold text-slate-700 mb-1">서열일자 (필수)</label>
+            <label class="block font-extrabold text-slate-700 mb-1">서열일자</label>
             <input id="scan-hist-date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white" />
           </div>
           <div>
-            <label class="block font-extrabold text-slate-700 mb-1">오더시간 (슬롯)</label>
+            <label class="block font-extrabold text-slate-700 mb-1">오더시간</label>
             <select id="scan-hist-slot" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
-              <option value="ALL">전체 시간 (해당 일자)</option>
+              <option value="ALL">전체 시간</option>
             </select>
           </div>
           <div>
-            <label class="block font-extrabold text-slate-700 mb-1">라인 필터</label>
+            <label class="block font-extrabold text-slate-700 mb-1">라인필터</label>
             <select id="scan-hist-line" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
               <option value="ALL">전체 라인</option>
             </select>
           </div>
           <div>
+            <label class="block font-extrabold text-slate-700 mb-1">품목필터</label>
+            <select id="scan-hist-item" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
+              <option value="ALL">전체</option>
+              <option value="PAD_GROUP">시트패드</option>
+              <option value="HR_GROUP">헤드레스트</option>
+              <option value="F/C">F/C</option>
+              <option value="F/B">F/B</option>
+              <option value="R/C">R/C</option>
+              <option value="R/B">R/B</option>
+              <option value="3/C">3/C</option>
+              <option value="3/B">3/B</option>
+              <option value="FRT H/R">FRT H/R</option>
+              <option value="RR H/R">RR H/R</option>
+              <option value="+CTR H/R">+CTR H/R</option>
+              <option value="3RD H/R">3RD H/R</option>
+            </select>
+          </div>
+          <div>
             <label class="block font-extrabold text-slate-700 mb-1">구분</label>
             <select id="scan-hist-type" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
-              <option value="ALL">전체 (정상 + PASS)</option>
-              <option value="SCAN">정상 스캔만</option>
-              <option value="PASS">PASS 통과처리만</option>
+              <option value="ALL">전체</option>
+              <option value="NORMAL">정상</option>
+              <option value="PASS">PASS</option>
+              <option value="NG">NG</option>
             </select>
           </div>
           <div>
@@ -7030,23 +7049,19 @@
       if (dlBtn) dlBtn.classList.toggle('hidden', getCurrentUser().role !== 'ADMIN');
       if (dateEl && !dateEl.value) dateEl.value = TODAY_STR;
       if (slotEl && slotEl.options.length <= 1) {
-        (ALL_SLOTS || []).forEach(s => {
+        (SLOTS || []).forEach(s => {
           const opt = document.createElement('option');
-          opt.value = s;
-          opt.textContent = s;
+          opt.value = s.id;
+          opt.textContent = s.label || s.id;
           slotEl.appendChild(opt);
         });
         if (typeof activeSlot === 'string' && activeSlot) slotEl.value = activeSlot;
       }
       if (lineEl && lineEl.options.length <= 1) {
-        const lineNames = new Set();
-        (BASE_MATRIX_TEMPLATE || []).forEach(r => lineNames.add(r.line));
-        Object.values(window.LIVE_ORDERS || {}).forEach(dayMap => {
-          Object.values(dayMap || {}).forEach(slotObj => {
-            Object.keys((slotObj && slotObj.lines) || {}).forEach(ln => lineNames.add(ln));
-          });
-        });
-        Array.from(lineNames).sort().forEach(ln => {
+        const fixedLines = ['11라인', '12라인', '21라인', '21-3라인', '22라인', '22-3라인', '31라인', '32라인'];
+        const lineSet = new Set(fixedLines);
+        (LINE_CONFIGS || []).forEach(c => { if (c && c.line) lineSet.add(c.line); });
+        Array.from(lineSet).sort((a, b) => a.localeCompare(b, 'ko')).forEach(ln => {
           const opt = document.createElement('option');
           opt.value = ln;
           opt.textContent = ln;
@@ -7092,6 +7107,10 @@
         const pushRecs = (sKey, lKey, iKey, recs) => {
           Object.values(recs || {}).forEach(r => {
             if (!r || typeof r !== 'object') return;
+            const isPass = !!r.pass || r.scannedPart === 'PASS';
+            const expP = String(r.expectedPart || '').trim();
+            const scnP = String(r.scannedPart || '').trim();
+            const isNg = !!r.ng || String(r.status || '').toUpperCase() === 'NG' || (!isPass && expP && scnP && expP !== '-' && scnP !== '-' && expP !== scnP);
             rows.push({
               date: dateStr,
               slot: sKey,
@@ -7108,7 +7127,8 @@
               rawBarcode: r.rawBarcode || '-',
               scannedAt: r.scannedAt || '-',
               scannedBy: r.scannedBy || '-',
-              isPass: !!r.pass || r.scannedPart === 'PASS'
+              isPass,
+              isNg
             });
           });
         };
@@ -7135,14 +7155,28 @@
       }
     }
 
+    function matchScanHistoryItem(rowItem, filterVal) {
+      if (filterVal === 'ALL') return true;
+      const it = String(rowItem || '').toUpperCase().trim();
+      const padItems = ['F/C', 'F/B', 'R/C', 'R/B', '3/C', '3/B'];
+      if (filterVal === 'PAD_GROUP') return padItems.includes(it);
+      if (filterVal === 'HR_GROUP') return it.includes('H/R');
+      if (filterVal === 'RR H/R') return it === 'RR H/R' || it === 'RR+CTR H/R';
+      if (filterVal === '+CTR H/R') return it === '+CTR H/R' || it === 'RR+CTR H/R';
+      return it === filterVal.toUpperCase();
+    }
+
     function getFilteredScanHistoryRows() {
       const lineVal = (document.getElementById('scan-hist-line') || {}).value || 'ALL';
+      const itemVal = (document.getElementById('scan-hist-item') || {}).value || 'ALL';
       const typeVal = (document.getElementById('scan-hist-type') || {}).value || 'ALL';
       const qVal = String((document.getElementById('scan-hist-query') || {}).value || '').trim().toUpperCase();
       return currentScanHistRows.filter(r => {
         if (lineVal !== 'ALL' && r.line !== lineVal) return false;
+        if (!matchScanHistoryItem(r.item, itemVal)) return false;
         if (typeVal === 'PASS' && !r.isPass) return false;
-        if (typeVal === 'SCAN' && r.isPass) return false;
+        if (typeVal === 'NG' && !r.isNg) return false;
+        if (typeVal === 'NORMAL' && (r.isPass || r.isNg)) return false;
         if (qVal) {
           const hay = `${r.car} ${r.alc} ${r.orderNo} ${r.expectedPart} ${r.scannedPart} ${r.scannedBy} ${r.seqStr}`.toUpperCase();
           if (!hay.includes(qVal)) return false;
@@ -7157,9 +7191,10 @@
       if (!tbody) return;
       const filtered = getFilteredScanHistoryRows();
       const passCnt = filtered.filter(r => r.isPass).length;
-      const normalCnt = filtered.length - passCnt;
+      const ngCnt = filtered.filter(r => r.isNg).length;
+      const normalCnt = filtered.length - passCnt - ngCnt;
       if (sumEl && sumEl.firstElementChild) {
-        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 스캔 ${normalCnt.toLocaleString()}건 · PASS 통과 ${passCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 최신 500건만 표시됩니다.</span>' : ''}`;
+        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 최신 500건만 표시됩니다.</span>' : ''}`;
       }
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="13" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
