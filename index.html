@@ -1240,12 +1240,28 @@
             <label class="block font-extrabold text-slate-700 mb-1">오더시간</label>
             <select id="scan-hist-slot" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
               <option value="ALL">전체 시간</option>
+              <option value="00:10">1회차 00:10</option>
+              <option value="08:50">2회차 08:50</option>
+              <option value="10:50">3회차 10:50</option>
+              <option value="13:30">4회차 13:30</option>
+              <option value="15:30">5회차 15:30</option>
+              <option value="17:30">6회차 17:30</option>
+              <option value="19:30">7회차 19:30</option>
+              <option value="22:10">8회차 22:10</option>
             </select>
           </div>
           <div>
             <label class="block font-extrabold text-slate-700 mb-1">라인필터</label>
             <select id="scan-hist-line" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
               <option value="ALL">전체 라인</option>
+              <option value="11라인">11라인</option>
+              <option value="12라인">12라인</option>
+              <option value="21라인">21라인</option>
+              <option value="21-3라인">21-3라인</option>
+              <option value="22라인">22라인</option>
+              <option value="22-3라인">22-3라인</option>
+              <option value="31라인">31라인</option>
+              <option value="32라인">32라인</option>
             </select>
           </div>
           <div>
@@ -1261,8 +1277,7 @@
               <option value="3/C">3/C</option>
               <option value="3/B">3/B</option>
               <option value="FRT H/R">FRT H/R</option>
-              <option value="RR H/R">RR H/R</option>
-              <option value="+CTR H/R">+CTR H/R</option>
+              <option value="RR H/R+CTR H/R">RR H/R+CTR H/R</option>
               <option value="3RD H/R">3RD H/R</option>
             </select>
           </div>
@@ -1862,7 +1877,6 @@
           })
         };
       });
-      if (t === 'scan-history') initScanHistoryTab();
     }
 
     function refreshAllSlotsFromLive() {
@@ -3622,6 +3636,7 @@
             : 'w-full px-3.5 py-2.5 rounded-xl text-emerald-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-emerald-500/30 bg-emerald-500/10';
         }
       });
+      if (t === 'scan-history') initScanHistoryTab();
     }
 
     function initAuthSession() {
@@ -7161,8 +7176,7 @@
       const padItems = ['F/C', 'F/B', 'R/C', 'R/B', '3/C', '3/B'];
       if (filterVal === 'PAD_GROUP') return padItems.includes(it);
       if (filterVal === 'HR_GROUP') return it.includes('H/R');
-      if (filterVal === 'RR H/R') return it === 'RR H/R' || it === 'RR+CTR H/R';
-      if (filterVal === '+CTR H/R') return it === '+CTR H/R' || it === 'RR+CTR H/R';
+      if (filterVal === 'RR H/R+CTR H/R') return it === 'RR+CTR H/R' || it === 'RR H/R+CTR H/R' || it === 'RR H/R' || it === '+CTR H/R';
       return it === filterVal.toUpperCase();
     }
 
