@@ -293,8 +293,8 @@
   </div>
 
   <!-- 서열 2D 매트릭스 스캔 모달 -->
-  <div id="seq-scan-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-    <div class="w-full max-w-4xl max-h-[94dvh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+  <div id="seq-scan-modal" class="hidden fixed inset-0 z-[90] bg-slate-950 flex items-stretch justify-stretch p-0">
+    <div class="w-full h-[100dvh] bg-white flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
@@ -442,8 +442,8 @@
   </div>
 
   <!-- 헤드레스트 MES 그리드 스캔 모달 (H/REST 전용) -->
-  <div id="hr-scan-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-    <div class="w-full max-w-[1180px] max-h-[96dvh] bg-[#e8edf5] rounded-2xl shadow-2xl border-2 border-slate-400 flex flex-col overflow-hidden">
+  <div id="hr-scan-modal" class="hidden fixed inset-0 z-[90] bg-[#cfd7e3] flex items-stretch justify-stretch p-0">
+    <div class="w-full h-[100dvh] bg-[#e8edf5] flex flex-col overflow-hidden">
       <!-- 상단 MES 타이틀 바 -->
       <div class="bg-gradient-to-r from-[#1d4e9e] via-[#2b66c2] to-[#1d4e9e] text-white px-4 py-2.5 flex items-center justify-between gap-3 border-b-2 border-blue-900">
         <div class="flex items-center gap-2.5">
@@ -490,8 +490,8 @@
       </div>
 
       <!-- 중앙 배열 그리드 영역 -->
-      <div class="p-2.5 sm:p-3 overflow-y-auto flex-1 bg-[#cfd7e3]">
-        <div id="hr-scan-grid" class="grid gap-1.5"></div>
+      <div class="p-2 sm:p-3 overflow-hidden flex-1 bg-[#cfd7e3] flex flex-col">
+        <div id="hr-scan-grid" class="grid gap-1.5 sm:gap-2 flex-1 h-full"></div>
       </div>
 
       <!-- 스캔 입력 바 (스캐너 포커스 + 카메라 전환) -->
@@ -6576,6 +6576,7 @@
 
       const gridEl = document.getElementById('hr-scan-grid');
       gridEl.style.gridTemplateColumns = `repeat(${cfg.cols}, minmax(0, 1fr))`;
+      gridEl.style.gridTemplateRows = `repeat(${cfg.rows}, minmax(0, 1fr))`;
 
       const cellsHtml = [];
       for (let r = 0; r < cfg.rows; r++) {
@@ -6583,7 +6584,7 @@
           const stepIdx = pageStart + grid[r][c];
           const st = scanSteps[stepIdx];
           if (!st) {
-            cellsHtml.push('<div class="min-h-[68px] rounded border border-slate-400/80 bg-[#c4cad4] shadow-inner"></div>');
+            cellsHtml.push('<div class="h-full min-h-[54px] rounded border border-slate-400/80 bg-[#c4cad4] shadow-inner"></div>');
             continue;
           }
           const rec = scannedMap[st.key];
@@ -6603,10 +6604,10 @@
           }
 
           cellsHtml.push(`
-            <div class="min-h-[68px] rounded border px-1.5 py-1 flex flex-col items-center justify-center text-center leading-tight select-none ${cardCls}">
-              <div class="text-[11px] font-extrabold font-mono-code">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
-              <div class="text-[11px] font-black tracking-tight mt-0.5">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-              <div class="text-[10px] font-mono-code font-bold mt-0.5 truncate max-w-full">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
+            <div class="h-full min-h-[54px] rounded border px-1.5 py-1 flex flex-col items-center justify-center text-center leading-tight select-none ${cardCls}">
+              <div class="text-xs sm:text-sm font-extrabold font-mono-code">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
+              <div class="text-xs sm:text-sm font-black tracking-tight mt-0.5">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
+              <div class="text-[11px] sm:text-xs font-mono-code font-bold mt-0.5 truncate max-w-full">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
             </div>
           `);
         }
