@@ -307,46 +307,80 @@
     </div>
   </div>
 
-  <!-- 유동 파렛트 적입대수 입력 모달 (12라인 RR+CTR / 21라인 RR+CTR) -->
+  <!-- 유동 파렛트 적입대수 입력 모달 (12라인 RR+CTR / 21라인 RR+CTR, 1~3번 파렛트 개별 지정) -->
   <div id="hr-plt-cap-modal" class="hidden fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3">
         <div>
           <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">헤드레스트 PLT 적입 기준</span>
-          <h3 class="text-lg font-black text-slate-900 mt-1">한파렛트 적입대수 입력</h3>
-          <p class="text-xs font-bold text-slate-500 mt-0.5">유동 라인의 1PLT 적입 대수를 선택하거나 직접 입력하세요.</p>
+          <h3 class="text-lg font-black text-slate-900 mt-1">파렛트별 적입대수 입력 (1~3번 PLT)</h3>
+          <p class="text-xs font-bold text-slate-500 mt-0.5">1번·2번·3번 파렛트 적입대수를 각각 입력하면 해당 대수로 서열지가 분할 출력됩니다.</p>
         </div>
         <button type="button" onclick="closeHrPltCapModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="space-y-3">
-        <div id="hr-plt-cap-12-wrap" class="hidden p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+        <div id="hr-plt-cap-12-wrap" class="hidden p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
           <div class="flex items-center justify-between">
-            <label for="hr-plt-cap-12-input" class="text-xs font-black text-slate-800">12라인 RR+CTR 한파렛트 적입대수</label>
+            <span class="text-xs font-black text-slate-800">12라인 RR+CTR 파렛트별 적입대수</span>
             <span class="text-[11px] font-bold text-amber-700">권장 28~30대</span>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="setHrPltCapPreset(12, 28)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">28대</button>
-            <button type="button" onclick="setHrPltCapPreset(12, 29)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">29대</button>
-            <button type="button" onclick="setHrPltCapPreset(12, 30)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">30대</button>
-            <input id="hr-plt-cap-12-input" type="number" min="1" max="100" value="28" class="ml-auto w-24 px-3 py-1.5 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">1번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(12, 1, 28)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">28</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 1, 29)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">29</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 1, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <input id="hr-plt-cap-12-1" type="number" min="1" max="100" value="28" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">2번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(12, 2, 28)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">28</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 2, 29)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">29</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 2, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <input id="hr-plt-cap-12-2" type="number" min="1" max="100" value="28" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">3번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(12, 3, 28)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">28</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 3, 29)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">29</button>
+              <button type="button" onclick="setHrPltCapPreset(12, 3, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <input id="hr-plt-cap-12-3" type="number" min="1" max="100" value="28" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
           </div>
         </div>
-        <div id="hr-plt-cap-21-wrap" class="hidden p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+        <div id="hr-plt-cap-21-wrap" class="hidden p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
           <div class="flex items-center justify-between">
-            <label for="hr-plt-cap-21-input" class="text-xs font-black text-slate-800">21라인 RR+CTR 한파렛트 적입대수</label>
+            <span class="text-xs font-black text-slate-800">21라인 RR+CTR 파렛트별 적입대수</span>
             <span class="text-[11px] font-bold text-amber-700">권장 30~32대</span>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="setHrPltCapPreset(21, 30)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">30대</button>
-            <button type="button" onclick="setHrPltCapPreset(21, 31)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">31대</button>
-            <button type="button" onclick="setHrPltCapPreset(21, 32)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-xs font-extrabold text-slate-700">32대</button>
-            <input id="hr-plt-cap-21-input" type="number" min="1" max="100" value="30" class="ml-auto w-24 px-3 py-1.5 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">1번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(21, 1, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 1, 31)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">31</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 1, 32)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">32</button>
+              <input id="hr-plt-cap-21-1" type="number" min="1" max="100" value="30" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">2번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(21, 2, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 2, 31)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">31</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 2, 32)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">32</button>
+              <input id="hr-plt-cap-21-2" type="number" min="1" max="100" value="30" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-xs font-extrabold text-slate-700 shrink-0">3번 파렛트</span>
+              <button type="button" onclick="setHrPltCapPreset(21, 3, 30)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">30</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 3, 31)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">31</button>
+              <button type="button" onclick="setHrPltCapPreset(21, 3, 32)" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 text-[11px] font-extrabold text-slate-700">32</button>
+              <input id="hr-plt-cap-21-3" type="number" min="1" max="100" value="30" class="ml-auto w-20 px-2.5 py-1 rounded-xl border border-slate-300 text-sm font-mono-code font-black text-right focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
           </div>
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
         <button type="button" onclick="closeHrPltCapModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold">취소</button>
-        <button type="button" onclick="confirmHrPltCapModal()" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow">적용 후 실행</button>
+        <button type="button" onclick="confirmHrPltCapModal()" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow">적용 후 출력</button>
       </div>
     </div>
   </div>
@@ -5429,27 +5463,35 @@
       return null;
     }
 
-    function getSavedHrPltCap(flexKey) {
-      if (flexKey === '12_RRCTR') {
-        const v = Number(localStorage.getItem('SEOYON_HR_PLT_CAP_12_RRCTR') || 28);
-        return (Number.isFinite(v) && v >= 1) ? v : 28;
-      }
-      if (flexKey === '21_RRCTR') {
-        const v = Number(localStorage.getItem('SEOYON_HR_PLT_CAP_21_RRCTR') || 30);
-        return (Number.isFinite(v) && v >= 1) ? v : 30;
-      }
-      return null;
+    function getSavedHrPltCaps(flexKey) {
+      const defVal = flexKey === '12_RRCTR' ? 28 : 30;
+      const storageKey = flexKey === '12_RRCTR' ? 'SEOYON_HR_PLT_CAPS_12_RRCTR' : 'SEOYON_HR_PLT_CAPS_21_RRCTR';
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length === 3) {
+            return arr.map(v => (Number.isFinite(Number(v)) && Number(v) >= 1) ? Math.floor(Number(v)) : defVal);
+          }
+        }
+      } catch (_) {}
+      return [defVal, defVal, defVal];
     }
 
-    function getHrPalletLimit(lineName, itemName, customLimits = null) {
+    function getHrPalletLimit(lineName, itemName, customLimits = null, palletIndex = 0) {
       const l = String(lineName || '').trim();
       const u = String(itemName || '').toUpperCase();
       const flexKey = isFlexibleHrPalletItem(l, itemName);
-      if (flexKey && customLimits && Number(customLimits[flexKey]) > 0) {
-        return Math.floor(Number(customLimits[flexKey]));
-      }
       if (flexKey) {
-        return getSavedHrPltCap(flexKey);
+        const customVal = customLimits ? customLimits[flexKey] : null;
+        if (Array.isArray(customVal) && customVal.length > 0) {
+          const v = customVal[Math.min(palletIndex, customVal.length - 1)];
+          if (Number(v) > 0) return Math.floor(Number(v));
+        } else if (Number(customVal) > 0) {
+          return Math.floor(Number(customVal));
+        }
+        const saved = getSavedHrPltCaps(flexKey);
+        return saved[Math.min(palletIndex, saved.length - 1)];
       }
       const lineMap = HR_PACK_LIMITS[l];
       if (!lineMap) return null;
@@ -5463,12 +5505,16 @@
       hrPltCapCallback = onConfirm;
       const w12 = document.getElementById('hr-plt-cap-12-wrap');
       const w21 = document.getElementById('hr-plt-cap-21-wrap');
-      const i12 = document.getElementById('hr-plt-cap-12-input');
-      const i21 = document.getElementById('hr-plt-cap-21-input');
       if (w12) w12.classList.toggle('hidden', !need12);
       if (w21) w21.classList.toggle('hidden', !need21);
-      if (i12) i12.value = String(getSavedHrPltCap('12_RRCTR'));
-      if (i21) i21.value = String(getSavedHrPltCap('21_RRCTR'));
+      const c12 = getSavedHrPltCaps('12_RRCTR');
+      const c21 = getSavedHrPltCaps('21_RRCTR');
+      [1, 2, 3].forEach(p => {
+        const e12 = document.getElementById(`hr-plt-cap-12-${p}`);
+        const e21 = document.getElementById(`hr-plt-cap-21-${p}`);
+        if (e12) e12.value = String(c12[p - 1]);
+        if (e21) e21.value = String(c21[p - 1]);
+      });
       document.getElementById('hr-plt-cap-modal').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
@@ -5478,28 +5524,26 @@
       document.getElementById('hr-plt-cap-modal').classList.add('hidden');
     }
 
-    function setHrPltCapPreset(lineNo, val) {
-      const el = document.getElementById(lineNo === 12 ? 'hr-plt-cap-12-input' : 'hr-plt-cap-21-input');
+    function setHrPltCapPreset(lineNo, pltNo, val) {
+      const el = document.getElementById(`hr-plt-cap-${lineNo}-${pltNo}`);
       if (el) el.value = String(val);
     }
 
     function confirmHrPltCapModal() {
       const w12 = document.getElementById('hr-plt-cap-12-wrap');
       const w21 = document.getElementById('hr-plt-cap-21-wrap');
-      const i12 = document.getElementById('hr-plt-cap-12-input');
-      const i21 = document.getElementById('hr-plt-cap-21-input');
       const customLimits = {};
       if (w12 && !w12.classList.contains('hidden')) {
-        const v12 = Math.floor(Number(i12 ? i12.value : 0));
-        if (!Number.isFinite(v12) || v12 < 1) return alert('12라인 RR+CTR 한파렛트 적입대수를 1 이상으로 입력하세요.');
-        localStorage.setItem('SEOYON_HR_PLT_CAP_12_RRCTR', String(v12));
-        customLimits['12_RRCTR'] = v12;
+        const arr12 = [1, 2, 3].map(p => Math.floor(Number(document.getElementById(`hr-plt-cap-12-${p}`)?.value || 0)));
+        if (arr12.some(v => !Number.isFinite(v) || v < 1)) return alert('12라인 RR+CTR 1~3번 파렛트 적입대수를 모두 1 이상으로 입력하세요.');
+        localStorage.setItem('SEOYON_HR_PLT_CAPS_12_RRCTR', JSON.stringify(arr12));
+        customLimits['12_RRCTR'] = arr12;
       }
       if (w21 && !w21.classList.contains('hidden')) {
-        const v21 = Math.floor(Number(i21 ? i21.value : 0));
-        if (!Number.isFinite(v21) || v21 < 1) return alert('21라인 RR+CTR 한파렛트 적입대수를 1 이상으로 입력하세요.');
-        localStorage.setItem('SEOYON_HR_PLT_CAP_21_RRCTR', String(v21));
-        customLimits['21_RRCTR'] = v21;
+        const arr21 = [1, 2, 3].map(p => Math.floor(Number(document.getElementById(`hr-plt-cap-21-${p}`)?.value || 0)));
+        if (arr21.some(v => !Number.isFinite(v) || v < 1)) return alert('21라인 RR+CTR 1~3번 파렛트 적입대수를 모두 1 이상으로 입력하세요.');
+        localStorage.setItem('SEOYON_HR_PLT_CAPS_21_RRCTR', JSON.stringify(arr21));
+        customLimits['21_RRCTR'] = arr21;
       }
       const cb = hrPltCapCallback;
       closeHrPltCapModal();
@@ -5762,9 +5806,9 @@
       return { ok: !!hrCode, raw: cleaned, hrCode };
     }
 
-    // 헤드레스트 파렛트 플랜 (라인/품목별 1PLT 적입 대수 기준 자동 분할)
+    // 헤드레스트 파렛트 플랜 (라인/품목별 및 1·2·3번 파렛트 개별 적입대수 기준 자동 분할)
     function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, customLimits = null) {
-      const maxCap = getHrPalletLimit(lineName, itemName, customLimits);
+      const maxCap = getHrPalletLimit(lineName, itemName, customLimits, 0);
       const pallets = [];
       let runningCumQty = 0;
       let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0 };
@@ -5788,11 +5832,13 @@
 
         let remQty = qty;
         while (remQty > 0) {
-          if (maxCap && curPlt.qtySum >= maxCap && curPlt.rows.length > 0) {
+          let curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+          if (curMaxCap && curPlt.qtySum >= curMaxCap && curPlt.rows.length > 0) {
             pushCurPallet();
+            curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
           }
-          const avail = maxCap ? Math.max(0, maxCap - curPlt.qtySum) : remQty;
-          const takeQty = maxCap ? Math.min(remQty, Math.max(1, avail)) : remQty;
+          const avail = curMaxCap ? Math.max(0, curMaxCap - curPlt.qtySum) : remQty;
+          const takeQty = curMaxCap ? Math.min(remQty, Math.max(1, avail)) : remQty;
           curPlt.qtySum += takeQty;
           runningCumQty += takeQty;
           curPlt.cumQtyEnd = runningCumQty;
