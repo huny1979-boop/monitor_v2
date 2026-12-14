@@ -533,6 +533,10 @@
           <span class="flex items-center gap-2.5"><i data-lucide="qr-code" class="w-4 h-4 text-cyan-400"></i><span>서열 프로그램</span></span>
           <span id="nav-seq-badge" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px] font-black">OFF</span>
         </button>
+        <button type="button" onclick="switchTab('scan-history')" id="nav-scan-history" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="search" class="w-4 h-4 text-emerald-400"></i><span>스캔 이력 조회</span></span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black">전체</span>
+        </button>
         <!-- ADMIN / 권한자: MASTER DATA TAB -->
         <button type="button" onclick="switchTab('master')" id="nav-master" class="hidden w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10">
           <span class="flex items-center gap-2.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>기준정보 관리 (ALC)</span></span>
@@ -1209,6 +1213,96 @@
         </div>
       </div>
     </section>
+    <!-- TAB: SCAN HISTORY (전체 사용자 조회 / ADMIN 전용 엑셀 다운로드) -->
+    <section id="tab-scan-history" class="hidden flex-1 p-5 lg:p-7 max-w-[1400px] w-full mx-auto space-y-5 overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-black text-slate-900 flex items-center gap-2">
+            <i data-lucide="history" class="w-5 h-5 text-emerald-600"></i><span>서열 스캔 이력 조회</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">최근 14일 이내 스캔 이력을 일자·오더시간 단위로 조회합니다. (트래픽 절약을 위해 60초 로컬 캐시 적용)</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="scan-hist-download-btn" type="button" onclick="downloadFilteredScanHistoryExcel()" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="file-down" class="w-4 h-4"></i><span>조회 결과 엑셀 다운로드 (ADMIN)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 조회 조건 바 -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">서열일자 (필수)</label>
+            <input id="scan-hist-date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white" />
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">오더시간 (슬롯)</label>
+            <select id="scan-hist-slot" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
+              <option value="ALL">전체 시간 (해당 일자)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">라인 필터</label>
+            <select id="scan-hist-line" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
+              <option value="ALL">전체 라인</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">구분</label>
+            <select id="scan-hist-type" onchange="renderScanHistoryTable()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
+              <option value="ALL">전체 (정상 + PASS)</option>
+              <option value="SCAN">정상 스캔만</option>
+              <option value="PASS">PASS 통과처리만</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">검색 (ALC·품번·오더·작업자)</label>
+            <input id="scan-hist-query" type="text" oninput="renderScanHistoryTable()" placeholder="예: B6AC, 88110, 김서열" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="loadScanHistoryFromFirebase(false)" class="flex-1 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold flex items-center justify-center gap-1.5 shadow-sm">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i><span>조회</span>
+            </button>
+            <button type="button" onclick="loadScanHistoryFromFirebase(true)" title="캐시 무시하고 최신 데이터 다시 조회" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div id="scan-hist-summary" class="text-[11px] font-bold text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <span>서열일자와 오더시간을 선택한 뒤 <b>조회</b>를 누르세요. (다운로드는 관리자 전용입니다.)</span>
+          <span id="scan-hist-cache-badge" class="text-slate-400"></span>
+        </div>
+      </div>
+
+      <!-- 조회 결과 테이블 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto max-h-[65vh]">
+          <table class="w-full text-xs border-collapse">
+            <thead class="sticky top-0 bg-slate-100 text-slate-700 z-10 shadow-sm">
+              <tr>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">오더시간</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">라인</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">품목</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">시트오더번호</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-center font-extrabold">파렛트</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-center font-extrabold">순번</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">차종</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">ALC</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-center font-extrabold">구분</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">기준품번</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">스캔품번</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">스캔시각</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">작업자</th>
+              </tr>
+            </thead>
+            <tbody id="scan-hist-tbody">
+              <tr><td colspan="13" class="text-center py-10 text-slate-400 font-bold">조회 버튼을 눌러 스캔 이력을 불러오세요.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
 
@@ -1749,6 +1843,7 @@
           })
         };
       });
+      if (t === 'scan-history') initScanHistoryTab();
     }
 
     function refreshAllSlotsFromLive() {
@@ -3481,7 +3576,7 @@
       if (t === 'settings' && getCurrentUser().role !== 'ADMIN') return;
       if (t === 'master' && getCurrentUser().role !== 'ADMIN' && !hasPerm('canLookupAlc')) return;
       currentTab = t;
-      ['dashboard', 'logs', 'calendar', 'config', 'master', 'settings'].forEach(k => {
+      ['dashboard', 'logs', 'calendar', 'config', 'master', 'settings', 'scan-history'].forEach(k => {
         const tabEl = document.getElementById('tab-' + k);
         tabEl.classList.toggle('hidden', k !== t);
         if (k === 'dashboard') tabEl.classList.toggle('lg:flex', k === t);
@@ -3502,6 +3597,10 @@
             ? 'w-full px-3.5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
             : 'w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10';
           if (getCurrentUser().role !== 'ADMIN' && !hasPerm('canLookupAlc')) btn.classList.add('hidden');
+        } else if (k === 'scan-history') {
+          btn.className = k === t
+            ? 'w-full px-3.5 py-2.5 rounded-xl bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow'
+            : 'w-full px-3.5 py-2.5 rounded-xl text-emerald-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-emerald-500/30 bg-emerald-500/10';
         }
       });
     }
@@ -4944,11 +5043,14 @@
       const allowed = hasSeqProgramPermission();
       const active = isSeqProgramActive();
 
+      const isAdminUser = getCurrentUser().role === 'ADMIN';
+      if (xlsBtn) xlsBtn.classList.toggle('hidden', !isAdminUser);
+      const histDlBtn = document.getElementById('scan-hist-download-btn');
+      if (histDlBtn) histDlBtn.classList.toggle('hidden', !isAdminUser);
       if (!allowed) {
         btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-slate-500 font-bold text-sm flex items-center justify-between gap-2 border border-slate-800 bg-slate-900/40 cursor-not-allowed opacity-75';
         badge.textContent = 'OFF';
         badge.className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-500 text-[10px] font-black';
-        if (xlsBtn) xlsBtn.classList.add('hidden');
         return;
       }
 
@@ -4956,7 +5058,7 @@
         btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-cyan-200 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-400/60 bg-cyan-500/20 transition';
         badge.textContent = 'ON';
         badge.className = 'px-2 py-0.5 rounded bg-cyan-400 text-slate-950 text-[10px] font-black';
-        if (xlsBtn) xlsBtn.classList.remove('hidden');
+        if (xlsBtn) xlsBtn.classList.toggle('hidden', getCurrentUser().role !== 'ADMIN');
       } else {
         btn.className = 'w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition';
         badge.textContent = 'OFF';
@@ -6917,8 +7019,197 @@
       XLSX.writeFile(wb, fileName);
     }
 
+    const SCAN_HIST_CACHE = {};
+    let currentScanHistRows = [];
+
+    function initScanHistoryTab() {
+      const dateEl = document.getElementById('scan-hist-date');
+      const slotEl = document.getElementById('scan-hist-slot');
+      const lineEl = document.getElementById('scan-hist-line');
+      const dlBtn = document.getElementById('scan-hist-download-btn');
+      if (dlBtn) dlBtn.classList.toggle('hidden', getCurrentUser().role !== 'ADMIN');
+      if (dateEl && !dateEl.value) dateEl.value = TODAY_STR;
+      if (slotEl && slotEl.options.length <= 1) {
+        (ALL_SLOTS || []).forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          slotEl.appendChild(opt);
+        });
+        if (typeof activeSlot === 'string' && activeSlot) slotEl.value = activeSlot;
+      }
+      if (lineEl && lineEl.options.length <= 1) {
+        const lineNames = new Set();
+        (BASE_MATRIX_TEMPLATE || []).forEach(r => lineNames.add(r.line));
+        Object.values(window.LIVE_ORDERS || {}).forEach(dayMap => {
+          Object.values(dayMap || {}).forEach(slotObj => {
+            Object.keys((slotObj && slotObj.lines) || {}).forEach(ln => lineNames.add(ln));
+          });
+        });
+        Array.from(lineNames).sort().forEach(ln => {
+          const opt = document.createElement('option');
+          opt.value = ln;
+          opt.textContent = ln;
+          lineEl.appendChild(opt);
+        });
+      }
+      if (currentScanHistRows.length === 0) {
+        loadScanHistoryFromFirebase(false);
+      } else {
+        renderScanHistoryTable();
+      }
+    }
+
+    async function loadScanHistoryFromFirebase(forceRefresh = false) {
+      const dateEl = document.getElementById('scan-hist-date');
+      const slotEl = document.getElementById('scan-hist-slot');
+      const sumEl = document.getElementById('scan-hist-summary');
+      const cacheEl = document.getElementById('scan-hist-cache-badge');
+      const dateStr = (dateEl && dateEl.value) ? dateEl.value : TODAY_STR;
+      const slotStr = (slotEl && slotEl.value) ? slotEl.value : 'ALL';
+      const cacheKey = `${dateStr}|${slotStr}`;
+      const nowMs = Date.now();
+
+      if (!forceRefresh && SCAN_HIST_CACHE[cacheKey] && (nowMs - SCAN_HIST_CACHE[cacheKey].ts < 60000)) {
+        currentScanHistRows = SCAN_HIST_CACHE[cacheKey].rows;
+        if (cacheEl) cacheEl.textContent = '캐시 사용 (트래픽 0)';
+        renderScanHistoryTable();
+        return;
+      }
+
+      if (!window.fbRootRef) {
+        if (sumEl) sumEl.firstElementChild.innerHTML = '<span class="text-rose-600">Firebase 연결 후 조회할 수 있습니다.</span>';
+        return;
+      }
+
+      if (sumEl) sumEl.firstElementChild.textContent = `${dateStr} (${slotStr === 'ALL' ? '전체 시간' : slotStr}) 스캔 이력을 불러오는 중입니다...`;
+      try {
+        const subPath = slotStr === 'ALL' ? `seq_scans/${dateStr}` : `seq_scans/${dateStr}/${slotStr}`;
+        const snap = await window.fbRootRef.child(subPath).once('value');
+        const raw = snap.val() || {};
+        const rows = [];
+
+        const pushRecs = (sKey, lKey, iKey, recs) => {
+          Object.values(recs || {}).forEach(r => {
+            if (!r || typeof r !== 'object') return;
+            rows.push({
+              date: dateStr,
+              slot: sKey,
+              line: lKey,
+              item: iKey,
+              orderNo: r.orderNo || '-',
+              palletNo: r.palletNo || '-',
+              seqStr: r.seqStr || '-',
+              car: r.car || '-',
+              alc: r.alc || '-',
+              side: r.side || '-',
+              expectedPart: r.expectedPart || '-',
+              scannedPart: r.scannedPart || '-',
+              rawBarcode: r.rawBarcode || '-',
+              scannedAt: r.scannedAt || '-',
+              scannedBy: r.scannedBy || '-',
+              isPass: !!r.pass || r.scannedPart === 'PASS'
+            });
+          });
+        };
+
+        if (slotStr === 'ALL') {
+          Object.entries(raw).forEach(([sKey, lines]) => {
+            Object.entries(lines || {}).forEach(([lKey, items]) => {
+              Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(sKey, lKey, iKey, recs));
+            });
+          });
+        } else {
+          Object.entries(raw).forEach(([lKey, items]) => {
+            Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(slotStr, lKey, iKey, recs));
+          });
+        }
+
+        rows.sort((a, b) => String(b.scannedAt).localeCompare(String(a.scannedAt)));
+        SCAN_HIST_CACHE[cacheKey] = { ts: nowMs, rows };
+        currentScanHistRows = rows;
+        if (cacheEl) cacheEl.textContent = `조회 완료 (${new Date().toLocaleTimeString('ko-KR')})`;
+        renderScanHistoryTable();
+      } catch (err) {
+        if (sumEl) sumEl.firstElementChild.innerHTML = `<span class="text-rose-600">조회 오류: ${escapeHtml(err && err.message ? err.message : String(err))}</span>`;
+      }
+    }
+
+    function getFilteredScanHistoryRows() {
+      const lineVal = (document.getElementById('scan-hist-line') || {}).value || 'ALL';
+      const typeVal = (document.getElementById('scan-hist-type') || {}).value || 'ALL';
+      const qVal = String((document.getElementById('scan-hist-query') || {}).value || '').trim().toUpperCase();
+      return currentScanHistRows.filter(r => {
+        if (lineVal !== 'ALL' && r.line !== lineVal) return false;
+        if (typeVal === 'PASS' && !r.isPass) return false;
+        if (typeVal === 'SCAN' && r.isPass) return false;
+        if (qVal) {
+          const hay = `${r.car} ${r.alc} ${r.orderNo} ${r.expectedPart} ${r.scannedPart} ${r.scannedBy} ${r.seqStr}`.toUpperCase();
+          if (!hay.includes(qVal)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderScanHistoryTable() {
+      const tbody = document.getElementById('scan-hist-tbody');
+      const sumEl = document.getElementById('scan-hist-summary');
+      if (!tbody) return;
+      const filtered = getFilteredScanHistoryRows();
+      const passCnt = filtered.filter(r => r.isPass).length;
+      const normalCnt = filtered.length - passCnt;
+      if (sumEl && sumEl.firstElementChild) {
+        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 스캔 ${normalCnt.toLocaleString()}건 · PASS 통과 ${passCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 최신 500건만 표시됩니다.</span>' : ''}`;
+      }
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="13" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.slice(0, 500).map(r => `
+        <tr class="hover:bg-slate-50 border-b border-slate-100 ${r.isPass ? 'bg-amber-50/40' : ''}">
+          <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.slot)}</td>
+          <td class="px-3 py-2 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(r.line)}</td>
+          <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.item)}</td>
+          <td class="px-3 py-2 font-mono-code text-slate-700 whitespace-nowrap">${escapeHtml(r.orderNo)}</td>
+          <td class="px-3 py-2 text-center font-bold">${escapeHtml(r.palletNo)}</td>
+          <td class="px-3 py-2 text-center font-mono-code font-black text-blue-700">${escapeHtml(r.seqStr)}</td>
+          <td class="px-3 py-2 font-bold">${escapeHtml(r.car)}</td>
+          <td class="px-3 py-2 font-mono-code font-bold text-indigo-700">${escapeHtml(r.alc)}</td>
+          <td class="px-3 py-2 text-center font-bold">${escapeHtml(r.side)}</td>
+          <td class="px-3 py-2 font-mono-code text-slate-700 whitespace-nowrap">${escapeHtml(r.expectedPart)}</td>
+          <td class="px-3 py-2 font-mono-code font-bold whitespace-nowrap ${r.isPass ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(r.scannedPart)}</td>
+          <td class="px-3 py-2 font-mono-code text-slate-500 whitespace-nowrap">${escapeHtml(r.scannedAt)}</td>
+          <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.scannedBy)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function downloadFilteredScanHistoryExcel() {
+      if (getCurrentUser().role !== 'ADMIN') {
+        return alert('스캔 이력 엑셀 다운로드는 관리자(ADMIN) 계정만 가능합니다.');
+      }
+      if (typeof XLSX === 'undefined') return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
+      const filtered = getFilteredScanHistoryRows();
+      if (filtered.length === 0) return alert('다운로드할 스캔 이력이 없습니다.');
+      const rowsOut = filtered.map(r => ({
+        '서열일자': r.date, '오더시간': r.slot, '라인': r.line, '품목': r.item,
+        '시트오더번호': r.orderNo, '파렛트순번': r.palletNo, '시트오더순번': r.seqStr,
+        '차종': r.car, 'ALC': r.alc, '구분(LH/RH)': r.side,
+        '기준품번': r.expectedPart, '스캔품번': r.scannedPart,
+        '2D바코드원문': r.rawBarcode, '스캔시각': r.scannedAt, '작업자': r.scannedBy
+      }));
+      const ws = XLSX.utils.json_to_sheet(rowsOut);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '서열스캔이력');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      XLSX.writeFile(wb, `SEOYONCNF_스캔이력조회_${stamp}.xlsx`);
+    }
+
     // 스캔 데이터 엑셀 출력 (추후 양식 지정에 맞춰 쉽게 확장 가능)
     async function exportSeqScansToExcel(currentOnly = false) {
+      if (!currentOnly && getCurrentUser().role !== 'ADMIN') {
+        return alert('서열 스캔데이터 엑셀 다운로드는 관리자(ADMIN) 계정만 가능합니다.');
+      }
       if (typeof XLSX === 'undefined') return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
       if (!window.fbRootRef) return alert('Firebase 연결 후 사용할 수 있습니다.');
 
