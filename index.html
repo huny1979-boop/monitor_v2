@@ -2639,8 +2639,7 @@
               </label>
             </td>
           `;
-        }).join('') +
-        `<button type="button" onclick="toggleAutoSlotSwitch()" title="오더 시간 도달 시 다음 회차로 자동 전환" class="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition shrink-0 ${autoSlotEnabled ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-slate-200 text-slate-600 border-slate-300'}">자동전환 ${autoSlotEnabled ? 'ON' : 'OFF'}</button>`;
+        }).join('');
         return `
           <tr class="${u.id === currentUserId ? 'bg-blue-50/60' : 'hover:bg-slate-50'}">
             <td class="px-3 py-3">
@@ -3002,7 +3001,8 @@
               ${s.label}
             </button>
           `;
-        }).join('');
+        }).join('') +
+        `<button type="button" onclick="toggleAutoSlotSwitch()" title="오더 시간 도달 시 다음 회차로 자동 전환" class="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition shrink-0 ${autoSlotEnabled ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-slate-200 text-slate-600 border-slate-300'}">자동전환 ${autoSlotEnabled ? 'ON' : 'OFF'}</button>`;
 
       const dayText = activeDay === 'PREV_LATEST' ? '이전 라인별 최종 데이터 (전일 오더 없을 시 직전 가동 자동 매칭)'
         : (activeDay === 'PREV' ? `이전 미완료 (${activePrevDate} · ${activeSlot})` : `금일 ${TODAY_STR} · ${activeSlot} 회차`);
