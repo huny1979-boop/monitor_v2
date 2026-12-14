@@ -5725,13 +5725,13 @@
           break;
         }
       }
-      // 2) 제어문자 누락 시 정규식 추출 (예: VRFFYP89350GI110T261118...)
+      // 2) 제어문자 누락 시 정규식 추출 (예: VRFFYP89350GI110T261118..., 89D70-P9500, 898V1-P6300)
       if (!partNo) {
-        const m = cleaned.match(/P([0-9]{5}-?[A-Z0-9]{4,10})(?=T\d{6}|$)/);
+        const m = cleaned.match(/P([0-9][A-Z0-9]{4}-?[A-Z0-9]{4,10})(?=T\d{6}|$)/);
         if (m) partNo = m[1];
       }
       if (!partNo) {
-        const m2 = cleaned.match(/([0-9]{5}-?[A-Z0-9]{4,10})/);
+        const m2 = cleaned.match(/([0-9][A-Z0-9]{4}-?[A-Z0-9]{4,10})/);
         if (m2) partNo = m2[1];
       }
       const mainPart = partNo.replace(/-/g, '').trim();
@@ -6009,53 +6009,111 @@
         }).catch(() => {});
       }
 
-      // 스캔 단계 생성 (시트패드: LH->RH, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
-      // 22라인 시트패드(F/C, F/B, R/C, R/B)에서 차종 LX3는 2D 매트릭스 없음 -> 자동 PASS (22-3라인은 기존 유지)
+      // 스캔 단계 생성 (시트패드: LH->RH, 22-3라인: 파렛트 단위 LH 전체 후 RH 전체, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
+      // 22라인 시트패드(F/C, F/B, R/C, R/B)에서 차종 LX3는 2D 매트릭스 없음 -> 자동 PASS
       const is22PadLx3AutoPass = (carCode) => {
         return row.line === '22라인' && !isHrItem && String(carCode || '').trim().toUpperCase() === 'LX3';
       };
 
+      // 22-3라인 시트패드 모품목 -> 하위 자재(2D 매트릭스) 매핑 (모품목에 없는 품번은 자동 PASS)
+      const PAD_22_3_SUB_MAT_MAP = {
+        'HSD89A15P9550': '89D70-P9500',
+        'HSD89A25P9550': '89D75-P9500',
+        'HSD89A35P9550': '89D80-P9500',
+        'HSD89A45P9550': '89D80-P9500',
+        '89A15P6100': '898V1-P6300',
+        '89A25P6100': '898V1-P6300'
+      };
+      const is223PadRule = (row.line === '22-3라인' && !isHrItem);
+
+      const resolvePadStepRule = (plt, pr, unitIdx, side) => {
+        const rawPart = side === 'LH' ? pr.lhPart : pr.rhPart;
+        const specName = side === 'LH' ? pr.lhSpec : pr.rhSpec;
+        const parentMain = String(rawPart || '').replace(/-/g, '').toUpperCase();
+        if (is223PadRule) {
+          const subPart = PAD_22_3_SUB_MAT_MAP[parentMain] || '';
+          if (subPart) {
+            return {
+              key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_${side}`,
+              palletNo: plt.palletNo,
+              seqStr: pr.seqStr,
+              orderNo: pr.orderNo || it.orderNo || '',
+              car: pr.car,
+              alc: pr.alc,
+              unitIdx,
+              unitTotal: pr.qty,
+              side,
+              specName,
+              expectedPart: `${rawPart} → ${subPart}`,
+              expectedMain: subPart.replace(/-/g, '').toUpperCase(),
+              autoPass: false
+            };
+          }
+          return {
+            key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_${side}`,
+            palletNo: plt.palletNo,
+            seqStr: pr.seqStr,
+            orderNo: pr.orderNo || it.orderNo || '',
+            car: pr.car,
+            alc: pr.alc,
+            unitIdx,
+            unitTotal: pr.qty,
+            side,
+            specName,
+            expectedPart: rawPart || '-',
+            expectedMain: parentMain,
+            autoPass: true,
+            autoPassReason: 'NO_BOM'
+          };
+        }
+        return {
+          key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_${side}`,
+          palletNo: plt.palletNo,
+          seqStr: pr.seqStr,
+          orderNo: pr.orderNo || it.orderNo || '',
+          car: pr.car,
+          alc: pr.alc,
+          unitIdx,
+          unitTotal: pr.qty,
+          side,
+          specName,
+          expectedPart: rawPart,
+          expectedMain: parentMain,
+          autoPass: is22PadLx3AutoPass(pr.car),
+          autoPassReason: 'LX3'
+        };
+      };
+
       const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan, row.line) : [];
       if (!isHrItem) {
-        plan.pallets.forEach(plt => {
-          plt.rows.forEach(pr => {
-            const autoPass = is22PadLx3AutoPass(pr.car);
-            for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
-              scanSteps.push({
-                key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
-                palletNo: plt.palletNo,
-                seqStr: pr.seqStr,
-                orderNo: pr.orderNo || it.orderNo || '',
-                car: pr.car,
-                alc: pr.alc,
-                unitIdx,
-                unitTotal: pr.qty,
-                side: 'LH',
-                specName: pr.lhSpec,
-                expectedPart: pr.lhPart,
-                expectedMain: String(pr.lhPart || '').replace(/-/g, '').toUpperCase(),
-                autoPass
-              });
-              if (pr.rhPart && pr.rhPart !== '-') {
-                scanSteps.push({
-                  key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
-                  palletNo: plt.palletNo,
-                  seqStr: pr.seqStr,
-                  orderNo: pr.orderNo || it.orderNo || '',
-                  car: pr.car,
-                  alc: pr.alc,
-                  unitIdx,
-                  unitTotal: pr.qty,
-                  side: 'RH',
-                  specName: pr.rhSpec,
-                  expectedPart: pr.rhPart,
-                  expectedMain: String(pr.rhPart || '').replace(/-/g, '').toUpperCase(),
-                  autoPass
-                });
+        if (is223PadRule) {
+          // 22-3라인: 파렛트 단위로 LH 전체 우선 스캔 후 RH 전체 스캔
+          plan.pallets.forEach(plt => {
+            plt.rows.forEach(pr => {
+              for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
+                scanSteps.push(resolvePadStepRule(plt, pr, unitIdx, 'LH'));
               }
-            }
+            });
+            plt.rows.forEach(pr => {
+              if (pr.rhPart && pr.rhPart !== '-') {
+                for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
+                  scanSteps.push(resolvePadStepRule(plt, pr, unitIdx, 'RH'));
+                }
+              }
+            });
           });
-        });
+        } else {
+          plan.pallets.forEach(plt => {
+            plt.rows.forEach(pr => {
+              for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
+                scanSteps.push(resolvePadStepRule(plt, pr, unitIdx, 'LH'));
+                if (pr.rhPart && pr.rhPart !== '-') {
+                  scanSteps.push(resolvePadStepRule(plt, pr, unitIdx, 'RH'));
+                }
+              }
+            });
+          });
+        }
       }
 
       // 기존 저장된 스캔 이력 불러오기
@@ -6067,10 +6125,11 @@
         } catch (_) {}
       }
 
-      // 22라인 시트패드 LX3 자동 PASS 적용
+      // 자동 PASS 적용 (22라인 LX3 / 22-3라인 모품목 외 품번)
       const autoPatch = {};
       scanSteps.forEach(st => {
         if (st.autoPass && !scannedMap[st.key]) {
+          const isNoBom = st.autoPassReason === 'NO_BOM';
           const rec = {
             key: st.key,
             palletNo: st.palletNo,
@@ -6080,12 +6139,12 @@
             alc: st.alc,
             side: st.side,
             expectedPart: st.expectedPart,
-            scannedPart: 'AUTO_PASS(LX3)',
-            rawBarcode: 'AUTO_PASS_LX3',
+            scannedPart: isNoBom ? 'AUTO_PASS(모품목외)' : 'AUTO_PASS(LX3)',
+            rawBarcode: isNoBom ? 'AUTO_PASS_NO_BOM' : 'AUTO_PASS_LX3',
             pass: true,
             autoPass: true,
             scannedAt: nowTimeStr(),
-            scannedBy: '자동PASS(LX3)'
+            scannedBy: isNoBom ? '자동PASS(모품목외)' : '자동PASS(LX3)'
           };
           scannedMap[st.key] = rec;
           autoPatch[safeFbKey(st.key)] = rec;
@@ -7083,7 +7142,7 @@
         if (rec) {
           if (rec.pass) {
             cellBg = 'bg-amber-50';
-            const passLabel = rec.autoPass ? '자동 PASS (LX3)' : `PASS · ${rec.scannedAt || ''}`;
+            const passLabel = rec.autoPass ? (rec.scannedBy === '자동PASS(모품목외)' ? '자동 PASS (모품목 외)' : '자동 PASS (LX3)') : `PASS · ${rec.scannedAt || ''}`;
             statusHtml = `<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[11px] font-black">${escapeHtml(passLabel)}</span>`;
           } else {
             cellBg = 'bg-emerald-50';
