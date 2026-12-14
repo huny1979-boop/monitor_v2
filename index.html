@@ -1184,6 +1184,29 @@
           </table>
         </div>
       </div>
+
+      <!-- 수집기 원격 제어 카드 (ADMIN 전용 · 모바일/웹) -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="smartphone" class="w-4 h-4 text-emerald-600"></i><span>수집기 원격 제어 (모바일 · PC 관리자 전용)</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">현장에서 3분 자동 수집이 해제되었거나 수집기 재시작이 필요할 때 스마트폰·외부 PC에서 Firebase로 즉시 명령을 보냅니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="sendCollectorCommand('AUTO_ON')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>자동수집 강제 ON</span>
+            </button>
+            <button type="button" onclick="sendCollectorCommand('RESTART')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i><span>수집기 재시작</span>
+            </button>
+          </div>
+        </div>
+        <div id="remote-collector-cmd-status" class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600">
+          아직 전송된 원격 명령이 없습니다. (수집기 실행 중에는 10초 이내 자동 수신되며, 완전 종료 시 작업 스케줄러가 최대 5분 내 재실행합니다.)
+        </div>
+      </div>
     </section>
   </main>
 
@@ -4587,6 +4610,48 @@
       alert('시스템 설정이 저장되었습니다.');
     }
 
+    function renderRemoteCollectorCmdStatus(cmdObj) {
+      const el = document.getElementById('remote-collector-cmd-status');
+      if (!el) return;
+      if (!cmdObj || !cmdObj.cmd) {
+        el.innerHTML = '아직 전송된 원격 명령이 없습니다. (수집기 실행 중에는 10초 이내 자동 수신되며, 완전 종료 시 작업 스케줄러가 최대 5분 내 재실행합니다.)';
+        return;
+      }
+      const label = cmdObj.cmd === 'AUTO_ON' ? '자동수집 강제 ON' : (cmdObj.cmd === 'RESTART' ? '수집기 재시작' : cmdObj.cmd);
+      const ackBadge = cmdObj.ackAt
+        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-extrabold ml-1">수신 완료 (${escapeHtml(cmdObj.ackAt)})</span>`
+        : `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-extrabold ml-1">수집기 대기 중 (최대 10초)</span>`;
+      el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div>최근 명령: <b class="text-slate-900">${escapeHtml(label)}</b> ${ackBadge}</div><span class="text-[11px] text-slate-500">요청 시각: ${escapeHtml(cmdObj.requestedAt || '-')}</span></div>`;
+    }
+
+    function sendCollectorCommand(cmdType) {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('수집기 원격 제어는 관리자(ADMIN) 계정만 가능합니다.');
+        return;
+      }
+      if (!window.fbRootRef) {
+        alert('Firebase 연결 후 사용 가능합니다.');
+        return;
+      }
+      const label = cmdType === 'AUTO_ON' ? '자동수집 강제 ON' : '수집기 재시작';
+      if (!confirm(`수집기 PC로 [${label}] 원격 명령을 전송하시겠습니까?`)) return;
+      const nowTxt = nowFullStr();
+      const payload = {
+        cmd: cmdType,
+        id: 'cmd_' + Date.now(),
+        requestedAt: nowTxt,
+        requestedBy: getCurrentUser().id || 'ADMIN',
+        ackAt: ''
+      };
+      window.fbRootRef.child('settings/collector_command').set(payload).then(() => {
+        renderRemoteCollectorCmdStatus(payload);
+        addAuditLog('원격제어', `ADMIN이 [${label}] 명령 전송`);
+        alert(`[${label}] 명령을 전송했습니다. 수집기가 켜져 있으면 10초 이내에 적용됩니다.`);
+      }).catch(err => {
+        alert('원격 명령 전송 실패: ' + (err && err.message ? err.message : err));
+      });
+    }
+
     (function initStage2Firebase() {
       const cfg = window.SEOYON_FIREBASE_CONFIG;
       const banner = document.getElementById('fb-mode-banner');
@@ -4685,6 +4750,9 @@
               shipLimitMin = Number(s.shipLimitMin);
               const el = document.getElementById('cfg-ship-limit');
               if (el) el.value = shipLimitMin;
+            }
+            if (s.collector_command) {
+              renderRemoteCollectorCmdStatus(s.collector_command);
             }
             if (s.alarmAutoStopSec) {
               remainingSec = Number(s.alarmAutoStopSec);
