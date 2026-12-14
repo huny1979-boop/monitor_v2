@@ -5530,7 +5530,7 @@
     // 헤드레스트 서열 스캔 단계 생성
     // - FRT / 3RD: U/S 2는 동일 품번 2회 스캔, U/S 1(또는 2품번 분리)은 LH -> RH 스캔
     // - RR+CTR: RR -> RR -> CTR 순 (CTR H/R 없는 사양은 CTR 생략)
-    function buildHrScanSteps(itemName, plan) {
+    function buildHrScanSteps(itemName, plan, lineName) {
       const steps = [];
       const uName = String(itemName || '').toUpperCase();
       const isRrCtr = uName.includes('RR+CTR') || (uName.includes('RR') && !uName.includes('3RD'));
@@ -5540,6 +5540,10 @@
         plt.rows.forEach(pr => {
           const m = pr.master || {};
           const info = pr.info || {};
+          const is22Lx32d = String(lineName || '').trim() === '22라인' && String(pr.car || '').trim().toUpperCase() === 'LX3';
+          const toHrCode = (partNo, pos) => is22Lx32d
+            ? String(partNo || '').trim().toUpperCase().replace(/^HSD/, '').replace(/-/g, '')
+            : transformHrPartForScan(partNo, pos);
           for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
             if (isRrCtr) {
               const rrParts = splitHrParts(info.rrPart);
@@ -5547,15 +5551,15 @@
               if (rrParts.length > 0) {
                 const rr1 = rrParts[0];
                 const rr2 = rrParts[1] || rrParts[0];
-                const rr1Code = transformHrPartForScan(rr1, 'RR');
-                const rr2Code = transformHrPartForScan(rr2, 'RR');
+                const rr1Code = toHrCode(rr1, 'RR');
+                const rr2Code = toHrCode(rr2, 'RR');
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RR1`,
                   palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RR (1/2)',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr1} -> ${rr1Code}`,
-                  expectedMain: rr1Code
+                  expectedMain: rr1Code, use2dRule: is22Lx32d
                 });
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RR2`,
@@ -5563,19 +5567,19 @@
                   unitIdx, unitTotal: pr.qty, side: 'RR (2/2)',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr2} -> ${rr2Code}`,
-                  expectedMain: rr2Code
+                  expectedMain: rr2Code, use2dRule: is22Lx32d
                 });
               }
               if (ctrParts.length > 0) {
                 const ctr1 = ctrParts[0];
-                const ctrCode = transformHrPartForScan(ctr1, 'CTR');
+                const ctrCode = toHrCode(ctr1, 'CTR');
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_CTR`,
                   palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'CTR',
                   specName: info.ctrSpec || '-',
                   expectedPart: `${ctr1} -> ${ctrCode}`,
-                  expectedMain: ctrCode
+                  expectedMain: ctrCode, use2dRule: is22Lx32d
                 });
               }
             } else {
@@ -5586,15 +5590,15 @@
               const usVal = Number((is3rd ? m.trd_us : m.frt_us) || 0);
               const parts = splitHrParts(rawPart);
               if (parts.length >= 2) {
-                const lhCode = transformHrPartForScan(parts[0], pos);
-                const rhCode = transformHrPartForScan(parts[1], pos);
+                const lhCode = toHrCode(parts[0], pos);
+                const rhCode = toHrCode(parts[1], pos);
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_LH`,
                   palletNo: 1, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'LH',
                   specName: rawSpec || '-',
                   expectedPart: `${parts[0]} -> ${lhCode}`,
-                  expectedMain: lhCode
+                  expectedMain: lhCode, use2dRule: is22Lx32d
                 });
                 steps.push({
                   key: `P1_S${pr.seqStr}_U${unitIdx}_RH`,
@@ -5602,10 +5606,10 @@
                   unitIdx, unitTotal: pr.qty, side: 'RH',
                   specName: rawSpec || '-',
                   expectedPart: `${parts[1]} -> ${rhCode}`,
-                  expectedMain: rhCode
+                  expectedMain: rhCode, use2dRule: is22Lx32d
                 });
               } else if (parts.length === 1) {
-                const code = transformHrPartForScan(parts[0], pos);
+                const code = toHrCode(parts[0], pos);
                 if (usVal === 1) {
                   steps.push({
                     key: `P1_S${pr.seqStr}_U${unitIdx}_1`,
@@ -5613,7 +5617,7 @@
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1EA)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
-                    expectedMain: code
+                    expectedMain: code, use2dRule: is22Lx32d
                   });
                 } else {
                   steps.push({
@@ -5622,7 +5626,7 @@
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1/2)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
-                    expectedMain: code
+                    expectedMain: code, use2dRule: is22Lx32d
                   });
                   steps.push({
                     key: `P1_S${pr.seqStr}_U${unitIdx}_2`,
@@ -5630,7 +5634,7 @@
                     unitIdx, unitTotal: pr.qty, side: `${pos} (2/2)`,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
-                    expectedMain: code
+                    expectedMain: code, use2dRule: is22Lx32d
                   });
                 }
               }
@@ -5704,7 +5708,7 @@
         return row.line === '22라인' && !isHrItem && String(carCode || '').trim().toUpperCase() === 'LX3';
       };
 
-      const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan) : [];
+      const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan, row.line) : [];
       if (!isHrItem) {
         plan.pallets.forEach(plt => {
           plt.rows.forEach(pr => {
@@ -6732,13 +6736,18 @@
       }
 
       const isHrItem = it.type === 'HR';
-      const parsed = isHrItem ? parseHrScanBarcode(raw) : parseHk2dBarcode(raw);
-      const scannedCode = isHrItem ? parsed.hrCode : parsed.mainPart;
+      const use2dRule = !isHrItem || !!nextStep.use2dRule;
+      const parsed = use2dRule ? parseHk2dBarcode(raw) : parseHrScanBarcode(raw);
+      const compactRaw = normalizeScannerInput(raw).toUpperCase().replace(/[\x1d\x1e\x04\r\n\s-]+/g, '');
+      let scannedCode = use2dRule ? parsed.mainPart : parsed.hrCode;
+      if (nextStep.use2dRule && nextStep.expectedMain && compactRaw.includes(nextStep.expectedMain)) {
+        scannedCode = nextStep.expectedMain;
+      }
 
-      if (!parsed.ok || !scannedCode) {
-        fb.textContent = isHrItem
-          ? `인식 오류: 헤드레스트 9자리 코드 추출 실패 (${raw.slice(0, 24)})`
-          : `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`;
+      if (!scannedCode) {
+        fb.textContent = use2dRule
+          ? `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`
+          : `인식 오류: 헤드레스트 9자리 코드 추출 실패 (${raw.slice(0, 24)})`;
         fb.className = 'text-xs font-black text-rose-600';
         return;
       }
@@ -6767,7 +6776,7 @@
         alc: nextStep.alc,
         side: nextStep.side,
         expectedPart: nextStep.expectedPart,
-        scannedPart: isHrItem ? scannedCode : (parsed.partNo || scannedCode),
+        scannedPart: use2dRule ? (nextStep.use2dRule ? scannedCode : (parsed.partNo || scannedCode)) : scannedCode,
         rawBarcode: parsed.raw,
         scannedAt: nowFullStr(),
         scannedBy: actor
