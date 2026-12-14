@@ -7122,10 +7122,8 @@
         const pushRecs = (sKey, lKey, iKey, recs) => {
           Object.values(recs || {}).forEach(r => {
             if (!r || typeof r !== 'object') return;
-            const isPass = !!r.pass || r.scannedPart === 'PASS';
-            const expP = String(r.expectedPart || '').trim();
-            const scnP = String(r.scannedPart || '').trim();
-            const isNg = !!r.ng || String(r.status || '').toUpperCase() === 'NG' || (!isPass && expP && scnP && expP !== '-' && scnP !== '-' && expP !== scnP);
+            const isPass = !!r.pass || !!r.autoPass || String(r.scannedPart || '').toUpperCase().includes('PASS');
+            const isNg = !!r.ng || String(r.status || '').toUpperCase() === 'NG';
             rows.push({
               date: dateStr,
               slot: sKey,
