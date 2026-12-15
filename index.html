@@ -44,12 +44,14 @@
         position: relative;
         width: 100%;
         min-height: 186mm;
-        padding: 3mm 0;
+        padding: 2mm 0;
         box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
         page-break-after: always;
         break-after: page;
         background: #ffffff;
-        color: #111827;
+        color: #000000;
         font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
       }
       .seq-sheet-page:last-child { page-break-after: auto; break-after: auto; }
@@ -59,48 +61,77 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 150pt;
+        font-size: 140pt;
         line-height: 1;
         white-space: nowrap;
         font-weight: 900;
-        color: rgba(15, 23, 42, 0.28);
+        color: rgba(15, 23, 42, 0.14);
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
         letter-spacing: 0.04em;
         pointer-events: none;
-        z-index: 10;
+        z-index: 1;
         user-select: none;
       }
-      .seq-sheet-content { position: relative; z-index: 2; padding-right: 1px; box-sizing: border-box; }
-      .seq-sheet-table { width: calc(100% - 1px); border-collapse: collapse; border: 1.2px solid #334155; margin-top: 2.5mm; font-size: 10pt; }
+      .seq-sheet-content {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding-right: 1px;
+        box-sizing: border-box;
+      }
+      .seq-sheet-table {
+        width: calc(100% - 1px);
+        border-collapse: collapse;
+        border: 1.8px solid #000000;
+        margin-top: 3mm;
+        font-size: 12pt;
+        line-height: 1.25;
+        color: #000000;
+      }
       .seq-sheet-table th, .seq-sheet-table td {
-        border: 1px solid #334155;
-        padding: 1.8mm 2mm;
+        border: 1px solid #1e293b;
+        padding: 2.2mm 2.2mm;
         text-align: center;
-        background: rgba(255,255,255,0.85);
+        background: rgba(255, 255, 255, 0.80);
+        color: #000000;
+      }
+      .seq-sheet-table tbody tr:nth-child(even) td {
+        background: rgba(241, 245, 249, 0.78);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .seq-sheet-table td { font-weight: 700; }
+      .seq-sheet-table thead { display: table-header-group; }
+      .seq-sheet-table tr { page-break-inside: avoid; break-inside: avoid; }
+      .seq-sheet-table th {
+        background: #dbe3ee !important;
+        color: #000000 !important;
+        font-size: 11.5pt;
+        font-weight: 900;
+        padding: 2.2mm 2mm;
+        border-bottom: 1.8px solid #000000;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
       .seq-sheet-page.seq-sheet-a4 {
         min-height: 0;
         height: 281mm;
         max-height: 281mm;
-        padding: 0;
+        padding: 2mm 0;
         overflow: hidden;
         break-inside: avoid;
         page-break-inside: avoid;
       }
-      .seq-sheet-a4 .seq-sheet-table { margin-top: 1.5mm; font-size: 9pt; line-height: 1.15; }
-      .seq-sheet-a4 .seq-sheet-table th, .seq-sheet-a4 .seq-sheet-table td { padding: 1.1mm 1.5mm; }
-      .seq-sheet-a4.seq-dense-md .seq-sheet-table { font-size: 8.2pt; line-height: 1.1; }
-      .seq-sheet-a4.seq-dense-md .seq-sheet-table th, .seq-sheet-a4.seq-dense-md .seq-sheet-table td { padding: 0.75mm 1.3mm; }
-      .seq-sheet-a4.seq-dense-lg .seq-sheet-table { font-size: 7.5pt; line-height: 1.05; }
-      .seq-sheet-a4.seq-dense-lg .seq-sheet-table th, .seq-sheet-a4.seq-dense-lg .seq-sheet-table td { padding: 0.45mm 1.2mm; }
-      .seq-sheet-table thead { display: table-header-group; }
-      .seq-sheet-table tr { page-break-inside: avoid; break-inside: avoid; }
-      .seq-sheet-table th { background: #e2e8f0 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .seq-sheet-page.seq-sheet-a4 { min-height: 270mm; padding: 3mm 0; }
-      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table { font-size: 9.5pt; }
-      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table th,
-      .seq-sheet-page.seq-sheet-a4 .seq-sheet-table td { padding: 1.5mm 1.8mm; }
+      .seq-sheet-a4 .seq-sheet-table { margin-top: 2mm; font-size: 10.5pt; line-height: 1.2; }
+      .seq-sheet-a4 .seq-sheet-table th { font-size: 10pt; padding: 1.5mm 1.5mm; }
+      .seq-sheet-a4 .seq-sheet-table td { padding: 1.4mm 1.5mm; }
+      .seq-sheet-a4.seq-dense-md .seq-sheet-table { font-size: 9pt; line-height: 1.12; }
+      .seq-sheet-a4.seq-dense-md .seq-sheet-table th, .seq-sheet-a4.seq-dense-md .seq-sheet-table td { padding: 0.85mm 1.3mm; }
+      .seq-sheet-a4.seq-dense-lg .seq-sheet-table { font-size: 8pt; line-height: 1.06; }
+      .seq-sheet-a4.seq-dense-lg .seq-sheet-table th, .seq-sheet-a4.seq-dense-lg .seq-sheet-table td { padding: 0.5mm 1.2mm; }
     }
   </style>
   <style id="seq-page-size-style">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -6317,13 +6348,13 @@
             </tr>`;
           rowsHtml = plt.rows.map(r => `
             <tr>
-              <td style="font-family:monospace; font-weight:700;">${r.seq}</td>
-              <td>${r.car}</td>
-              <td style="font-weight:800;">${r.alc}</td>
-              <td style="font-weight:700;">${r.qty}</td>
-              <td style="font-weight:700;">${r.cumQty}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${r.lhSpec}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${r.rhSpec}</td>
+              <td style="font-family:monospace; font-weight:900; font-size:1.05em;">${r.seq}</td>
+              <td style="font-weight:800;">${r.car}</td>
+              <td style="font-weight:900; font-size:1.05em;">${r.alc}</td>
+              <td style="font-weight:900; font-size:1.05em;">${r.qty}</td>
+              <td style="font-weight:900; font-size:1.05em;">${r.cumQty}</td>
+              <td style="text-align:left; padding-left:3mm; font-weight:800;">${r.lhSpec}</td>
+              <td style="text-align:left; padding-left:3mm; font-weight:800;">${r.rhSpec}</td>
             </tr>
           `).join('');
         }
@@ -6331,24 +6362,24 @@
         const watermarkHtml = isHrItem ? '' : `<div class="seq-watermark">${wmText}</div>`;
         const rowCnt = (plt.rows || []).length;
         const denseCls = useA4Portrait ? (rowCnt >= 34 ? 'seq-dense-lg' : (rowCnt >= 24 ? 'seq-dense-md' : '')) : '';
-        const titleFs = useA4Portrait ? '16pt' : '20pt';
-        const infoMt = useA4Portrait ? '1.5mm' : '3mm';
-        const infoFs = useA4Portrait ? '9.5pt' : '10.5pt';
-        const bigInfoFs = useA4Portrait ? '11.5pt' : '13.5pt';
-        const dmSize = useA4Portrait ? '18mm' : '22mm';
+        const titleFs = useA4Portrait ? '19pt' : '24pt';
+        const infoMt = useA4Portrait ? '2mm' : '3.5mm';
+        const infoFs = useA4Portrait ? '10.5pt' : '12pt';
+        const bigInfoFs = useA4Portrait ? '12.5pt' : '14.5pt';
+        const dmSize = useA4Portrait ? '19mm' : '23mm';
         return `
           <div class="seq-sheet-page ${useA4Portrait ? 'seq-sheet-a4' : ''} ${denseCls}">
             ${watermarkHtml}
             <div class="seq-sheet-content">
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="flex:1; padding-top:0.5mm;">
-                  <div style="text-align:center; font-size:${titleFs}; font-weight:900; letter-spacing:0.02em;">${sheetHeaderTitle}</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1mm 6mm; margin-top:${infoMt}; font-size:${infoFs}; padding:0 1mm; align-items:baseline;">
-                    <div><span style="font-weight:700;">수주번호 :</span> <span style="font-family:monospace; font-weight:700;">${it.orderNo}</span></div>
-                    <div><span style="font-weight:700;">서열일자 :</span> <span style="font-family:monospace; font-weight:700;">${dateStr}</span></div>
-                    <div style="font-size:${bigInfoFs}; font-weight:900; color:#0f172a;"><span>납품라인 :</span> <span>${row.line}</span></div>
-                    <div><span style="font-weight:700;">PLT 수량 :</span> <span style="font-weight:800;">${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
-                    <div style="font-size:${bigInfoFs}; font-weight:900; color:#0f172a;"><span>오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
+                  <div style="text-align:center; font-size:${titleFs}; font-weight:900; color:#000000; letter-spacing:-0.01em;">${sheetHeaderTitle}</div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2mm 8mm; margin-top:${infoMt}; font-size:${infoFs}; color:#000000; padding:0 1mm; align-items:baseline;">
+                    <div><span style="font-weight:800; color:#334155;">수주번호 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${it.orderNo}</span></div>
+                    <div><span style="font-weight:800; color:#334155;">서열일자 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${dateStr}</span></div>
+                    <div style="font-size:${bigInfoFs}; font-weight:900; color:#000000;"><span style="color:#334155;">납품라인 :</span> <span>${row.line}</span></div>
+                    <div style="font-size:${bigInfoFs}; font-weight:900; color:#000000;"><span style="color:#334155;">PLT 수량 :</span> <span>${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                    <div style="font-size:${bigInfoFs}; font-weight:900; color:#000000;"><span style="color:#334155;">오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
                     <div></div>
                   </div>
                 </div>
@@ -6362,7 +6393,7 @@
                 <tbody>${rowsHtml}</tbody>
               </table>
 
-              <div style="margin-top:${useA4Portrait ? '1.5mm' : '4mm'}; text-align:right; font-size:9pt; font-weight:800;">
+              <div style="margin-top:auto; padding-top:${useA4Portrait ? '2mm' : '4mm'}; text-align:right; font-size:10.5pt; font-weight:900; color:#000000;">
                 Pages : ${plt.palletNo}/${plan.totalPallets}
               </div>
             </div>
