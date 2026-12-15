@@ -428,6 +428,9 @@
           onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }"
           class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-white text-slate-900 font-mono-code text-xs sm:text-sm font-bold border-2 border-cyan-400 focus:outline-none" />
         <button id="seq-scan-submit-btn" type="button" onclick="processSeqBarcodeInput()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold disabled:opacity-40 disabled:cursor-not-allowed">확인</button>
+        <button id="seq-serial-toggle-btn" type="button" onclick="toggleSeqSerialMode()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-500 text-xs font-black flex items-center gap-1.5 transition">
+          <i data-lucide="usb" class="w-3.5 h-3.5"></i><span id="seq-serial-toggle-label">HID 모드</span>
+        </button>
         <button id="seq-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold flex items-center gap-1">
           <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="seq-camera-toggle-label">카메라</span>
         </button>
@@ -566,6 +569,9 @@
           class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-white text-slate-900 font-mono-code text-xs font-bold border-2 border-cyan-400 focus:outline-none"
           onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }" />
         <button type="button" onclick="processSeqBarcodeInput()" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold">확인</button>
+        <button id="hr-serial-toggle-btn" type="button" onclick="toggleSeqSerialMode()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-500 text-xs font-black flex items-center gap-1.5 transition">
+          <i data-lucide="usb" class="w-3.5 h-3.5"></i><span id="hr-serial-toggle-label">HID 모드</span>
+        </button>
         <button id="hr-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold flex items-center gap-1">
           <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="hr-camera-toggle-label">카메라</span>
         </button>
@@ -6513,6 +6519,269 @@
     let seqLastCamCode = '';
     let seqLastCamAt = 0;
 
+    const SCAN_MODE_PREFS_KEY = 'SEOYON_SCAN_MODE_PREFS';
+    let seqSerialPort = null;
+    let seqSerialReader = null;
+    let seqSerialKeepReading = false;
+    let seqSerialConnected = false;
+    let seqSerialFlashTimer = null;
+
+    function getScanModePrefsMap() {
+      try {
+        const raw = localStorage.getItem(SCAN_MODE_PREFS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function getScanModeKey(lineName, itemName) {
+      return `${String(lineName || '').trim()}|${String(itemName || '').trim()}`;
+    }
+
+    function getPreferredScanMode(lineName, itemName) {
+      const prefs = getScanModePrefsMap();
+      return prefs[getScanModeKey(lineName, itemName)] === 'SERIAL' ? 'SERIAL' : 'HID';
+    }
+
+    function setPreferredScanMode(lineName, itemName, mode) {
+      const prefs = getScanModePrefsMap();
+      prefs[getScanModeKey(lineName, itemName)] = mode === 'SERIAL' ? 'SERIAL' : 'HID';
+      try { localStorage.setItem(SCAN_MODE_PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+    }
+
+    function syncSerialToggleUI(isReceivingFlash = false) {
+      const mode = currentSeqContext
+        ? getPreferredScanMode(currentSeqContext.row.line, currentSeqContext.it.name)
+        : 'HID';
+      const isSerial = mode === 'SERIAL';
+
+      ['seq', 'hr'].forEach(prefix => {
+        const btn = document.getElementById(`${prefix}-serial-toggle-btn`);
+        const lbl = document.getElementById(`${prefix}-serial-toggle-label`);
+        const inp = document.getElementById(`${prefix}-scan-input`);
+        if (!btn || !lbl) return;
+
+        if (!isSerial) {
+          btn.className = 'px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-500 text-xs font-black flex items-center gap-1.5 transition';
+          lbl.textContent = 'HID 모드';
+          if (inp) {
+            inp.placeholder = prefix === 'hr'
+              ? '헤드레스트 2D 바코드를 스캔하세요 (자동 저장)'
+              : '스캐너로 2D 매트릭스를 스캔하세요 (자동 저장)';
+          }
+        } else if (seqSerialConnected) {
+          btn.className = isReceivingFlash
+            ? 'px-3.5 py-1.5 rounded-lg bg-cyan-300 text-slate-950 border-2 border-white shadow-[0_0_16px_rgba(34,211,238,0.95)] ring-2 ring-cyan-200 text-xs font-black flex items-center gap-1.5 transition'
+            : 'px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-2 border-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.8)] ring-2 ring-emerald-300/60 text-xs font-black flex items-center gap-1.5 transition';
+          lbl.textContent = isReceivingFlash ? '시리얼 수신!' : '시리얼 ON (연결됨)';
+          if (inp) inp.placeholder = '시리얼(9600bps) 수신 대기 중... (수동 입력도 가능)';
+        } else {
+          btn.className = 'px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.75)] text-xs font-black flex items-center gap-1.5 transition';
+          lbl.textContent = '시리얼 ON (포트연결)';
+          if (inp) inp.placeholder = '시리얼 모드 유지됨 · [시리얼 ON] 버튼으로 COM 포트 연결';
+        }
+      });
+    }
+
+    function flashSerialReceiveButton() {
+      if (seqSerialFlashTimer) clearTimeout(seqSerialFlashTimer);
+      syncSerialToggleUI(true);
+      seqSerialFlashTimer = setTimeout(() => {
+        syncSerialToggleUI(false);
+      }, 450);
+    }
+
+    async function stopSeqSerialPort() {
+      seqSerialKeepReading = false;
+      seqSerialConnected = false;
+      if (seqSerialReader) {
+        try { await seqSerialReader.cancel(); } catch (_) {}
+        try { seqSerialReader.releaseLock(); } catch (_) {}
+        seqSerialReader = null;
+      }
+      if (seqSerialPort) {
+        try { await seqSerialPort.close(); } catch (_) {}
+        seqSerialPort = null;
+      }
+      syncSerialToggleUI();
+    }
+
+    async function startSerialReadLoop(port) {
+      seqSerialKeepReading = true;
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let flushTimer = null;
+
+      const emitBufferedBarcode = () => {
+        if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+        const code = buffer.replace(/[\r\n\x04]+$/g, '').trim();
+        buffer = '';
+        if (!code) return;
+        const modalOpen = currentSeqContext &&
+          (!document.getElementById('seq-scan-modal').classList.contains('hidden') ||
+           !document.getElementById('hr-scan-modal').classList.contains('hidden'));
+        if (!modalOpen || seqMismatchLocked) return;
+        flashSerialReceiveButton();
+        const inp = getSeqScanInputEl();
+        if (inp) inp.value = code;
+        processSeqBarcodeInput();
+      };
+
+      while (port && port.readable && seqSerialKeepReading) {
+        try {
+          seqSerialReader = port.readable.getReader();
+          while (seqSerialKeepReading) {
+            const { value, done } = await seqSerialReader.read();
+            if (done) break;
+            if (value && value.length > 0) {
+              buffer += decoder.decode(value, { stream: true });
+              if (/[\r\n\x04]/.test(buffer)) {
+                const parts = buffer.split(/[\r\n\x04]+/);
+                buffer = parts.pop() || '';
+                parts.forEach(p => {
+                  const trimmed = p.trim();
+                  if (!trimmed) return;
+                  const modalOpen = currentSeqContext &&
+                    (!document.getElementById('seq-scan-modal').classList.contains('hidden') ||
+                     !document.getElementById('hr-scan-modal').classList.contains('hidden'));
+                  if (!modalOpen || seqMismatchLocked) return;
+                  flashSerialReceiveButton();
+                  const inp = getSeqScanInputEl();
+                  if (inp) inp.value = trimmed;
+                  processSeqBarcodeInput();
+                });
+              }
+              if (flushTimer) clearTimeout(flushTimer);
+              if (buffer.trim()) {
+                flushTimer = setTimeout(emitBufferedBarcode, 90);
+              }
+            }
+          }
+        } catch (err) {
+          if (seqSerialKeepReading) {
+            const fb = getSeqScanFeedbackEl();
+            if (fb) {
+              fb.textContent = '시리얼 수신 중단: 포트가 분리되었거나 오류가 발생했습니다.';
+              fb.className = 'text-xs font-black text-rose-600';
+            }
+          }
+          break;
+        } finally {
+          if (seqSerialReader) {
+            try { seqSerialReader.releaseLock(); } catch (_) {}
+            seqSerialReader = null;
+          }
+        }
+      }
+      if (flushTimer) clearTimeout(flushTimer);
+      seqSerialConnected = false;
+      syncSerialToggleUI();
+    }
+
+    async function connectSeqSerialPort(allowPrompt) {
+      if (!('serial' in navigator)) {
+        if (allowPrompt) {
+          alert('시리얼(COM) 스캐너 직접 연결은 Chrome/Edge 브라우저의 HTTPS(또는 localhost) 환경에서만 지원됩니다.');
+        }
+        return false;
+      }
+      try {
+        await stopSeqSerialPort();
+        let port = null;
+        const granted = await navigator.serial.getPorts();
+        if (granted && granted.length > 0) {
+          port = granted[0];
+        } else if (allowPrompt) {
+          port = await navigator.serial.requestPort();
+        } else {
+          syncSerialToggleUI();
+          return false;
+        }
+
+        await port.open({ baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' });
+        seqSerialPort = port;
+        seqSerialConnected = true;
+        syncSerialToggleUI();
+        const fb = getSeqScanFeedbackEl();
+        if (fb) {
+          fb.textContent = '시리얼(COM 9600bps) 연결 완료 — 스캔 대기 중';
+          fb.className = 'text-xs font-black text-emerald-600';
+        }
+        startSerialReadLoop(port);
+        return true;
+      } catch (err) {
+        seqSerialConnected = false;
+        syncSerialToggleUI();
+        if (allowPrompt && err && err.name !== 'NotFoundError') {
+          const fb = getSeqScanFeedbackEl();
+          if (fb) {
+            fb.textContent = `시리얼 연결 실패: ${err.message || err.name}`;
+            fb.className = 'text-xs font-black text-rose-600';
+          }
+        }
+        return false;
+      }
+    }
+
+    async function initSeqSerialModeForCurrentOrder() {
+      if (!currentSeqContext) return;
+      const { row, it } = currentSeqContext;
+      const mode = getPreferredScanMode(row.line, it.name);
+      syncSerialToggleUI();
+      if (mode === 'SERIAL') {
+        const ok = await connectSeqSerialPort(false);
+        if (!ok) {
+          const fb = getSeqScanFeedbackEl();
+          if (fb) {
+            fb.textContent = '시리얼 모드 유지됨 — [시리얼 ON] 버튼을 눌러 COM 포트를 연결하세요.';
+            fb.className = 'text-xs font-black text-amber-600';
+          }
+        }
+      } else {
+        await stopSeqSerialPort();
+      }
+    }
+
+    async function toggleSeqSerialMode() {
+      if (!currentSeqContext) return;
+      const { row, it } = currentSeqContext;
+      const curMode = getPreferredScanMode(row.line, it.name);
+
+      if (curMode === 'HID') {
+        if (!('serial' in navigator)) {
+          alert('시리얼(COM) 스캐너 직접 연결은 Chrome/Edge 브라우저의 HTTPS(또는 localhost) 환경에서만 지원됩니다.');
+          return;
+        }
+        setPreferredScanMode(row.line, it.name, 'SERIAL');
+        syncSerialToggleUI();
+        const ok = await connectSeqSerialPort(true);
+        if (!ok) {
+          setPreferredScanMode(row.line, it.name, 'HID');
+          syncSerialToggleUI();
+        }
+      } else {
+        if (!seqSerialConnected) {
+          const ok = await connectSeqSerialPort(true);
+          if (!ok) {
+            setPreferredScanMode(row.line, it.name, 'HID');
+            syncSerialToggleUI();
+          }
+        } else {
+          setPreferredScanMode(row.line, it.name, 'HID');
+          await stopSeqSerialPort();
+          const fb = getSeqScanFeedbackEl();
+          if (fb) {
+            fb.textContent = 'HID(키보드) 스캔 모드로 전환되었습니다.';
+            fb.className = 'text-xs font-black text-slate-600';
+          }
+          const inp = getSeqScanInputEl();
+          if (inp) inp.focus();
+        }
+      }
+    }
+
     function openSeqScanFromModal() {
       if (!currentSeqContext) return;
       if (currentSeqContext.scanSteps.length === 0) {
@@ -6555,6 +6824,7 @@
         completeSeqOrderIfAllDone(currentSeqContext);
       }
 
+      initSeqSerialModeForCurrentOrder();
       setTimeout(() => {
         const inp = getSeqScanInputEl();
         if (inp) { inp.value = ''; inp.focus(); }
@@ -6573,6 +6843,7 @@
 
     function closeSeqScanModal() {
       stopSeqCameraScan();
+      stopSeqSerialPort();
       dismissSeqMismatchModal();
       if (window._hrClockTimer) { clearInterval(window._hrClockTimer); window._hrClockTimer = null; }
       const passModal = document.getElementById('seq-pass-auth-modal');
