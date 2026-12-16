@@ -6080,7 +6080,22 @@
       return 1;
     }
 
-    // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5, R/C x0.9 반영)
+    // 시트패드 F/B 무사양 제외 대상 판별 (12라인 NEN, 31/32라인 CN7)
+    function shouldExcludePadNoSpecRow(lineName, itemName, carName, lhSpec, rhSpec, lhPart, rhPart) {
+      if (String(itemName || '').trim().toUpperCase() !== 'F/B') return false;
+      const ln = String(lineName || '').trim();
+      const carU = String(carName || '').trim().toUpperCase();
+      const isTarget = (ln === '12라인' && carU.includes('NEN')) ||
+                       ((ln === '31라인' || ln === '32라인') && carU.includes('CN7'));
+      if (!isTarget) return false;
+      const isEmpty = v => {
+        const s = String(v || '').trim();
+        return !s || s === '-';
+      };
+      return isEmpty(lhSpec) && isEmpty(rhSpec) && isEmpty(lhPart) && isEmpty(rhPart);
+    }
+
+    // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5, R/C x0.9 및 12라인 NEN·31/32라인 CN7 F/B 무사양 제외 반영)
     function buildPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
       const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
       const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
@@ -6089,6 +6104,7 @@
 
       const pallets = [];
       let runningCumQty = 0;
+      let excludedNoSpecQty = 0;
       let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0, slotUsed: 0 };
 
       const pushCurPallet = () => {
@@ -6111,6 +6127,10 @@
         const rhSpec = String(m[rk] || '').trim();
         const lhPart = String(m[lpk] || '').trim();
         const rhPart = String(m[rpk] || '').trim();
+        if (shouldExcludePadNoSpecRow(lineName, itemName, car, lhSpec, rhSpec, lhPart, rhPart)) {
+          excludedNoSpecQty += qty;
+          return;
+        }
         const mult = getPadPackMultiplier(lineName, itemName, car);
 
         // 1개씩 또는 분할 적입 (수량이 남은 공간 초과 시 자동 분할)
@@ -6150,8 +6170,8 @@
       });
       pushCurPallet();
 
-      const totalOrderQty = orderRows.reduce((s, r) => s + Number(r.q || 0), 0);
-      return { maxCap, totalOrderQty, totalPallets: pallets.length, pallets };
+      const totalOrderQty = runningCumQty;
+      return { maxCap, totalOrderQty, excludedNoSpecQty, totalPallets: pallets.length, pallets };
     }
 
     // H/KMC 2D 바코드 파서 (제어문자 포함/생략 모두 대응) & 하이픈 제거 메인품번 추출
@@ -7691,7 +7711,7 @@
       const carryBtn = document.getElementById('btn-seq-hr-carryover');
       if (carryBtn) carryBtn.classList.toggle('hidden', it.type !== 'HR');
       document.getElementById('seq-action-summary').innerHTML = `
-        <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA</strong></div>
+        <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA${p.excludedNoSpecQty > 0 ? ` <span class="text-amber-700 text-[11px]">(F/B 무사양 ${p.excludedNoSpecQty} EA 제외)</span>` : ''}</strong></div>
         <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${packInfo}</strong></div>
         <div class="flex justify-between"><span>스캔 진행 현황</span><strong class="text-emerald-700">${doneCnt} / ${totalCnt} 완료</strong></div>
       `;
