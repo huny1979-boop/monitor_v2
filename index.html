@@ -6204,6 +6204,7 @@
             car,
             alc,
             qty: takeQty,
+            origQty: qty,
             cumQty: runningCumQty,
             info,
             master: m
@@ -6650,16 +6651,16 @@
         if (isHrItem && isRrCtr) {
           const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           tableHeadHtml = `
-            <tr>
-              <th style="width:8%;">순번</th>
-              <th style="width:8%;">차종</th>
-              <th style="width:9%;">ALC</th>
-              <th style="width:6%;">수량</th>
-              <th style="width:7%;">누계</th>
-              <th style="width:11%;">시트코드</th>
-              <th style="width:${hrMeta.showJp ? '23%' : '25%'};">RR 사양명</th>
-              <th style="width:${hrMeta.showJp ? '22%' : '26%'};">CTR 사양명</th>
-              ${hrMeta.showJp ? '<th style="width:6%;">일본</th>' : ''}
+            <tr style="background:#d3d3d3 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="width:9%;background:#d3d3d3 !important;">순번</th>
+              <th style="width:12%;background:#d3d3d3 !important;">사양</th>
+              <th style="width:9%;background:#d3d3d3 !important;">수량</th>
+              <th style="width:9%;background:#d3d3d3 !important;">누계</th>
+              <th style="width:11%;background:#d3d3d3 !important;">차종</th>
+              <th style="width:16%;background:#d3d3d3 !important;">원단</th>
+              <th style="width:${hrMeta.showJp ? '13%' : '18%'};background:#d3d3d3 !important;">R-H/R</th>
+              <th style="width:${hrMeta.showJp ? '13%' : '16%'};background:#d3d3d3 !important;">SPLIT</th>
+              ${hrMeta.showJp ? '<th style="width:8%;background:#d3d3d3 !important;">일본</th>' : ''}
             </tr>`;
           let prevCar = null, carBlockIdx = 0;
           rowsHtml = plt.rows.map(r => {
@@ -6668,7 +6669,8 @@
             prevCar = r.car;
             const st = (typeof evaluateHrRowStyle === 'function')
               ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdx)
-              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, disp: {} };
+            const d = st.disp || {};
             const cs = (k, base) => {
               let s = base || '';
               if (st.carBorder) s += 'border-top:2.5px solid #000 !important;';
@@ -6680,30 +6682,29 @@
             };
             return `
             <tr>
-              <td style="${cs('seq', 'font-family:monospace; font-weight:700;')}">${r.seq}</td>
-              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('seq', 'font-family:monospace;')}">${r.seq}</td>
               <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
-              <td style="${cs('qty', 'font-weight:700;')}">${r.qty}</td>
-              <td style="${cs('cum', 'font-weight:700;')}">${r.cumQty}</td>
-              <td style="${cs('fabric', 'font-family:monospace; font-weight:800;')}">${r.info.seatCode || '-'}</td>
-              <td style="${cs('spec', 'text-align:left; padding-left:2.5mm;')}">${r.info.rrSpec || '-'}${st.noteSuffix || ''}</td>
-              <td style="${cs('split', 'text-align:left; padding-left:2.5mm;')}">${r.info.ctrSpec || '-'}</td>
+              <td style="${cs('qty', 'font-weight:700;')}">${d.qtyText || r.qty}</td>
+              <td style="${cs('cum', '')}">${r.cumQty}</td>
+              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('fabric', 'font-family:monospace;')}">${d.fabric || r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', '')}">${d.rhr || ''}${st.noteSuffix || ''}</td>
+              <td style="${cs('split', '')}">${d.split || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
             </tr>`;
           }).join('');
         } else if (isHrItem) {
           const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           tableHeadHtml = `
-            <tr>
-              <th style="width:8%;">순번</th>
-              <th style="width:8%;">차종</th>
-              <th style="width:9%;">ALC</th>
-              <th style="width:6%;">수량</th>
-              <th style="width:7%;">누계</th>
-              <th style="width:11%;">시트코드</th>
-              <th style="width:${hrMeta.showJp ? '26%' : '31%'};">사양명</th>
-              <th style="width:${hrMeta.showJp ? '19%' : '20%'};">품번</th>
-              ${hrMeta.showJp ? '<th style="width:6%;">일본</th>' : ''}
+            <tr style="background:#d3d3d3 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="width:10%;background:#d3d3d3 !important;">순번</th>
+              <th style="width:14%;background:#d3d3d3 !important;">사양</th>
+              <th style="width:10%;background:#d3d3d3 !important;">수량</th>
+              <th style="width:10%;background:#d3d3d3 !important;">누계</th>
+              <th style="width:12%;background:#d3d3d3 !important;">차종</th>
+              <th style="width:18%;background:#d3d3d3 !important;">원단</th>
+              <th style="width:${hrMeta.showJp ? '17%' : '26%'};background:#d3d3d3 !important;">F-H/R</th>
+              ${hrMeta.showJp ? '<th style="width:9%;background:#d3d3d3 !important;">일본</th>' : ''}
             </tr>`;
           let prevCar = null, carBlockIdx = 0;
           rowsHtml = plt.rows.map(r => {
@@ -6712,7 +6713,8 @@
             prevCar = r.car;
             const st = (typeof evaluateHrRowStyle === 'function')
               ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdx)
-              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, disp: {} };
+            const d = st.disp || {};
             const cs = (k, base) => {
               let s = base || '';
               if (st.carBorder) s += 'border-top:2.5px solid #000 !important;';
@@ -6724,14 +6726,13 @@
             };
             return `
             <tr>
-              <td style="${cs('seq', 'font-family:monospace; font-weight:700;')}">${r.seq}</td>
-              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('seq', 'font-family:monospace;')}">${r.seq}</td>
               <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
-              <td style="${cs('qty', 'font-weight:700;')}">${r.qty}</td>
-              <td style="${cs('cum', 'font-weight:700;')}">${r.cumQty}</td>
-              <td style="${cs('fabric', 'font-family:monospace; font-weight:800;')}">${r.info.seatCode || '-'}</td>
-              <td style="${cs('spec', 'text-align:left; padding-left:2.5mm;')}">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-'}${st.noteSuffix || ''}</td>
-              <td style="${cs('part', 'font-family:monospace; font-size:8pt;')}">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'}</td>
+              <td style="${cs('qty', 'font-weight:700;')}">${d.qtyText || r.qty}</td>
+              <td style="${cs('cum', '')}">${r.cumQty}</td>
+              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('fabric', 'font-family:monospace;')}">${d.fabric || r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', '')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
             </tr>`;
           }).join('');
@@ -8472,15 +8473,14 @@
             }
           });
 
+          const hrMetaPre = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           ws.columns = isRrCtr
-            ? [
-                { width: 9 }, { width: 8 }, { width: 10 }, { width: 7 },
-                { width: 7 }, { width: 13 }, { width: 28 }, { width: 28 }
-              ]
-            : [
-                { width: 9 }, { width: 8 }, { width: 10 }, { width: 7 },
-                { width: 7 }, { width: 13 }, { width: 32 }, { width: 21 }
-              ];
+            ? (hrMetaPre.showJp
+              ? [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 9 }, { width: 14 }, { width: 12 }, { width: 11 }, { width: 7 }]
+              : [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 9 }, { width: 14 }, { width: 13 }, { width: 12 }])
+            : (hrMetaPre.showJp
+              ? [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 14 }, { width: 13 }, { width: 7 }]
+              : [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 15 }, { width: 14 }]);
 
           // Row 1: Title (A1:G1 병합, H1:H3는 DataMatrix 공간)
           ws.mergeCells('A1:G1');
@@ -8543,28 +8543,29 @@
           ws.getRow(5).height = 8;
 
           const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
-          if (hrMeta.showJp) {
-            ws.columns = [...ws.columns, { width: 7 }];
-          }
-          // Row 6: 테이블 헤더
+          // Row 6: 테이블 헤더 (제이산업 서열지 양식 100% 동일: #D3D3D3 회색 배경 + 굵은 상하 테두리)
           const headers = isRrCtr
-            ? (hrMeta.showJp ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명', '일본'] : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명'])
-            : (hrMeta.showJp ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번', '일본'] : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
+            ? (hrMeta.showJp ? ['순번', '사양', '수량', '누계', '차종', '원단', 'R-H/R', 'SPLIT', '일본'] : ['순번', '사양', '수량', '누계', '차종', '원단', 'R-H/R', 'SPLIT'])
+            : (hrMeta.showJp ? ['순번', '사양', '수량', '누계', '차종', '원단', 'F-H/R', '일본'] : ['순번', '사양', '수량', '누계', '차종', '원단', 'F-H/R']);
           const colKeys = isRrCtr
-            ? (hrMeta.showJp ? ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split', 'jp'] : ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split'])
-            : (hrMeta.showJp ? ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'part', 'jp'] : ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'part']);
+            ? (hrMeta.showJp ? ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'split', 'jp'] : ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'split'])
+            : (hrMeta.showJp ? ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'jp'] : ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec']);
           const hdrRow = ws.getRow(6);
           hdrRow.height = 22;
           headers.forEach((h, idx) => {
             const cell = hdrRow.getCell(idx + 1);
             cell.value = h;
-            cell.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+            cell.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF000000' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            cell.border = thinBorder;
+            cell.border = {
+              ...thinBorder,
+              top: { style: 'medium', color: { argb: 'FF000000' } },
+              bottom: { style: 'medium', color: { argb: 'FF000000' } }
+            };
           });
 
-          // Row 7+: 데이터 행 (HR 규칙 엔진 서식 적용)
+          // Row 7+: 데이터 행 (사양필터 + 제이산업 서식패턴 100% 적용)
           let prevCarEx = null, carBlockIdxEx = 0;
           plt.rows.forEach((r, rIdx) => {
             const carChanged = prevCarEx !== null && prevCarEx !== r.car;
@@ -8572,10 +8573,11 @@
             prevCarEx = r.car;
             const st = (typeof evaluateHrRowStyle === 'function')
               ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdxEx)
-              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, disp: {} };
+            const d = st.disp || {};
             const vals = isRrCtr
-              ? [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', (r.info.rrSpec || '-') + (st.noteSuffix || ''), r.info.ctrSpec || '-']
-              : [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', ((String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-') + (st.noteSuffix || ''), (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'];
+              ? [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.rhr || '') + (st.noteSuffix || ''), d.split || '']
+              : [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.fhr || '') + (st.noteSuffix || '')];
             if (hrMeta.showJp) vals.push(st.isJp ? 'O' : '');
             const dataRow = ws.getRow(7 + rIdx);
             dataRow.height = 20;
@@ -8583,11 +8585,10 @@
               const k = colKeys[cIdx];
               const cell = dataRow.getCell(cIdx + 1);
               cell.value = v;
-              let isBold = (cIdx === 2 || cIdx === 3 || cIdx === 4 || cIdx === 5);
+              let isBold = (k === 'alc' || k === 'qty');
               if (st.cellBold[k] === true) isBold = true;
               else if (st.cellBold[k] === false) isBold = false;
-              const isLeftSpec = isRrCtr ? (cIdx === 6 || cIdx === 7) : (cIdx === 6);
-              const fontObj = { name: 'Malgun Gothic', size: 9.5, bold: isBold, color: { argb: 'FF111827' } };
+              const fontObj = { name: 'Malgun Gothic', size: 10, bold: isBold, color: { argb: 'FF000000' } };
               if (st.cellUl[k]) fontObj.underline = 'double';
               cell.font = fontObj;
               if (st.cellBg[k]) {
@@ -8596,11 +8597,7 @@
                   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
                 }
               }
-              cell.alignment = {
-                horizontal: isLeftSpec ? 'left' : 'center',
-                vertical: 'middle',
-                indent: isLeftSpec ? 1 : 0
-              };
+              cell.alignment = { horizontal: 'center', vertical: 'middle' };
               cell.border = st.carBorder
                 ? { ...thinBorder, top: { style: 'medium', color: { argb: 'FF000000' } } }
                 : thinBorder;
@@ -9077,20 +9074,37 @@
     }
 
     function matchHrPartFilter(partNo, car) {
-      const p = String(partNo || '').trim().toUpperCase();
-      if (!p) return null;
+      const raw = String(partNo || '').trim().toUpperCase();
+      if (!raw) return null;
       const list = HR_RULES.partFilters || [];
-      for (const f of list) {
-        if (f.car && car && String(f.car).toUpperCase() !== String(car).toUpperCase()) continue;
-        const pat = String(f.pattern || '').trim().toUpperCase();
-        if (!pat) continue;
-        const rxStr = '^' + pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/@@@/g, '([A-Z0-9]{3})').replace(/#/g, '[A-Z0-9]') + '$';
-        try {
-          const m = new RegExp(rxStr).exec(p);
-          if (m) return { ...f, matchedCode: m[1] || '' };
-        } catch (_) {}
-      }
-      return null;
+      const parts = raw.split(/[\n,;]+|\s*\/\s*/).map(s => s.trim()).filter(Boolean);
+      const candidates = parts.length > 1 ? [raw, ...parts] : [raw];
+      const normCar = String(car || '').trim().toUpperCase();
+
+      const tryMatchList = (requireCarMatch) => {
+        for (const cand of candidates) {
+          const candNoDash = cand.replace(/-/g, '');
+          for (const f of list) {
+            const fCar = String(f.car || '').trim().toUpperCase();
+            if (requireCarMatch && fCar && normCar && fCar !== normCar && !normCar.startsWith(fCar)) continue;
+            const pat = String(f.pattern || '').trim().toUpperCase();
+            if (!pat) continue;
+            const buildRx = (pStr) => '^' + pStr
+              .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              .replace(/@@@/g, '([A-Z0-9]{3})')
+              .replace(/#/g, '.') + '$';
+            try {
+              let m = new RegExp(buildRx(pat)).exec(cand);
+              if (!m && pat.includes('-')) {
+                m = new RegExp(buildRx(pat.replace(/-/g, ''))).exec(candNoDash);
+              }
+              if (m) return { ...f, matchedCode: m[1] || '' };
+            } catch (_) {}
+          }
+        }
+        return null;
+      };
+      return tryMatchList(true) || tryMatchList(false);
     }
 
     function matchHrPalletException(lineName, car, alc, info) {
@@ -9126,7 +9140,61 @@
 
       const pfFrt = matchHrPartFilter(frtPart, car);
       const pfRr = matchHrPartFilter(rrPart, car);
-      const extraText = `${pfFrt?.extra || ''} ${pfRr?.extra || ''} ${allSpec}`;
+      const pfCtr = matchHrPartFilter(ctrPart, car);
+      const isFrtSheet = lineKey.includes('FRT');
+
+      // 사양필터 기반 실제 출력값(원단, F-H/R, R-H/R, SPLIT, 수량표기) 생성
+      const fCode = pfFrt?.matchedCode || '';
+      const rCode = pfRr?.matchedCode || '';
+      const cCode = pfCtr?.matchedCode || '';
+      let dispFabric = fabric;
+      if (isFrtSheet) {
+        dispFabric = fCode || fabric;
+      } else {
+        if (rCode && cCode && rCode !== cCode) dispFabric = `${rCode}+${cCode}`;
+        else dispFabric = rCode || cCode || fabric;
+      }
+      const fabricUpper = String(dispFabric || '').toUpperCase();
+
+      const isFixed = isHrRowFixedSpec(r);
+      const fhrRaw = String(pfFrt?.extra || '').trim();
+      let dispFhr = fhrRaw.replace(/\s*일본/g, '').trim();
+      if (!dispFhr && isFrtSheet) {
+        if (allSpec.includes('고정+가변')) dispFhr = '고정+가변';
+        else if (allSpec.includes('가변')) dispFhr = '가변';
+        else if (allSpec.includes('고정')) dispFhr = '고정';
+      }
+      if (isFixed && isFrtSheet) {
+        dispFabric = 'FIXED';
+        dispFhr = 'FIXED';
+      }
+
+      const rhrRaw = String(pfRr?.extra || '').trim();
+      let dispRhr = rhrRaw.replace(/\s*일본/g, '').trim();
+      if (!dispRhr && !isFrtSheet) {
+        if (allSpec.includes('W-OUT') || allSpec.includes('윙아웃')) dispRhr = 'W-OUT';
+        else if (allSpec.includes('북미')) dispRhr = '북미';
+        else if (allSpec.includes('투구PE')) dispRhr = '투구PE';
+        else if (allSpec.includes('투구') && car === 'JW1') dispRhr = '투구';
+      }
+
+      const ctrRaw = String(pfCtr?.extra || '').trim();
+      let dispSplit = ctrRaw.replace(/\s*일본/g, '').trim();
+      if (!dispSplit && !isFrtSheet) {
+        if (allSpec.includes('4:2:4')) dispSplit = '4:2:4';
+        else if (lineKey === '21RR' && (!ctrPart || allSpec.includes('5:5'))) {
+          if (car.startsWith('JX') && !ctrPart) dispSplit = '5:5';
+          else if (allSpec.includes('5:5')) dispSplit = '5:5';
+        } else if (lineKey === '22RR') {
+          if (car === 'MX5' && !ctrPart) dispSplit = '2인';
+          else if (car === 'LX3' && ctrPart) dispSplit = '3인';
+        }
+      }
+
+      const qtyText = (r.origQty && r.origQty > r.qty) ? `${r.qty} / ${r.origQty}` : String(r.qty);
+      out.disp = { fabric: dispFabric, fhr: dispFhr, rhr: dispRhr, split: dispSplit, qtyText };
+
+      const extraText = `${pfFrt?.extra || ''} ${pfRr?.extra || ''} ${pfCtr?.extra || ''} ${dispFhr} ${dispRhr} ${dispSplit} ${allSpec}`;
 
       // 일본사양 검출 (_JP 접미사 또는 사양필터 '일본')
       out.isJp = allPart.includes('_JP') || extraText.includes('일본');
@@ -9144,53 +9212,61 @@
       // 차종 변경 굵은 테두리
       if (lc.carBorder && carChanged) out.carBorder = true;
 
-      // 가죽 원단 판별
+      // 가죽 원단 판별 (사양필터 가죽 목록 기준)
       const leatherList = ((HR_RULES.fabricGroups && HR_RULES.fabricGroups[car]?.leather) || []).map(x => String(x).toUpperCase());
-      const isLeather = lc.leather && leatherList.some(code => fabric.includes(code));
+      const isLeather = lc.leather && leatherList.some(code => fabricUpper.includes(code));
       if (isLeather) {
         out.cellBg.fabric = hi;
         out.cellBold.fabric = true;
       }
 
       // FRT 가변/고정
-      if (lc.varFix && lineKey.includes('FRT')) {
-        if (extraText.includes('가변')) { out.cellBg.spec = hi; out.cellBold.spec = true; }
-        else if (extraText.includes('고정')) { out.cellBg.qty = hi; out.cellBold.qty = true; }
+      if (lc.varFix && isFrtSheet) {
+        if (dispFhr.includes('가변')) { out.cellBg.spec = hi; out.cellBold.spec = true; }
+        if (dispFhr.includes('고정')) { out.cellBg.qty = hi; out.cellBold.qty = true; }
       }
 
-      // RR 북미 / W-OUT / 4:2:4 / 5:5
-      if (lc.naWout && !lineKey.includes('FRT')) {
-        if (extraText.includes('북미') || extraText.includes('W-OUT')) {
+      // RR 북미 / W-OUT / 4:2:4 / 5:5 / 2인 / 3인
+      if (lc.naWout && !isFrtSheet) {
+        if (dispRhr === '북미' || dispRhr === 'W-OUT' || dispRhr === '중국W-O') {
           out.cellBg.spec = hi; out.cellBold.spec = true;
           out.cellBg.qty = hi; out.cellBold.qty = true;
         }
       }
-      if (extraText.includes('4:2:4')) {
+      if (dispSplit === '4:2:4') {
         out.cellBg.qty = hi; out.cellBold.qty = true;
         out.cellBg.car = hi; out.cellBold.car = true;
         out.cellBg.split = hi; out.cellBold.split = true;
         out.cellBold.fabric = true;
       }
-      if (extraText.includes('5:5')) {
+      if (dispSplit === '5:5' || dispSplit === '2인') {
         out.cellBg.qty = hi; out.cellBold.qty = true;
         out.cellBg.split = hi; out.cellBold.split = true;
-        if (lc.doubleUnderline) out.cellUl.fabric = true;
-        if (lineKey === '22RR' && !extraText.includes('W-OUT')) delete out.cellBg.fabric;
+        if (lineKey === '21RR' && lc.doubleUnderline) out.cellUl.fabric = true;
+        if (lineKey === '22RR' && !dispRhr.includes('W-OUT')) {
+          if (lc.doubleUnderline) out.cellUl.fabric = true;
+          delete out.cellBg.fabric;
+        }
       }
 
       // 라인별 차종 강조
-      if ((lineKey === '12FRT' || lineKey === '12RR') && car === 'NE') { out.cellBg.car = hi; out.cellBold.car = true; }
+      if ((lineKey === '12FRT' || lineKey === '12RR') && car === 'NE') {
+        out.cellBg.car = hi; out.cellBold.car = true;
+        if (lineKey === '12RR' && !isLeather && (pfRr?.memo || '').includes('투구')) out.cellBold.fabric = true;
+      }
       if (lineKey === '21RR') {
         out.cellBold.car = true; out.cellBold.fabric = true;
         if (car.startsWith('JX')) { out.cellBg.car = hi; out.cellBg.fabric = hi; }
         else if (car.startsWith('JW')) { out.cellBg.car = hi; }
-        else if (car.startsWith('JK') && fabric.startsWith('JT')) { out.cellBg.fabric = hi; }
+        else if (car.startsWith('JK') && fabricUpper.startsWith('JT')) { out.cellBg.fabric = hi; }
       }
       if (lineKey === '22RR') {
         out.cellBold.car = true; out.cellBold.fabric = true;
         if (car === 'LX3') {
           out.cellBg.car = hi;
-          if (extraText.includes('3인')) { out.cellBg.qty = hi; out.cellBg.alc = hi; }
+          if (dispSplit === '3인') { out.cellBg.qty = hi; out.cellBg.alc = hi; }
+        } else if (car === 'MX5' && !(dispSplit === '2인' && !dispRhr.includes('W-OUT'))) {
+          out.cellBg.fabric = hi;
         }
       }
       if (lineKey === '3공장FRT') {
@@ -9200,12 +9276,12 @@
 
       // 이중밑줄 대상 원단 (S3N, CN8 XP@ 등)
       const ulList = (lc.doubleUnderlineFabrics || []).map(x => String(x).toUpperCase());
-      if (lc.doubleUnderline && (ulList.some(code => fabric.includes(code)) || (car === 'CN8' && /^XP[A-Z0-9]/.test(fabric)))) {
+      if (lc.doubleUnderline && (ulList.some(code => fabricUpper.includes(code)) || (car === 'CN8' && /^XP[A-Z0-9]/.test(fabricUpper)))) {
         out.cellUl.fabric = true;
       }
 
       // FIXED(미서열): 행 전체 색칠 + 굵기 제거
-      if (lc.fixedRow && isHrRowFixedSpec(r)) {
+      if (lc.fixedRow && isFixed) {
         ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split', 'part', 'jp'].forEach(k => {
           out.cellBg[k] = hi;
           out.cellBold[k] = false;
