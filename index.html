@@ -6175,6 +6175,39 @@
         const m = masterMap[alc] || {};
         const info = buildHrRowInfo(lineName, alc, m);
 
+        // FIXED(미서열) 또는 해당 품목 품번이 빈칸인 행은 표 누계에는 포함하되 파렛트 적입대수(qtySum)에서는 제외
+        const uItem = String(itemName || '').toUpperCase();
+        const isFrtItem = uItem.includes('FRT');
+        const is3rdItem = uItem.includes('3RD') || uItem.includes('3/R');
+        const isRrItem = !isFrtItem && !is3rdItem;
+        const isNonSeqBlank = (isFrtItem && (((typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec({ car, info }, itemName)) || !String(info.frtPart || '').trim()))
+          || (isRrItem && !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim())
+          || (is3rdItem && !String(m.trd_p || '').trim());
+
+        if (isNonSeqBlank) {
+          const curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+          if (curMaxCap && curPlt.qtySum >= curMaxCap && curPlt.rows.length > 0) {
+            pushCurPallet();
+          }
+          runningCumQty += qty;
+          curPlt.cumQtyEnd = runningCumQty;
+          curPlt.excludedQty = (curPlt.excludedQty || 0) + qty;
+          curPlt.rows.push({
+            seq: Number(r.s || 0),
+            seqStr,
+            orderNo: String(r.o || '').trim(),
+            car,
+            alc,
+            qty,
+            origQty: qty,
+            cumQty: runningCumQty,
+            isNonSeqBlank: true,
+            info,
+            master: m
+          });
+          return;
+        }
+
         const matchedEx = (typeof matchHrPalletException === 'function')
           ? matchHrPalletException(lineName, car, alc, info)
           : null;
