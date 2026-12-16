@@ -6247,7 +6247,7 @@
         orderedRows.forEach(pr => {
           const m = pr.master || {};
           const info = pr.info || {};
-          if (hrScanCfg.skipFixedAutoPass && (typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec(pr)) {
+          if (hrScanCfg.skipFixedAutoPass && (typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec(pr, itemName)) {
             return;
           }
           const is22Lx32d = String(lineName || '').trim() === '22라인' && String(pr.car || '').trim().toUpperCase() === 'LX3';
@@ -6740,7 +6740,7 @@
               <td style="${cs('qty', 'font-weight:800;')}">${d.qtyText || r.qty}</td>
               <td style="${cs('cum', 'font-weight:400;')}">${r.cumQty}</td>
               <td style="${cs('car', 'font-weight:400;')}">${r.car}</td>
-              <td style="${cs('fabric', 'font-weight:400;')}">${d.fabric || r.info.seatCode || '-'}</td>
+              <td style="${cs('fabric', 'font-weight:400;')}">${d.fabric !== undefined ? d.fabric : (r.info.seatCode || '-')}</td>
               <td style="${cs('spec', 'font-weight:400;')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
             </tr>`;
@@ -8607,7 +8607,7 @@
             const d = st.disp || {};
             const vals = isRrCtr
               ? [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.rhr || '') + (st.noteSuffix || ''), d.split || '']
-              : [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.fhr || '') + (st.noteSuffix || '')];
+              : [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, (d.fabric !== undefined ? d.fabric : (r.info.seatCode || '-')), (d.fhr || '') + (st.noteSuffix || '')];
             if (hrMeta.showJp) vals.push(st.isJp ? 'O' : '');
             const dataRow = ws.getRow(9 + rIdx);
             dataRow.height = 26;
@@ -9097,10 +9097,17 @@
       return (HR_RULES && HR_RULES.scanRules) || { orderMode: 'seq', skipFixedAutoPass: false, ignoreJpSuffix: true };
     }
 
-    function isHrRowFixedSpec(r) {
-      const car = String(r?.car || '').toUpperCase();
-      const spec = `${r?.info?.frtSpec || ''} ${r?.info?.rrSpec || ''} ${r?.info?.seatCode || ''}`.toUpperCase();
-      return spec.includes('FIXED') || car === 'NEN' || car === 'CN7-N';
+    function isHrRowFixedSpec(r, itemName) {
+      const uItem = String(itemName || '').toUpperCase();
+      const isFrt = !uItem || uItem.includes('FRT');
+      const car = String(r?.car || '').trim().toUpperCase();
+      const frtPart = String(r?.info?.frtPart || '').trim();
+      const frtSpec = String(r?.info?.frtSpec || '').trim().toUpperCase();
+      const seatCode = String(r?.info?.seatCode || '').trim().toUpperCase();
+      if (frtSpec.includes('FIXED') || seatCode.includes('FIXED')) return true;
+      if (isFrt && (car === 'NEN' || car === 'CN7-N')) return true;
+      if (isFrt && !frtPart && (car === 'NE' || car.startsWith('NE') || car === 'CN7' || car.startsWith('CN7'))) return true;
+      return false;
     }
 
     function matchHrPartFilter(partNo, car) {
@@ -9186,7 +9193,7 @@
       }
       const fabricUpper = String(dispFabric || '').toUpperCase();
 
-      const isFixed = isHrRowFixedSpec(r);
+      const isFixed = isFrtSheet && isHrRowFixedSpec(r, itemName);
       const fhrRaw = String(pfFrt?.extra || '').trim();
       let dispFhr = fhrRaw.replace(/\s*일본/g, '').trim();
       if (!dispFhr && isFrtSheet) {
@@ -9194,8 +9201,8 @@
         else if (allSpec.includes('가변')) dispFhr = '가변';
         else if (allSpec.includes('고정')) dispFhr = '고정';
       }
-      if (isFixed && isFrtSheet) {
-        dispFabric = 'FIXED';
+      if (isFixed) {
+        dispFabric = '';
         dispFhr = 'FIXED';
       }
 
