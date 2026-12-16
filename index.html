@@ -1862,14 +1862,18 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
               <div class="font-extrabold text-slate-800">선택 라인(<span id="hr-rule-cur-line" class="text-teal-700">11FRT</span>) 기본 옵션</div>
-              <div class="grid grid-cols-2 gap-2.5">
+              <div class="grid grid-cols-3 gap-2">
                 <div>
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">기본 파렛트 적입대수</label>
-                  <input id="hr-cfg-cap" type="number" min="1" max="100" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" onchange="onHrRuleFieldChange()" />
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">1PLT 정원(대)</label>
+                  <input id="hr-cfg-cap" type="number" min="1" max="100" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-bold" onchange="onHrRuleFieldChange()" />
                 </div>
                 <div>
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">이중밑줄 원단 코드 (쉼표)</label>
-                  <input id="hr-cfg-ul-fabrics" type="text" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" placeholder="S3N, XPT, XPW" onchange="onHrRuleFieldChange()" />
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">전일 이월 초기값</label>
+                  <input id="hr-cfg-init-carry" type="number" min="0" max="99" value="0" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-bold" onchange="onHrRuleFieldChange()" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">이중밑줄 원단</label>
+                  <input id="hr-cfg-ul-fabrics" type="text" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono" placeholder="S3N, XPT" onchange="onHrRuleFieldChange()" />
                 </div>
               </div>
               <div class="space-y-1.5 pt-1">
@@ -5769,7 +5773,7 @@
     const HR_PACK_LIMITS = {
       '11라인': { 'FRT H/R': 42, 'RR+CTR H/R': 28 },
       '12라인': { 'FRT H/R': 42, 'RR+CTR H/R': 28 },
-      '21라인': { 'RR+CTR H/R': 30 },
+      '21라인': { 'RR+CTR H/R': 32 },
       '22라인': { 'RR+CTR H/R': 28 },
       '31라인': { 'FRT H/R': 36 },
       '32라인': { 'FRT H/R': 36 }
@@ -5778,6 +5782,11 @@
     let hrPltCapActiveTargets = [];
 
     function getHrPltDefaultCap(lineName, itemName) {
+      if (typeof resolveHrLineKey === 'function' && typeof HR_RULES !== 'undefined' && HR_RULES && HR_RULES.perLine) {
+        const lk = resolveHrLineKey(lineName, itemName);
+        const ruleCap = Number(HR_RULES.perLine[lk]?.palletCap || 0);
+        if (ruleCap > 0) return ruleCap;
+      }
       const l = String(lineName || '').trim();
       const u = String(itemName || '').toUpperCase();
       const lineMap = HR_PACK_LIMITS[l];
@@ -5787,6 +5796,7 @@
         if ((u.includes('RR+CTR') || (u.includes('RR') && !u.includes('3RD'))) && lineMap['RR+CTR H/R']) return lineMap['RR+CTR H/R'];
       }
       if (u.includes('FRT')) return (l === '31라인' || l === '32라인') ? 36 : 42;
+      if (l === '21라인') return 32;
       return 28;
     }
 
@@ -6152,17 +6162,96 @@
     }
 
     // 헤드레스트 파렛트 플랜 (라인/품목별 및 1·2·3번 파렛트 개별 적입대수 기준 자동 분할)
-    function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, customLimits = null) {
-      const maxCap = getHrPalletLimit(lineName, itemName, customLimits, 0);
+    // 당일 이전 회차 실 적입량 + 전일 이월 초기값 기반 자동 이월 대수 계산
+    async function computeHrCarryOverQty(dateStr, slotStr, lineName, itemName, masterCache = null) {
+      const cap = getHrPltDefaultCap(lineName, itemName);
+      if (!cap || cap <= 0) return 0;
+      const lk = (typeof resolveHrLineKey === 'function') ? resolveHrLineKey(lineName, itemName) : '';
+      let carry = Number((typeof HR_RULES !== 'undefined' && HR_RULES?.perLine?.[lk]?.initialCarryOver) || 0);
+      const slotList = (typeof SLOTS !== 'undefined' && Array.isArray(SLOTS))
+        ? SLOTS.map(s => s.id)
+        : ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
+      const curIdx = slotList.indexOf(String(slotStr || '').trim());
+      if (curIdx <= 0) return carry % cap;
+
+      const uItem = String(itemName || '').toUpperCase();
+      const isFrtItem = uItem.includes('FRT');
+      const is3rdItem = uItem.includes('3RD') || uItem.includes('3/R');
+      const isRrItem = !isFrtItem && !is3rdItem;
+
+      for (let i = 0; i < curIdx; i++) {
+        const prevSlot = slotList[i];
+        let prevActual = 0;
+        let fetchedRows = false;
+        if (window.fbRootRef) {
+          try {
+            const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${prevSlot}/${lineName}`).once('value');
+            const rawVal = snap.val();
+            const rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+            if (rawList.length > 0) {
+              fetchedRows = true;
+              const maxVer = {};
+              rawList.forEach(r => {
+                const ono = String(r.o || '').trim();
+                const v = Number(r.v || 1);
+                if (v > (maxVer[ono] || 0)) maxVer[ono] = v;
+              });
+              const latest = rawList.filter(r => Number(r.v || 1) >= (maxVer[String(r.o || '').trim()] || 1));
+              const alcs = [...new Set(latest.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+              const localM = masterCache || {};
+              const missing = alcs.filter(a => !(a in localM));
+              if (missing.length > 0) {
+                await Promise.all(missing.map(async a => {
+                  try {
+                    const ms = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(a)}`).once('value');
+                    localM[a] = ms.exists() ? (ms.val() || {}) : {};
+                  } catch (_) { localM[a] = {}; }
+                }));
+              }
+              latest.forEach(r => {
+                const q = Math.max(0, Number(r.q || 0));
+                if (q <= 0) return;
+                const alc = String(r.a || '').trim().toUpperCase();
+                const car = String(r.c || '').trim();
+                const m = localM[alc] || {};
+                const info = buildHrRowInfo(lineName, alc, m);
+                const isBlank = (isFrtItem && (((typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec({ car, info }, itemName)) || !String(info.frtPart || '').trim()))
+                  || (isRrItem && !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim())
+                  || (is3rdItem && !String(m.trd_p || '').trim());
+                if (!isBlank) prevActual += q;
+              });
+            }
+          } catch (_) {}
+        }
+        if (!fetchedRows) {
+          const liveNode = window.LIVE_ORDERS?.[dateStr]?.[prevSlot]?.[lineName];
+          if (liveNode && Number(liveNode.qty || 0) > 0) prevActual += Number(liveNode.qty || 0);
+        }
+        carry = (carry + prevActual) % cap;
+      }
+      return carry;
+    }
+
+    function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, customLimits = null, carryIn = 0) {
+      const baseCap = getHrPalletLimit(lineName, itemName, customLimits, 0);
+      const normCarryIn = (baseCap > 0 && carryIn > 0) ? (Number(carryIn) % baseCap) : 0;
+      const effectiveCapForPlt = (pltIdx) => {
+        const c = getHrPalletLimit(lineName, itemName, customLimits, pltIdx);
+        if (!c) return 0;
+        if (pltIdx === 0 && normCarryIn > 0 && !customLimits) return Math.max(1, c - normCarryIn);
+        return c;
+      };
+      const maxCap = baseCap;
       const pallets = [];
       let runningCumQty = 0;
-      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0 };
+      let totalActualLoaded = 0;
+      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyStart: 1, cumQtyEnd: 0 };
 
       const pushCurPallet = () => {
         if (curPlt.rows.length > 0) {
           curPlt.cumQtyEnd = runningCumQty;
           pallets.push(curPlt);
-          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyEnd: runningCumQty };
+          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyStart: runningCumQty + 1, cumQtyEnd: runningCumQty };
         }
       };
 
@@ -6185,7 +6274,7 @@
           || (is3rdItem && !String(m.trd_p || '').trim());
 
         if (isNonSeqBlank) {
-          const curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+          const curMaxCap = effectiveCapForPlt(curPlt.palletNo - 1);
           if (curMaxCap && curPlt.qtySum >= curMaxCap && curPlt.rows.length > 0) {
             pushCurPallet();
           }
@@ -6216,16 +6305,16 @@
         }
         let remQty = qty;
         while (remQty > 0) {
-          let curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+          let curMaxCap = effectiveCapForPlt(curPlt.palletNo - 1);
           if (matchedEx && matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
           if (matchedEx && matchedEx.splitMode === 'keepWhole' && curMaxCap && curPlt.rows.length > 0 && (curPlt.qtySum + remQty) > curMaxCap) {
             pushCurPallet();
-            curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+            curMaxCap = effectiveCapForPlt(curPlt.palletNo - 1);
             if (matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
           }
           if (curMaxCap && curPlt.qtySum >= curMaxCap && curPlt.rows.length > 0) {
             pushCurPallet();
-            curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+            curMaxCap = effectiveCapForPlt(curPlt.palletNo - 1);
             if (matchedEx && matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
           }
           const avail = curMaxCap ? Math.max(0, curMaxCap - curPlt.qtySum) : remQty;
@@ -6233,6 +6322,7 @@
             ? remQty
             : (curMaxCap ? Math.min(remQty, Math.max(1, avail)) : remQty);
           curPlt.qtySum += takeQty;
+          totalActualLoaded += takeQty;
           runningCumQty += takeQty;
           curPlt.cumQtyEnd = runningCumQty;
           if (matchedEx && matchedEx.noteText) {
@@ -6258,7 +6348,23 @@
         }
       });
       pushCurPallet();
-      return { isHr: true, maxCap, totalOrderQty: runningCumQty, totalPallets: pallets.length, pallets };
+      const carryOut = baseCap > 0 ? ((normCarryIn + totalActualLoaded) % baseCap) : 0;
+      const isDualFace = !['31라인', '32라인'].includes(String(lineName || '').trim()) && baseCap > 0 && (baseCap % 2 === 0);
+      const frontBackLabel = isDualFace ? `앞 ${baseCap / 2}대 / 뒤 ${baseCap / 2}대` : (baseCap ? `단면 ${baseCap}대` : '');
+      const rangeSummaryLines = pallets.map(p => `${p.palletNo}=${p.cumQtyStart}~${p.cumQtyEnd} (${p.qtySum}대)`);
+      if (carryOut > 0) rangeSummaryLines.push(`차기 이월: ${carryOut}대`);
+      return {
+        isHr: true,
+        maxCap,
+        carryIn: normCarryIn,
+        carryOut,
+        totalActualLoaded,
+        totalOrderQty: runningCumQty,
+        totalPallets: pallets.length,
+        frontBackLabel,
+        rangeSummaryLines,
+        pallets
+      };
     }
 
     // 헤드레스트 서열 스캔 단계 생성
@@ -6430,8 +6536,11 @@
         }));
       }
 
+      const autoCarryIn = isHrItem
+        ? await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap)
+        : 0;
       const plan = isHrItem
-        ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car)
+        ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, autoCarryIn)
         : buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
 
       // Firebase pallet_plan 동기화 (시트패드 check-final2 별도 프로젝트 연동용)
@@ -6638,32 +6747,16 @@
     }
 
     // 서열지 출력 (케이알오토 시트패드: A5 / 제이산업 헤드레스트·민유종합물류 시트패드: A4 세로)
-    function printSeqSheetsFromModal(skipCapPrompt = false) {
+    async function printSeqSheetsFromModal(skipCapPrompt = true) {
       if (!currentSeqContext) return;
       const { row, it, dateStr, slotStr, latestRows, masterMap } = currentSeqContext;
       const isHrItem = !!(currentSeqContext.plan && currentSeqContext.plan.isHr);
 
-      if (!skipCapPrompt && isHrItem) {
-        if (true) {
-          return openHrPltCapModal([{ line: row.line, item: it.name }], (customLimits) => {
-            if (latestRows && masterMap) {
-              const newPlan = buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, customLimits);
-              currentSeqContext.plan = newPlan;
-              currentSeqContext.scanSteps = buildHrScanSteps(it.name, newPlan, row.line);
-              const doneCnt = Object.keys(currentSeqContext.scannedMap || {}).length;
-              const sumEl = document.getElementById('seq-action-summary');
-              if (sumEl) {
-                const pInfo = !newPlan.maxCap ? `별도 분할 없음 (전체 ${newPlan.totalPallets || 1} 파렛트)` : `${newPlan.maxCap}대 / PLT (총 ${newPlan.totalPallets} 파렛트)`;
-                sumEl.innerHTML = `
-                  <div class="flex justify-between"><span>총 지시 수량</span><strong>${newPlan.totalOrderQty} EA</strong></div>
-                  <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${pInfo}</strong></div>
-                  <div class="flex justify-between"><span>스캔 진행 현황</span><strong class="text-emerald-700">${doneCnt} / ${currentSeqContext.scanSteps.length} 완료</strong></div>
-                `;
-              }
-            }
-            printSeqSheetsFromModal(true);
-          });
-        }
+      if (isHrItem && latestRows && masterMap) {
+        const autoCarryIn = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
+        const newPlan = buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, autoCarryIn);
+        currentSeqContext.plan = newPlan;
+        currentSeqContext.scanSteps = buildHrScanSteps(it.name, newPlan, row.line);
       }
 
       const plan = currentSeqContext.plan;
@@ -6832,7 +6925,8 @@
                 <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; padding-top:0.5mm;">
                   <div style="font-size:12.5pt; font-weight:900; color:#000000;">${fullItemName}</div>
                   <div style="margin-top:1.5mm; font-size:10pt; font-weight:800; color:#000000;">서열일자 : ${dateStr}</div>
-                  <div style="margin-top:1mm; font-size:11.5pt; font-weight:900; color:#000000;">누계 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</div>
+                  <div style="margin-top:1mm; font-size:11pt; font-weight:900; color:#000000;">누계 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plan.frontBackLabel || ''})</div>
+                  <div style="margin-top:0.8mm; font-size:8.5pt; font-weight:700; color:#334155;">${plan.carryIn ? `전이월 ${plan.carryIn}대 · ` : ''}${(plan.rangeSummaryLines || []).join(' | ')}</div>
                   ${hrNoteHtml}
                 </div>
                 <div style="text-align:center;">
@@ -8447,10 +8541,7 @@
         return alert('현재 선택한 시간대에 헤드레스트 오더가 없습니다.');
       }
 
-      if (!skipCapPrompt) {
-        const pairs = targets.map(t => ({ line: t.row.line, item: t.it.name }));
-        return openHrPltCapModal(pairs, (limits) => exportHrSeqWorkbook(true, limits));
-      }
+      // 적입대수 팝업 없이 라인별 정원 + 회차별 이월 자동 연계로 즉시 산정
 
       const orderCache = {};
       const masterCache = {};
@@ -8498,7 +8589,8 @@
           }));
         }
 
-        const plan = buildHrPalletPlan(row.line, it.name, latestRows, masterCache, row.car, customLimits);
+        const autoCarryIn = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterCache);
+        const plan = buildHrPalletPlan(row.line, it.name, latestRows, masterCache, row.car, customLimits, autoCarryIn);
         if (!plan.pallets || plan.pallets.length === 0) continue;
 
         const isRrCtr = String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD'));
@@ -8584,8 +8676,10 @@
           // 우측 정보 (품목 / 누계 / 일자)
           ws.getCell('F1').value = it.name;
           ws.getCell('F1').font = { name: 'Malgun Gothic', size: 11, bold: true, color: { argb: 'FF000000' } };
-          ws.getCell('F3').value = `누계 ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}`;
-          ws.getCell('F3').font = { name: 'Malgun Gothic', size: 11, bold: true, color: { argb: 'FF000000' } };
+          ws.getCell('F3').value = `누계 ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plan.frontBackLabel || ''})`;
+          ws.getCell('F3').font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF000000' } };
+          ws.getCell('F4').value = `${plan.carryIn ? '전이월 ' + plan.carryIn + '대 / ' : ''}${(plan.rangeSummaryLines || []).join(' | ')}`;
+          ws.getCell('F4').font = { name: 'Malgun Gothic', size: 8.5, bold: true, color: { argb: 'FF334155' } };
           ws.getCell('F5').value = `일자 ${dateStr}`;
           ws.getCell('F5').font = { name: 'Malgun Gothic', size: 9.5, bold: true, color: { argb: 'FF334155' } };
 
@@ -9022,7 +9116,8 @@
       const perLine = {};
       HR_LINE_KEYS.forEach(k => {
         perLine[k] = {
-          palletCap: k === '11FRT' || k === '12FRT' ? 42 : (k === '21RR' ? 30 : (k === '3공장FRT' ? 36 : 28)),
+          palletCap: k === '11FRT' || k === '12FRT' ? 42 : (k === '21RR' ? 32 : (k === '3공장FRT' ? 36 : 28)),
+          initialCarryOver: 0,
           zSpec: true,
           leather: true,
           doubleUnderline: true,
@@ -9456,6 +9551,7 @@
       setVal('hr-cfg-color', HR_RULES.highlightColor || '#92D050');
       setVal('hr-cfg-color-hex', (HR_RULES.highlightColor || '#92D050').toUpperCase());
       setVal('hr-cfg-cap', lc.palletCap || 28);
+      setVal('hr-cfg-init-carry', lc.initialCarryOver || 0);
       setVal('hr-cfg-ul-fabrics', (lc.doubleUnderlineFabrics || []).join(', '));
       setChk('hr-cfg-zspec', lc.zSpec);
       setChk('hr-cfg-leather', lc.leather);
@@ -9487,6 +9583,7 @@
       document.getElementById('hr-cfg-color-hex').value = HR_RULES.highlightColor.toUpperCase();
       HR_RULES.enableStyling = document.getElementById('hr-cfg-enable-styling').checked;
       lc.palletCap = Math.max(1, parseInt(document.getElementById('hr-cfg-cap').value || '28', 10));
+      lc.initialCarryOver = Math.max(0, parseInt(document.getElementById('hr-cfg-init-carry')?.value || '0', 10));
       lc.doubleUnderlineFabrics = document.getElementById('hr-cfg-ul-fabrics').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
       lc.zSpec = document.getElementById('hr-cfg-zspec').checked;
       lc.leather = document.getElementById('hr-cfg-leather').checked;
