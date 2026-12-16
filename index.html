@@ -340,9 +340,34 @@
           <span>서열 스캔 진행</span>
         </button>
       </div>
-      <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-        <button type="button" onclick="openDetailFromSeqModal()" class="text-xs font-extrabold text-blue-600 hover:text-blue-700 underline">오더 상세 사양표 보기</button>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openDetailFromSeqModal()" class="text-xs font-extrabold text-blue-600 hover:text-blue-700 underline">오더 상세 사양표 보기</button>
+          <button id="btn-seq-hr-carryover" type="button" onclick="openHrCarryOverForCurrentSeq()" class="hidden px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold border border-amber-300">전이월 입력</button>
+        </div>
         <button type="button" onclick="closeSeqActionModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 헤드레스트 전이월 수량 입력·확인 팝업 모달 -->
+  <div id="hr-carryover-modal" class="hidden fixed inset-0 z-[106] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">헤드레스트 전이월 확인·입력</span>
+          <h3 id="hr-carry-modal-title" class="text-lg font-black text-slate-900 mt-1">전 회차 이월(잔여) 수량 입력</h3>
+          <p class="text-xs font-bold text-slate-500 mt-0.5">이전 회차 자동 계산값이 기본 입력됩니다. 숫자(예: 0, 3) 또는 앞/뒤 표기(예: 뒤11, 앞5+1)로 수정할 수 있습니다.</p>
+        </div>
+        <button type="button" onclick="closeHrCarryOverModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="hr-carry-modal-list" class="space-y-2.5 max-h-[50vh] overflow-y-auto pr-1"></div>
+      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="resetAllHrCarryModalInputs(0)" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">전체 0 초기화</button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeHrCarryOverModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">취소</button>
+          <button type="button" id="hr-carry-modal-confirm-btn" onclick="confirmHrCarryOverModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow">확인 후 진행</button>
+        </div>
       </div>
     </div>
   </div>
@@ -6374,6 +6399,383 @@
       return { carryUnits: (st.back === 1 ? 16 : 0) + q, carryLabel, isFullReset: false };
     }
 
+    // 헤드레스트 회차별 전이월 수동 입력값 저장소 (date|slot|line|item -> rawInput)
+    const HR_CARRY_STORAGE_KEY = 'seoyoncnf_hr_carry_overrides_v1';
+    let HR_CARRY_OVERRIDES = {};
+    try {
+      const savedCarry = localStorage.getItem(HR_CARRY_STORAGE_KEY);
+      if (savedCarry) HR_CARRY_OVERRIDES = JSON.parse(savedCarry) || {};
+    } catch (_) {}
+
+    function getHrCarryOverrideKey(dateStr, slotStr, lineName, itemName) {
+      return `${String(dateStr || '').trim()}|${String(slotStr || '').trim()}|${String(lineName || '').trim()}|${String(itemName || '').trim()}`;
+    }
+
+    function getSavedHrCarryOverride(dateStr, slotStr, lineName, itemName) {
+      const k = getHrCarryOverrideKey(dateStr, slotStr, lineName, itemName);
+      return Object.prototype.hasOwnProperty.call(HR_CARRY_OVERRIDES, k) ? HR_CARRY_OVERRIDES[k] : null;
+    }
+
+    function setSavedHrCarryOverride(dateStr, slotStr, lineName, itemName, val) {
+      const k = getHrCarryOverrideKey(dateStr, slotStr, lineName, itemName);
+      if (val === null || val === undefined || String(val).trim() === '') {
+        delete HR_CARRY_OVERRIDES[k];
+      } else {
+        HR_CARRY_OVERRIDES[k] = String(val).trim();
+      }
+      try { localStorage.setItem(HR_CARRY_STORAGE_KEY, JSON.stringify(HR_CARRY_OVERRIDES)); } catch (_) {}
+    }
+
+    function parseHrFixedCarryUnits(rawInput, baseCap) {
+      if (rawInput === null || rawInput === undefined) return 0;
+      if (typeof rawInput === 'object') return Number(rawInput.carryUnits || 0);
+      const s = String(rawInput).trim();
+      if (!s) return 0;
+      const half = (baseCap > 0 && baseCap % 2 === 0) ? (baseCap / 2) : 0;
+      if (s.startsWith('뒤') && half > 0) {
+        const n = parseInt(s.replace(/[^0-9]/g, ''), 10) || 0;
+        return (half + n) % baseCap;
+      }
+      if (s.startsWith('앞')) {
+        const n = parseInt(s.replace(/[^0-9]/g, ''), 10) || 0;
+        return baseCap > 0 ? (n % baseCap) : n;
+      }
+      const n = parseInt(s, 10);
+      if (isNaN(n) || n <= 0) return 0;
+      return baseCap > 0 ? (n % baseCap) : n;
+    }
+
+    function formatHrAutoCarryDisplay(autoVal, lineName, itemName) {
+      if (autoVal && typeof autoVal === 'object') {
+        return autoVal.carryLabel ? autoVal.carryLabel : '0';
+      }
+      const n = Number(autoVal || 0);
+      return n > 0 ? String(n) : '0';
+    }
+
+    let hrCarryModalCallback = null;
+    let hrCarryModalEntries = [];
+
+    function openHrCarryOverModal(entries, onConfirm, confirmBtnText = '확인 후 진행') {
+      hrCarryModalEntries = entries || [];
+      hrCarryModalCallback = onConfirm;
+      const listEl = document.getElementById('hr-carry-modal-list');
+      const btnEl = document.getElementById('hr-carry-modal-confirm-btn');
+      if (btnEl) btnEl.textContent = confirmBtnText;
+      if (listEl) {
+        listEl.innerHTML = hrCarryModalEntries.map((e, idx) => {
+          const autoDisp = formatHrAutoCarryDisplay(e.autoCarry, e.line, e.item);
+          const curVal = (e.overrideVal !== null && e.overrideVal !== undefined) ? e.overrideVal : autoDisp;
+          const isDyn = (e.line === '21라인' || e.line === '12라인') && !String(e.item || '').toUpperCase().includes('FRT') && !String(e.item || '').toUpperCase().includes('3RD');
+          const capHint = e.line === '21라인' && isDyn
+            ? '실폭 동적(28~38대)'
+            : (e.line === '12라인' && isDyn ? 'SX2 24 / NE 21 (28~32대)' : `정원 ${getHrPltDefaultCap(e.line, e.item)}대`);
+          return `
+            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-black text-slate-900">${e.line} · ${e.item} <span class="text-[10px] font-bold text-slate-500">(${capHint})</span></div>
+                <div class="text-[11px] font-bold text-indigo-700 mt-0.5">자동 계산값: <span>${autoDisp}</span>${e.overrideVal !== null ? ' <span class="text-amber-700">(수동 입력 적용 중)</span>' : ''}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input id="hr-carry-input-${idx}" type="text" value="${String(curVal).replace(/"/g, '&quot;')}" placeholder="0 또는 뒤11" class="w-28 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-black text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="button" onclick="setSingleHrCarryModalInput(${idx}, '0')" class="px-2 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-extrabold">0</button>
+                <button type="button" onclick="setSingleHrCarryModalInput(${idx}, '${String(autoDisp).replace(/'/g, "\'")}')" class="px-2 py-1.5 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[11px] font-extrabold">자동</button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      const modal = document.getElementById('hr-carryover-modal');
+      if (modal) modal.classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function setSingleHrCarryModalInput(idx, val) {
+      const inp = document.getElementById(`hr-carry-input-${idx}`);
+      if (inp) inp.value = val;
+    }
+
+    function resetAllHrCarryModalInputs(val) {
+      hrCarryModalEntries.forEach((_, idx) => setSingleHrCarryModalInput(idx, String(val)));
+    }
+
+    function closeHrCarryOverModal() {
+      const modal = document.getElementById('hr-carryover-modal');
+      if (modal) modal.classList.add('hidden');
+      hrCarryModalCallback = null;
+    }
+
+    function confirmHrCarryOverModal() {
+      const resolvedMap = {};
+      hrCarryModalEntries.forEach((e, idx) => {
+        const inp = document.getElementById(`hr-carry-input-${idx}`);
+        const raw = inp ? String(inp.value || '').trim() : '0';
+        const autoDisp = formatHrAutoCarryDisplay(e.autoCarry, e.line, e.item);
+        const key = getHrCarryOverrideKey(e.dateStr, e.slotStr, e.line, e.item);
+        if (raw === autoDisp) {
+          setSavedHrCarryOverride(e.dateStr, e.slotStr, e.line, e.item, null);
+          resolvedMap[key] = e.autoCarry;
+        } else {
+          setSavedHrCarryOverride(e.dateStr, e.slotStr, e.line, e.item, raw || '0');
+          resolvedMap[key] = raw || '0';
+        }
+      });
+      const cb = hrCarryModalCallback;
+      closeHrCarryOverModal();
+      if (typeof cb === 'function') cb(resolvedMap);
+    }
+
+    async function openHrCarryOverForCurrentSeq() {
+      if (!currentSeqContext || !currentSeqContext.plan || !currentSeqContext.plan.isHr) return;
+      const { row, it, dateStr, slotStr, latestRows, masterMap } = currentSeqContext;
+      const autoCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
+      const overrideVal = getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
+      openHrCarryOverModal([{ dateStr, slotStr, line: row.line, item: it.name, autoCarry, overrideVal }], (resolvedMap) => {
+        const key = getHrCarryOverrideKey(dateStr, slotStr, row.line, it.name);
+        const chosenCarry = resolvedMap[key];
+        const newPlan = buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, chosenCarry);
+        currentSeqContext.plan = newPlan;
+        currentSeqContext.scanSteps = buildHrScanSteps(it.name, newPlan, row.line);
+        const doneCnt = Object.keys(currentSeqContext.scannedMap || {}).length;
+        const sumEl = document.getElementById('seq-action-summary');
+        if (sumEl) {
+          const carryTxt = newPlan.carryInLabel || (newPlan.carryIn ? `${newPlan.carryIn}대` : '0대');
+          const pInfo = `${newPlan.frontBackLabel || (newPlan.maxCap + '대 / PLT')} (총 ${newPlan.totalPallets} 파렛트, 전이월 ${carryTxt})`;
+          sumEl.innerHTML = `
+            <div class="flex justify-between"><span>총 지시 수량</span><strong>${newPlan.totalOrderQty} EA</strong></div>
+            <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${pInfo}</strong></div>
+            <div class="flex justify-between"><span>스캔 진행 현황</span><strong class="text-emerald-700">${doneCnt} / ${currentSeqContext.scanSteps.length} 완료</strong></div>
+          `;
+        }
+      }, '전이월 적용');
+    }
+
+    // 12라인 RR+CTR H/R 차종별 동적 파렛트 적입 엔진 (메인207.xlsm 일공장12헤드_Click · 십이한면 1:1 이식)
+    // 1면 기준 = 336 (SX2 = 24 → 14대/면·28대/PLT, NE = 21 → 16대/면·32대/PLT, SX2 6대 후 NE 혼입 시 -3 보정)
+    const HR12_FACE_CAP = 336;
+    const HR12_SX2_W = 24;
+    const HR12_NE_W = 21;
+
+    function create12RrBinState(initCarryInput = 0) {
+      if (initCarryInput && typeof initCarryInput === 'object' && initCarryInput.is12State && initCarryInput.state) {
+        return { ...initCarryInput.state };
+      }
+      let back = 0;
+      let used = 0;
+      let isSx2Only = true;
+      let sx2Streak = 0;
+      if (typeof initCarryInput === 'string' && initCarryInput.trim()) {
+        let s = initCarryInput.trim();
+        if (s.startsWith('뒤')) { back = 1; s = s.slice(1).trim(); }
+        else if (s.startsWith('앞')) { s = s.slice(1).trim(); }
+        if (s.includes('+')) {
+          isSx2Only = false;
+          const m = s.match(/^(\d+)\s*\+\s*(\d+)/);
+          if (m) used = (parseInt(m[1], 10) || 0) * HR12_NE_W + (parseInt(m[2], 10) || 0) * 7;
+        } else {
+          const n = parseInt(s, 10) || 0;
+          if (n >= 14 && back === 0 && !String(initCarryInput).trim().startsWith('앞')) {
+            back = Math.floor(n / 14) % 2;
+            const remN = n % 14;
+            used = remN * HR12_SX2_W;
+            sx2Streak = remN;
+          } else {
+            used = n * HR12_SX2_W;
+            sx2Streak = n;
+          }
+        }
+      } else {
+        const n = Math.max(0, Number(initCarryInput || 0));
+        if (n >= 14) {
+          back = Math.floor(n / 14) % 2;
+          const remN = n % 14;
+          used = remN * HR12_SX2_W;
+          sx2Streak = remN;
+        } else {
+          used = n * HR12_SX2_W;
+          sx2Streak = n;
+        }
+      }
+      if (used >= HR12_FACE_CAP) {
+        back = back === 0 ? 1 : 0;
+        used = 0;
+        sx2Streak = 0;
+      }
+      return { back, rem: HR12_FACE_CAP - used, isSx2Only, sx2Streak };
+    }
+
+    function step12RrVehicle(st, carRaw, hasPriorVehicles) {
+      const c = String(carRaw || '').trim().toUpperCase();
+      const isNe = (c === 'NE' || c === 'NEN');
+      const w = isNe ? HR12_NE_W : HR12_SX2_W;
+      let faceTransition = null;
+
+      const nextFace = () => {
+        st.rem = HR12_FACE_CAP;
+        st.sx2Streak = 0;
+        st.isSx2Only = true;
+        if (!hasPriorVehicles) {
+          st.back = st.back === 1 ? 0 : 1;
+          faceTransition = 'empty_flip';
+          return;
+        }
+        if (st.back === 0) {
+          st.back = 1;
+          faceTransition = 'front_done';
+        } else {
+          st.back = 0;
+          faceTransition = 'pallet_done';
+        }
+      };
+
+      if (st.rem < w) nextFace();
+      if (isNe) {
+        if (st.rem === 192) st.rem -= 3; // SX2 6대 이후 NE 혼입 시 보정 (VBA L7467)
+        st.rem -= HR12_NE_W;
+        st.isSx2Only = false;
+        st.sx2Streak = 0;
+      } else {
+        st.rem -= HR12_SX2_W;
+        st.sx2Streak += 1;
+      }
+      return faceTransition;
+    }
+
+    function format12RrCarry(st) {
+      const used = HR12_FACE_CAP - st.rem;
+      if (st.back === 0 && used <= 0) return { carryUnits: 0, carryLabel: '', isFullReset: false };
+      if (st.back === 1 && st.rem < HR12_NE_W) return { carryUnits: 0, carryLabel: '', isFullReset: true };
+      const facePrefix = st.back === 1 ? '뒤 ' : '앞 ';
+      if (st.isSx2Only && used % HR12_SX2_W === 0) {
+        const cnt = Math.floor(used / HR12_SX2_W);
+        if (st.back === 1 && cnt >= 14) return { carryUnits: 0, carryLabel: '', isFullReset: true };
+        return { carryUnits: (st.back === 1 ? 14 : 0) + cnt, carryLabel: `${facePrefix}${cnt}대`, isFullReset: false };
+      }
+      const mod21 = used % HR12_NE_W;
+      let q = Math.floor(used / HR12_NE_W);
+      let remTag = '';
+      if (mod21 >= 1 && mod21 < 8) remTag = '+1';
+      else if (mod21 >= 8 && mod21 < 15) remTag = '+2';
+      else if (mod21 >= 15) q += 1;
+      if (st.back === 1 && q >= 16) return { carryUnits: 0, carryLabel: '', isFullReset: true };
+      return { carryUnits: (st.back === 1 ? 16 : 0) + q, carryLabel: `${facePrefix}${q}대${remTag}`, isFullReset: false };
+    }
+
+    function buildHr12RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryInput = 0) {
+      const st = create12RrBinState(carryInput);
+      const initMeta = format12RrCarry(st);
+      const pallets = [];
+      let runningCumQty = 0;
+      let totalActualLoaded = 0;
+      let curPlt = {
+        palletNo: 1, rows: [], qtySum: 0, frontQty: 0, backQty: 0,
+        startedOnBack: st.back === 1, cumQtyStart: 1, cumQtyEnd: 0, frontBackLabel: ''
+      };
+
+      const makePltFaceLabel = (p) => {
+        if (p.frontQty > 0 && p.backQty > 0) return `앞 ${p.frontQty}대 / 뒤 ${p.backQty}대`;
+        if (p.backQty > 0) return `뒤 ${p.backQty}대`;
+        if (p.frontQty > 0) return `앞 ${p.frontQty}대`;
+        return `${p.qtySum}대`;
+      };
+
+      const pushCurPallet = () => {
+        if (curPlt.rows.length > 0) {
+          curPlt.cumQtyEnd = runningCumQty;
+          curPlt.frontBackLabel = makePltFaceLabel(curPlt);
+          pallets.push(curPlt);
+          curPlt = {
+            palletNo: pallets.length + 1, rows: [], qtySum: 0, frontQty: 0, backQty: 0,
+            startedOnBack: st.back === 1, cumQtyStart: runningCumQty + 1, cumQtyEnd: runningCumQty, frontBackLabel: ''
+          };
+        }
+      };
+
+      orderRows.forEach(r => {
+        const alc = String(r.a || '').trim().toUpperCase();
+        const seqStr = String(r.s || 0).padStart(4, '0');
+        const qty = Math.max(0, Number(r.q || 0));
+        const car = String(r.c || defaultCar || '').trim();
+        const orderNo = String(r.o || '').trim();
+        const m = masterMap[alc] || {};
+        const info = buildHrRowInfo(lineName, alc, m);
+        if (qty <= 0) return;
+
+        const isNonSeqBlank = !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim();
+        if (isNonSeqBlank) {
+          runningCumQty += qty;
+          curPlt.rows.push({
+            seq: Number(r.s || 0), seqStr, alc, qty, origQty: qty, isSplit: false,
+            cumQty: runningCumQty, car, orderNo, info, master: m, isNonSeqBlank: true
+          });
+          return;
+        }
+
+        let chunkQty = 0;
+        let splitOccurred = false;
+        const flushChunk = (markFaceEnd = false) => {
+          if (chunkQty <= 0) return;
+          const isSplit = splitOccurred || chunkQty < qty;
+          curPlt.rows.push({
+            seq: Number(r.s || 0), seqStr, alc, qty: chunkQty, origQty: qty, isSplit,
+            cumQty: runningCumQty, car, orderNo, info, master: m,
+            isFaceEnd: markFaceEnd,
+            faceEndFrontQty: markFaceEnd ? curPlt.frontQty : 0
+          });
+          chunkQty = 0;
+        };
+
+        for (let k = 0; k < qty; k++) {
+          const ev = step12RrVehicle(st, car, totalActualLoaded > 0);
+          if (ev === 'front_done') {
+            if (chunkQty > 0) {
+              splitOccurred = true;
+              flushChunk(true);
+            } else if (curPlt.rows.length > 0) {
+              const lastR = curPlt.rows[curPlt.rows.length - 1];
+              lastR.isFaceEnd = true;
+              lastR.faceEndFrontQty = curPlt.frontQty;
+            }
+          } else if (ev === 'pallet_done') {
+            splitOccurred = true;
+            flushChunk(false);
+            pushCurPallet();
+          } else if (ev === 'empty_flip' && curPlt.rows.length === 0) {
+            curPlt.startedOnBack = st.back === 1;
+          }
+          if (st.back === 0) curPlt.frontQty += 1;
+          else curPlt.backQty += 1;
+          curPlt.qtySum += 1;
+          totalActualLoaded += 1;
+          runningCumQty += 1;
+          chunkQty += 1;
+        }
+        flushChunk(false);
+      });
+
+      pushCurPallet();
+      const endMeta = format12RrCarry(st);
+      const endState12 = endMeta.isFullReset ? create12RrBinState(0) : { ...st };
+      const rangeSummaryLines = pallets.map(p => `${p.palletNo}=${p.cumQtyStart}~${p.cumQtyEnd} (${p.qtySum}대, ${p.frontBackLabel})`);
+      if (endMeta.carryLabel) rangeSummaryLines.push(`차기 이월: ${endMeta.carryLabel}`);
+      const overallFaceLabel = pallets.length === 1 ? pallets[0].frontBackLabel : '12라인 동적(SX2 24 / NE 21)';
+      return {
+        isHr: true,
+        isDynamic12: true,
+        maxCap: 28,
+        carryIn: initMeta.carryUnits,
+        carryInLabel: initMeta.carryLabel,
+        carryOut: endMeta.carryUnits,
+        carryOutLabel: endMeta.carryLabel,
+        endState12,
+        totalActualLoaded,
+        totalOrderQty: runningCumQty,
+        totalPallets: pallets.length,
+        frontBackLabel: overallFaceLabel,
+        rangeSummaryLines,
+        pallets
+      };
+    }
+
     function buildHr21RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryInput = 0) {
       const st = create21RrBinState(carryInput);
       const initMeta = format21RrCarry(st);
@@ -6442,12 +6844,14 @@
         let chunkQty = 0;
         let splitOccurred = false;
 
-        const flushChunk = (isFinalChunk) => {
+        const flushChunk = (markFaceEnd = false) => {
           if (chunkQty <= 0) return;
           const isSplit = splitOccurred || chunkQty < qty;
           curPlt.rows.push({
-            seq: seqStr, alc, qty: chunkQty, origQty: qty, isSplit,
-            cumQty: runningCumQty, car, orderNo, info
+            seq: Number(r.s || 0), seqStr, alc, qty: chunkQty, origQty: qty, isSplit,
+            cumQty: runningCumQty, car, orderNo, info, master: m,
+            isFaceEnd: markFaceEnd,
+            faceEndFrontQty: markFaceEnd ? curPlt.frontQty : 0
           });
           chunkQty = 0;
         };
@@ -6455,7 +6859,16 @@
         for (let k = 0; k < qty; k++) {
           const prevLoaded = totalActualLoaded;
           const ev = step21RrVehicle(st, veh, prevLoaded > 0);
-          if (ev === 'pallet_done') {
+          if (ev === 'front_done') {
+            if (chunkQty > 0) {
+              splitOccurred = true;
+              flushChunk(true);
+            } else if (curPlt.rows.length > 0) {
+              const lastR = curPlt.rows[curPlt.rows.length - 1];
+              lastR.isFaceEnd = true;
+              lastR.faceEndFrontQty = curPlt.frontQty;
+            }
+          } else if (ev === 'pallet_done') {
             splitOccurred = true;
             flushChunk(false);
             pushCurPallet();
@@ -6469,7 +6882,7 @@
           runningCumQty += 1;
           chunkQty += 1;
         }
-        flushChunk(true);
+        flushChunk(false);
       });
 
       pushCurPallet();
@@ -6505,6 +6918,7 @@
       const is3rdItem = uItem.includes('3RD') || uItem.includes('3/R');
       const isRrItem = !isFrtItem && !is3rdItem;
       const is21RrDynamic = String(lineName || '').trim() === '21라인' && isRrItem;
+      const is12RrDynamic = String(lineName || '').trim() === '12라인' && isRrItem;
 
       const cap = getHrPltDefaultCap(lineName, itemName);
       if (!cap || cap <= 0) return 0;
@@ -6514,6 +6928,75 @@
         ? SLOTS.map(s => s.id)
         : ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
       const curIdx = slotList.indexOf(String(slotStr || '').trim());
+
+      if (is12RrDynamic) {
+        let st12 = create12RrBinState(carry);
+        if (curIdx > 0) {
+          for (let i = 0; i < curIdx; i++) {
+            const prevSlot = slotList[i];
+            let fetchedRows = false;
+            let slotLoaded = 0;
+            if (window.fbRootRef) {
+              try {
+                const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${prevSlot}/${lineName}`).once('value');
+                const rawVal = snap.val();
+                const rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+                if (rawList.length > 0) {
+                  fetchedRows = true;
+                  const maxVer = {};
+                  rawList.forEach(r => {
+                    const ono = String(r.o || '').trim();
+                    const v = Number(r.v || 1);
+                    if (v > (maxVer[ono] || 0)) maxVer[ono] = v;
+                  });
+                  const latest = rawList
+                    .filter(r => Number(r.v || 1) >= (maxVer[String(r.o || '').trim()] || 1))
+                    .sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+                  const alcs = [...new Set(latest.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+                  const localM = masterCache || {};
+                  const missing = alcs.filter(a => !(a in localM));
+                  if (missing.length > 0) {
+                    await Promise.all(missing.map(async a => {
+                      try {
+                        const ms = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(a)}`).once('value');
+                        localM[a] = ms.exists() ? (ms.val() || {}) : {};
+                      } catch (_) { localM[a] = {}; }
+                    }));
+                  }
+                  latest.forEach(r => {
+                    const q = Math.max(0, Number(r.q || 0));
+                    if (q <= 0) return;
+                    const alc = String(r.a || '').trim().toUpperCase();
+                    const car = String(r.c || '').trim();
+                    const m = localM[alc] || {};
+                    const info = buildHrRowInfo(lineName, alc, m);
+                    const isBlank = !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim();
+                    if (isBlank) return;
+                    for (let k = 0; k < q; k++) {
+                      step12RrVehicle(st12, car, slotLoaded > 0);
+                      slotLoaded += 1;
+                    }
+                  });
+                }
+              } catch (_) {}
+            }
+            if (!fetchedRows) {
+              const liveNode = window.LIVE_ORDERS?.[dateStr]?.[prevSlot]?.[lineName];
+              const liveQty = Number(liveNode?.qty || 0);
+              if (liveQty > 0) {
+                for (let k = 0; k < liveQty; k++) {
+                  step12RrVehicle(st12, 'SX2', slotLoaded > 0);
+                  slotLoaded += 1;
+                }
+              }
+            }
+            const meta = format12RrCarry(st12);
+            if (meta.isFullReset) st12 = create12RrBinState(0);
+          }
+        }
+        const finalMeta = format12RrCarry(st12);
+        return { is12State: true, state: st12, carryUnits: finalMeta.carryUnits, carryLabel: finalMeta.carryLabel };
+      }
 
       if (is21RrDynamic) {
         let st21 = create21RrBinState(carry);
@@ -6643,11 +7126,15 @@
 
     function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, customLimits = null, carryIn = 0) {
       const uItemTop = String(itemName || '').toUpperCase();
-      if (String(lineName || '').trim() === '21라인' && !uItemTop.includes('FRT') && !uItemTop.includes('3RD') && !uItemTop.includes('3/R') && !customLimits) {
+      const isRrTop = !uItemTop.includes('FRT') && !uItemTop.includes('3RD') && !uItemTop.includes('3/R');
+      if (String(lineName || '').trim() === '21라인' && isRrTop && !customLimits) {
         return buildHr21RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryIn);
       }
-      const carryInNum = (carryIn && typeof carryIn === 'object') ? Number(carryIn.carryUnits || 0) : Number(carryIn || 0);
+      if (String(lineName || '').trim() === '12라인' && isRrTop && !customLimits) {
+        return buildHr12RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryIn);
+      }
       const baseCap = getHrPalletLimit(lineName, itemName, customLimits, 0);
+      const carryInNum = parseHrFixedCarryUnits(carryIn, baseCap);
       const normCarryIn = (baseCap > 0 && carryInNum > 0) ? (carryInNum % baseCap) : 0;
       const effectiveCapForPlt = (pltIdx) => {
         const c = getHrPalletLimit(lineName, itemName, customLimits, pltIdx);
@@ -6732,9 +7219,22 @@
             if (matchedEx && matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
           }
           const avail = curMaxCap ? Math.max(0, curMaxCap - curPlt.qtySum) : remQty;
-          const takeQty = (matchedEx && matchedEx.splitMode === 'keepWhole')
+          const isDualFaceFixed = !['31라인', '32라인'].includes(String(lineName || '').trim()) && baseCap > 0 && (baseCap % 2 === 0) && !customLimits;
+          const halfCap = isDualFaceFixed ? (baseCap / 2) : 0;
+          const frontCutoff = isDualFaceFixed
+            ? (curPlt.palletNo === 1 ? Math.max(0, halfCap - normCarryIn) : halfCap)
+            : 0;
+          let takeQty = (matchedEx && matchedEx.splitMode === 'keepWhole')
             ? remQty
             : (curMaxCap ? Math.min(remQty, Math.max(1, avail)) : remQty);
+          let hitFaceEnd = false;
+          if (isDualFaceFixed && frontCutoff > 0 && curPlt.qtySum < frontCutoff && (curPlt.qtySum + takeQty) >= frontCutoff && !(matchedEx && matchedEx.splitMode === 'keepWhole')) {
+            const toFrontEnd = frontCutoff - curPlt.qtySum;
+            if (toFrontEnd > 0 && toFrontEnd <= takeQty) {
+              takeQty = toFrontEnd;
+              hitFaceEnd = true;
+            }
+          }
           curPlt.qtySum += takeQty;
           totalActualLoaded += takeQty;
           runningCumQty += takeQty;
@@ -6751,7 +7251,10 @@
             alc,
             qty: takeQty,
             origQty: qty,
+            isSplit: takeQty < qty,
             cumQty: runningCumQty,
+            isFaceEnd: hitFaceEnd,
+            faceEndFrontQty: hitFaceEnd ? (curPlt.palletNo === 1 ? (normCarryIn + curPlt.qtySum) : curPlt.qtySum) : 0,
             info,
             master: m
           });
@@ -6953,8 +7456,10 @@
       const autoCarryIn = isHrItem
         ? await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap)
         : 0;
+      const savedCarryOverride = isHrItem ? getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name) : null;
+      const effectiveCarryIn = savedCarryOverride !== null ? savedCarryOverride : autoCarryIn;
       const plan = isHrItem
-        ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, autoCarryIn)
+        ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, effectiveCarryIn)
         : buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
 
       // Firebase pallet_plan 동기화 (시트패드 check-final2 별도 프로젝트 연동용)
@@ -7141,6 +7646,8 @@
       const useA4PortraitBtn = (it.type === 'HR') || ['31라인', '32라인'].includes(row.line);
       const printLabelEl = document.getElementById('seq-action-print-label');
       if (printLabelEl) printLabelEl.textContent = useA4PortraitBtn ? '서열지 출력 (A4)' : '서열지 출력 (A5)';
+      const carryBtn = document.getElementById('btn-seq-hr-carryover');
+      if (carryBtn) carryBtn.classList.toggle('hidden', it.type !== 'HR');
       document.getElementById('seq-action-summary').innerHTML = `
         <div class="flex justify-between"><span>총 지시 수량</span><strong>${p.totalOrderQty} EA</strong></div>
         <div class="flex justify-between"><span>파렛트 적입 기준</span><strong>${packInfo}</strong></div>
@@ -7161,14 +7668,30 @@
     }
 
     // 서열지 출력 (케이알오토 시트패드: A5 / 제이산업 헤드레스트·민유종합물류 시트패드: A4 세로)
-    async function printSeqSheetsFromModal(skipCapPrompt = true) {
+    async function printSeqSheetsFromModal(skipCarryPrompt = false, resolvedCarryMap = null) {
       if (!currentSeqContext) return;
       const { row, it, dateStr, slotStr, latestRows, masterMap } = currentSeqContext;
       const isHrItem = !!(currentSeqContext.plan && currentSeqContext.plan.isHr);
 
+      if (isHrItem && !skipCarryPrompt && latestRows && masterMap) {
+        const autoCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
+        const overrideVal = getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
+        return openHrCarryOverModal(
+          [{ dateStr, slotStr, line: row.line, item: it.name, autoCarry, overrideVal }],
+          (map) => printSeqSheetsFromModal(true, map),
+          '확인 후 서열지 출력'
+        );
+      }
+
       if (isHrItem && latestRows && masterMap) {
-        const autoCarryIn = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
-        const newPlan = buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, autoCarryIn);
+        const cKey = getHrCarryOverrideKey(dateStr, slotStr, row.line, it.name);
+        let chosenCarry = (resolvedCarryMap && Object.prototype.hasOwnProperty.call(resolvedCarryMap, cKey))
+          ? resolvedCarryMap[cKey]
+          : getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
+        if (chosenCarry === null || chosenCarry === undefined) {
+          chosenCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
+        }
+        const newPlan = buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, chosenCarry);
         currentSeqContext.plan = newPlan;
         currentSeqContext.scanSteps = buildHrScanSteps(it.name, newPlan, row.line);
       }
@@ -7212,7 +7735,7 @@
               ${hrMeta.showJp ? '<th style="width:8%;background:#d3d3d3 !important;">일본</th>' : ''}
             </tr>`;
           let prevCar = null, carBlockIdx = 0;
-          rowsHtml = plt.rows.map(r => {
+          rowsHtml = plt.rows.map((r, rIdx) => {
             const carChanged = prevCar !== null && prevCar !== r.car;
             if (carChanged) carBlockIdx += 1;
             prevCar = r.car;
@@ -7240,7 +7763,7 @@
               <td style="${cs('spec', 'font-weight:400;')}">${d.rhr || ''}${st.noteSuffix || ''}</td>
               <td style="${cs('split', 'font-weight:400;')}">${d.split || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
-            </tr>`;
+            </tr>${(r.isFaceEnd && rIdx < plt.rows.length - 1) ? `<tr class="hr-face-divider"><td colspan="${hrMeta.showJp ? 9 : 8}" style="background:#f1f5f9 !important;border-top:2.5px dashed #000 !important;border-bottom:2.5px dashed #000 !important;text-align:center;font-size:8.5pt;font-weight:900;color:#0f172a;padding:1.5px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact;">▲ 앞면 마감 (${r.faceEndFrontQty || ''}대) ────────── ▼ 뒷면 시작</td></tr>` : ''}`;
           }).join('');
         } else if (isHrItem) {
           const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
@@ -7256,7 +7779,7 @@
               ${hrMeta.showJp ? '<th style="width:9%;background:#d3d3d3 !important;">일본</th>' : ''}
             </tr>`;
           let prevCar = null, carBlockIdx = 0;
-          rowsHtml = plt.rows.map(r => {
+          rowsHtml = plt.rows.map((r, rIdx) => {
             const carChanged = prevCar !== null && prevCar !== r.car;
             if (carChanged) carBlockIdx += 1;
             prevCar = r.car;
@@ -7283,7 +7806,7 @@
               <td style="${cs('fabric', 'font-weight:400;')}">${d.fabric !== undefined ? d.fabric : (r.info.seatCode || '-')}</td>
               <td style="${cs('spec', 'font-weight:400;')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
-            </tr>`;
+            </tr>${(r.isFaceEnd && rIdx < plt.rows.length - 1) ? `<tr class="hr-face-divider"><td colspan="${hrMeta.showJp ? 8 : 7}" style="background:#f1f5f9 !important;border-top:2.5px dashed #000 !important;border-bottom:2.5px dashed #000 !important;text-align:center;font-size:8.5pt;font-weight:900;color:#0f172a;padding:1.5px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact;">▲ 앞면 마감 (${r.faceEndFrontQty || ''}대) ────────── ▼ 뒷면 시작</td></tr>` : ''}`;
           }).join('');
         } else {
           tableHeadHtml = `
@@ -8936,7 +9459,7 @@
     }
 
     // 해당 시간대 오더의 헤드레스트 전체 서열지 엑셀 출력 (서열지 출력양식 동일 적용, 시트별: 라인_품목)
-    async function exportHrSeqWorkbook(skipCapPrompt = false, customLimits = null) {
+    async function exportHrSeqWorkbook(skipCarryPrompt = false, resolvedCarryMap = null) {
       if (typeof ExcelJS === 'undefined' && typeof XLSX === 'undefined') {
         return alert('엑셀 라이브러리가 아직 로드되지 않았습니다.');
       }
@@ -8955,7 +9478,18 @@
         return alert('현재 선택한 시간대에 헤드레스트 오더가 없습니다.');
       }
 
-      // 적입대수 팝업 없이 라인별 정원 + 회차별 이월 자동 연계로 즉시 산정
+      if (!skipCarryPrompt) {
+        const tmpMasterCache = {};
+        const entries = [];
+        for (const { row, it } of targets) {
+          const dateStr = row.srcDate || TODAY_STR;
+          const slotStr = row.srcSlot || activeSlot;
+          const autoCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, tmpMasterCache);
+          const overrideVal = getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
+          entries.push({ dateStr, slotStr, line: row.line, item: it.name, autoCarry, overrideVal });
+        }
+        return openHrCarryOverModal(entries, (map) => exportHrSeqWorkbook(true, map), '확인 후 엑셀 다운로드');
+      }
 
       const orderCache = {};
       const masterCache = {};
@@ -9003,8 +9537,14 @@
           }));
         }
 
-        const autoCarryIn = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterCache);
-        const plan = buildHrPalletPlan(row.line, it.name, latestRows, masterCache, row.car, customLimits, autoCarryIn);
+        const cKey = getHrCarryOverrideKey(dateStr, slotStr, row.line, it.name);
+        let chosenCarry = (resolvedCarryMap && Object.prototype.hasOwnProperty.call(resolvedCarryMap, cKey))
+          ? resolvedCarryMap[cKey]
+          : getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
+        if (chosenCarry === null || chosenCarry === undefined) {
+          chosenCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterCache);
+        }
+        const plan = buildHrPalletPlan(row.line, it.name, latestRows, masterCache, row.car, null, chosenCarry);
         if (!plan.pallets || plan.pallets.length === 0) continue;
 
         const isRrCtr = String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD'));
@@ -9136,8 +9676,9 @@
             };
           });
 
-          // Row 9+: 데이터 행 (사양필터 + 제이산업 서식패턴 100% 적용)
+          // Row 9+: 데이터 행 (사양필터 + 제이산업 서식패턴 + 양면 앞/뒤 경계 구분선)
           let prevCarEx = null, carBlockIdxEx = 0;
+          let curExRow = 9;
           plt.rows.forEach((r, rIdx) => {
             const carChanged = prevCarEx !== null && prevCarEx !== r.car;
             if (carChanged) carBlockIdxEx += 1;
@@ -9150,7 +9691,7 @@
               ? [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.rhr || '') + (st.noteSuffix || ''), d.split || '']
               : [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, (d.fabric !== undefined ? d.fabric : (r.info.seatCode || '-')), (d.fhr || '') + (st.noteSuffix || '')];
             if (hrMeta.showJp) vals.push(st.isJp ? 'O' : '');
-            const dataRow = ws.getRow(9 + rIdx);
+            const dataRow = ws.getRow(curExRow++);
             dataRow.height = 26;
             vals.forEach((v, cIdx) => {
               const k = colKeys[cIdx];
@@ -9173,10 +9714,29 @@
                 ? { ...thinBorder, top: { style: 'medium', color: { argb: 'FF000000' } } }
                 : thinBorder;
             });
+            if (r.isFaceEnd && rIdx < plt.rows.length - 1) {
+              const divRowIdx = curExRow++;
+              const divRow = ws.getRow(divRowIdx);
+              divRow.height = 19;
+              ws.mergeCells(divRowIdx, 1, divRowIdx, colKeys.length);
+              const divCell = divRow.getCell(1);
+              divCell.value = `▲ 앞면 마감 (${r.faceEndFrontQty || ''}대)  ──────────  ▼ 뒷면 시작`;
+              divCell.font = { name: 'Malgun Gothic', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+              divCell.alignment = { horizontal: 'center', vertical: 'middle' };
+              divCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+              for (let c = 1; c <= colKeys.length; c++) {
+                divRow.getCell(c).border = {
+                  top: { style: 'double', color: { argb: 'FF000000' } },
+                  bottom: { style: 'double', color: { argb: 'FF000000' } },
+                  left: { style: 'thin', color: { argb: 'FF000000' } },
+                  right: { style: 'thin', color: { argb: 'FF000000' } }
+                };
+              }
+            }
           });
 
           // 하단 Pages 표시
-          const footerRowIdx = 9 + plt.rows.length + 1;
+          const footerRowIdx = curExRow + 1;
           const footerCell = ws.getCell(footerRowIdx, 8);
           footerCell.value = `Pages : ${plt.palletNo}/${plan.totalPallets}`;
           footerCell.font = { name: 'Malgun Gothic', size: 9, bold: true, color: { argb: 'FF111827' } };
