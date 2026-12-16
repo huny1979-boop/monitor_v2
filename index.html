@@ -6162,8 +6162,350 @@
     }
 
     // 헤드레스트 파렛트 플랜 (라인/품목별 및 1·2·3번 파렛트 개별 적입대수 기준 자동 분할)
-    // 당일 이전 회차 실 적입량 + 전일 이월 초기값 기반 자동 이월 대수 계산
+    // 21라인 RR+CTR H/R 물리 폭 기반 파렛트 적입 엔진 (메인207.xlsm 이십일리어헤드_Click 1:1 이식)
+    // 가로봉 폭 = 176×2 = 352, 면당 7줄(0~6), 앞/뒤 양면 적입 — W-OUT(29.5)·JW1(19.5~20.5)·JK1(23)·JX1(22) 실폭 반영
+    const HR21_SCALE = 2;
+    const HR21_BAR_CAP = 176 * HR21_SCALE; // 352
+    const HR21_WIDTHS = {
+      JWCTR: 23 * HR21_SCALE,   // 46
+      JWUSA: 19.5 * HR21_SCALE, // 39
+      JWDOM: 20.5 * HR21_SCALE, // 41
+      JKCTR: 22.5 * HR21_SCALE, // 45
+      JKUSA: 23 * HR21_SCALE,   // 46
+      JKDOM: 23 * HR21_SCALE,   // 46
+      JXCTR: 25 * HR21_SCALE,   // 50
+      JXUSA: 22 * HR21_SCALE,   // 44
+      JXWOUT: 29.5 * HR21_SCALE // 59
+    };
+
+    function create21RrBinState(initCarryInput = 0) {
+      if (initCarryInput && typeof initCarryInput === 'object' && initCarryInput.is21State && initCarryInput.state) {
+        return { ...initCarryInput.state };
+      }
+      let back = 0;
+      let pieces = 0;
+      if (typeof initCarryInput === 'string' && initCarryInput.trim()) {
+        let s = initCarryInput.trim();
+        if (s.startsWith('뒤')) { back = 1; s = s.slice(1).trim(); }
+        else if (s.startsWith('앞')) { s = s.slice(1).trim(); }
+        const m = s.match(/^(\d+)(?:\s*\+\s*(\d+))?/);
+        if (m) pieces = (parseInt(m[1], 10) || 0) * 3 + (parseInt(m[2] || '0', 10) || 0);
+      } else {
+        const n = Math.max(0, Number(initCarryInput || 0));
+        if (n >= 16) {
+          back = Math.floor(n / 16) % 2;
+          pieces = (n % 16) * 3;
+        } else {
+          pieces = n * 3;
+        }
+      }
+      let rowIdx = Math.floor(pieces / 7);
+      let remPieces = pieces % 7;
+      let normalCnt = remPieces;
+      if (rowIdx >= 7) {
+        back = back === 0 ? 1 : 0;
+        rowIdx = 0;
+        remPieces = 0;
+        normalCnt = 0;
+      }
+      let rem = HR21_BAR_CAP - remPieces * 24 * HR21_SCALE;
+      if (rem === (HR21_BAR_CAP - HR21_WIDTHS.JXWOUT * 2) - HR21_WIDTHS.JXCTR * 2) {
+        rem += 2.5 * HR21_SCALE;
+      }
+      return { back, rowIdx, rem: Math.max(0, rem), normalCnt, woutCnt: 0, adjCnt: 0 };
+    }
+
+    function classify21RrVehicle(carRaw, info) {
+      const c = String(carRaw || '').trim().toUpperCase();
+      const rhr = String(info?.rrText || '').trim().toUpperCase();
+      const spl = String(info?.splitText || '').trim();
+      const isWout = rhr === 'W-OUT' || rhr.includes('W-OUT') || rhr.includes('W-O');
+      const isUsa = rhr === '북미' || rhr.includes('북미');
+      if (c === 'JX1' || c.startsWith('JX')) {
+        return {
+          spec: 'JX',
+          jxWout: isWout ? 2 : 0,
+          jxUsa: isWout ? 0 : 2,
+          jxCtr: spl === '5:5' ? 0 : 1,
+          jkUsa: 0, jkDom: 0, jkCtr: 0,
+          jwUsa: 0, jwDom: 0, jwCtr: 0
+        };
+      }
+      if (c === 'JK1' || c.startsWith('JK')) {
+        return {
+          spec: 'JK',
+          jxWout: 0, jxUsa: 0, jxCtr: 0,
+          jkUsa: isUsa ? 2 : 0,
+          jkDom: isUsa ? 0 : 2,
+          jkCtr: 1,
+          jwUsa: 0, jwDom: 0, jwCtr: 0
+        };
+      }
+      if (c === 'JW1' || c.startsWith('JW')) {
+        return {
+          spec: 'JW',
+          jxWout: 0, jxUsa: 0, jxCtr: 0,
+          jkUsa: 0, jkDom: 0, jkCtr: 0,
+          jwUsa: isUsa ? 2 : 0,
+          jwDom: isUsa ? 0 : 2,
+          jwCtr: 1
+        };
+      }
+      // 미등록 차종: JX 윙아웃(2) + CTR(1) 기준 (VBA L3148-3151)
+      return {
+        spec: 'JX',
+        jxWout: 2, jxUsa: 0, jxCtr: 1,
+        jkUsa: 0, jkDom: 0, jkCtr: 0,
+        jwUsa: 0, jwDom: 0, jwCtr: 0
+      };
+    }
+
+    // 차량 1대를 21라인 파렛트에 적입하고, 면 전환('front_done') 또는 파렛트 전환('pallet_done') 이벤트 반환
+    function step21RrVehicle(st, veh, hasPriorVehicles) {
+      const W = HR21_WIDTHS;
+      const B = HR21_BAR_CAP;
+      let { jxWout, jxUsa, jxCtr, jkUsa, jkDom, jkCtr, jwUsa, jwDom, jwCtr } = veh;
+      const spec = veh.spec;
+      let faceTransition = null; // null | 'front_done' | 'pallet_done' | 'empty_flip'
+      let guard = 0;
+
+      const nextBar = () => {
+        st.rowIdx += 1;
+        st.normalCnt = 0;
+        st.woutCnt = 0;
+        st.rem = B;
+        st.adjCnt = 0;
+      };
+
+      const nextFace = () => {
+        st.rem = B;
+        st.normalCnt = 0;
+        st.woutCnt = 0;
+        st.rowIdx = 0;
+        st.adjCnt = 0;
+        if (!hasPriorVehicles) {
+          st.back = st.back === 1 ? 0 : 1;
+          faceTransition = 'empty_flip';
+          return;
+        }
+        if (st.back === 0) {
+          st.back = 1;
+          faceTransition = 'front_done';
+        } else {
+          st.back = 0;
+          faceTransition = 'pallet_done';
+        }
+      };
+
+      while ((jwCtr + jwDom + jwUsa + jkCtr + jkDom + jkUsa + jxCtr + jxWout + jxUsa) > 0 && guard++ < 64) {
+        if (st.rowIdx % 2 === 0 && st.rem === (B - W.JXWOUT * 2 - W.JXCTR * 2)) st.rem += 2 * HR21_SCALE;
+        else if (st.rowIdx % 2 === 0 && st.rem === (B - W.JXUSA * 2 - W.JXCTR * 2)) st.rem += 2 * HR21_SCALE;
+        else if (st.rowIdx % 2 === 0 && st.rem === (B - W.JXWOUT * 5)) st.rem = W.JXWOUT;
+        else if (st.rowIdx % 2 === 0 && st.adjCnt === 2) st.rem += 1;
+        else if (st.rowIdx % 2 === 0 && st.rem === (B - (W.JXUSA + W.JXWOUT * 2 + W.JXCTR * 2))) st.rem += 1;
+        else if (st.rem === (B - (W.JWCTR * 3 + W.JWUSA * 4))) st.rem = W.JXWOUT;
+
+        if (spec === 'JX') {
+          if (st.rowIdx !== 6) {
+            if (jxUsa > 0) {
+              if (st.rem >= W.JXUSA) { jxUsa--; st.normalCnt++; st.rem -= W.JXUSA; } else nextBar();
+            } else if (jxWout > 0) {
+              if (st.rem >= W.JXWOUT) { jxWout--; st.woutCnt++; st.rem -= W.JXWOUT; } else nextBar();
+            } else if (jxCtr > 0) {
+              if (st.rem >= W.JXCTR) { jxCtr--; st.normalCnt++; st.rem -= W.JXCTR; } else nextBar();
+            }
+          } else {
+            const need = jxUsa * W.JXUSA + jxWout * W.JXWOUT + jxCtr * W.JXCTR;
+            if (st.rem >= need) {
+              st.rem -= need; st.normalCnt += jxCtr + jxUsa; st.woutCnt += jxWout;
+              jxCtr = 0; jxWout = 0; jxUsa = 0;
+            } else nextFace();
+          }
+        } else if (spec === 'JK') {
+          if (st.rowIdx !== 6) {
+            if (jkUsa > 0) {
+              if (st.rem >= W.JKUSA) { jkUsa--; st.normalCnt++; st.rem -= W.JKUSA; } else nextBar();
+            } else if (jkDom > 0) {
+              if (st.rem >= W.JKDOM) { jkDom--; st.normalCnt++; st.rem -= W.JKDOM; } else nextBar();
+            } else if (jkCtr > 0) {
+              if (st.rem >= W.JKCTR) { jkCtr--; st.normalCnt++; st.rem -= W.JKCTR; } else nextBar();
+            }
+          } else {
+            const need = jkUsa * W.JKUSA + jkDom * W.JKDOM + jkCtr * W.JKCTR;
+            if (st.rem >= need) {
+              st.rem -= need; st.normalCnt += jkCtr + jkDom + jkUsa;
+              jkCtr = 0; jkDom = 0; jkUsa = 0;
+            } else nextFace();
+          }
+        } else if (spec === 'JW') {
+          if (st.rowIdx !== 6) {
+            if (jwUsa > 0) {
+              if (st.rem >= W.JWUSA) { jwUsa--; st.normalCnt++; st.rem -= W.JWUSA; st.adjCnt++; } else nextBar();
+            } else if (jwDom > 0) {
+              if (st.rem >= W.JWDOM) { jwDom--; st.normalCnt++; st.rem -= W.JWDOM; } else nextBar();
+            } else if (jwCtr > 0) {
+              if (st.rem >= W.JWCTR) { jwCtr--; st.normalCnt++; st.rem -= W.JWCTR; st.adjCnt = 0; } else nextBar();
+            }
+          } else {
+            const need = jwUsa * W.JWUSA + jwDom * W.JWDOM + jwCtr * W.JWCTR;
+            if (st.rem >= need) {
+              st.rem -= need; st.normalCnt += jwCtr + jwDom + jwUsa;
+              jwCtr = 0; jwDom = 0; jwUsa = 0;
+            } else nextFace();
+          }
+        }
+      }
+      return faceTransition;
+    }
+
+    function format21RrCarry(st) {
+      let pieces = st.rowIdx * 7 + st.normalCnt + st.woutCnt;
+      if (st.woutCnt > 2) pieces += 1;
+      const q = Math.floor(pieces / 3);
+      const r = pieces % 3;
+      if (st.back === 1 && q >= 16) {
+        return { carryUnits: 0, carryLabel: '', isFullReset: true };
+      }
+      if (st.back === 0 && pieces === 0) {
+        return { carryUnits: 0, carryLabel: '', isFullReset: false };
+      }
+      const facePrefix = st.back === 1 ? '뒤 ' : '앞 ';
+      const carryLabel = `${facePrefix}${q}대${r ? '+' + r : ''}`;
+      return { carryUnits: (st.back === 1 ? 16 : 0) + q, carryLabel, isFullReset: false };
+    }
+
+    function buildHr21RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryInput = 0) {
+      const st = create21RrBinState(carryInput);
+      const initMeta = format21RrCarry(st);
+      const pallets = [];
+      let runningCumQty = 0;
+      let totalActualLoaded = 0;
+      let curPlt = {
+        palletNo: 1,
+        rows: [],
+        qtySum: 0,
+        frontQty: 0,
+        backQty: 0,
+        startedOnBack: st.back === 1,
+        cumQtyStart: 1,
+        cumQtyEnd: 0,
+        frontBackLabel: ''
+      };
+
+      const makePltFaceLabel = (p) => {
+        if (p.frontQty > 0 && p.backQty > 0) return `앞 ${p.frontQty}대 / 뒤 ${p.backQty}대`;
+        if (p.backQty > 0) return `뒤 ${p.backQty}대`;
+        if (p.frontQty > 0) return `앞 ${p.frontQty}대`;
+        return `${p.qtySum}대`;
+      };
+
+      const pushCurPallet = () => {
+        if (curPlt.rows.length > 0) {
+          curPlt.cumQtyEnd = runningCumQty;
+          curPlt.frontBackLabel = makePltFaceLabel(curPlt);
+          pallets.push(curPlt);
+          curPlt = {
+            palletNo: pallets.length + 1,
+            rows: [],
+            qtySum: 0,
+            frontQty: 0,
+            backQty: 0,
+            startedOnBack: st.back === 1,
+            cumQtyStart: runningCumQty + 1,
+            cumQtyEnd: runningCumQty,
+            frontBackLabel: ''
+          };
+        }
+      };
+
+      orderRows.forEach(r => {
+        const alc = String(r.a || '').trim().toUpperCase();
+        const seqStr = String(r.s || 0).padStart(4, '0');
+        const qty = Math.max(0, Number(r.q || 0));
+        const car = String(r.c || defaultCar || '').trim();
+        const orderNo = String(r.o || '').trim();
+        const m = masterMap[alc] || {};
+        const info = buildHrRowInfo(lineName, alc, m);
+        if (qty <= 0) return;
+
+        const isNonSeqBlank = !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim();
+        if (isNonSeqBlank) {
+          runningCumQty += qty;
+          curPlt.rows.push({
+            seq: seqStr, alc, qty, origQty: qty, isSplit: false,
+            cumQty: runningCumQty, car, orderNo, info, isNonSeqBlank: true
+          });
+          return;
+        }
+
+        const veh = classify21RrVehicle(car, info);
+        let chunkQty = 0;
+        let splitOccurred = false;
+
+        const flushChunk = (isFinalChunk) => {
+          if (chunkQty <= 0) return;
+          const isSplit = splitOccurred || chunkQty < qty;
+          curPlt.rows.push({
+            seq: seqStr, alc, qty: chunkQty, origQty: qty, isSplit,
+            cumQty: runningCumQty, car, orderNo, info
+          });
+          chunkQty = 0;
+        };
+
+        for (let k = 0; k < qty; k++) {
+          const prevLoaded = totalActualLoaded;
+          const ev = step21RrVehicle(st, veh, prevLoaded > 0);
+          if (ev === 'pallet_done') {
+            splitOccurred = true;
+            flushChunk(false);
+            pushCurPallet();
+          } else if (ev === 'empty_flip' && curPlt.rows.length === 0) {
+            curPlt.startedOnBack = st.back === 1;
+          }
+          if (st.back === 0) curPlt.frontQty += 1;
+          else curPlt.backQty += 1;
+          curPlt.qtySum += 1;
+          totalActualLoaded += 1;
+          runningCumQty += 1;
+          chunkQty += 1;
+        }
+        flushChunk(true);
+      });
+
+      pushCurPallet();
+      const endMeta = format21RrCarry(st);
+      const endState21 = endMeta.isFullReset ? create21RrBinState(0) : { ...st };
+      const rangeSummaryLines = pallets.map(p => `${p.palletNo}=${p.cumQtyStart}~${p.cumQtyEnd} (${p.qtySum}대, ${p.frontBackLabel})`);
+      if (endMeta.carryLabel) rangeSummaryLines.push(`차기 이월: ${endMeta.carryLabel}`);
+      const overallFaceLabel = pallets.length === 1
+        ? pallets[0].frontBackLabel
+        : '21라인 실폭 자동(W-OUT·JW1 반영)';
+      return {
+        isHr: true,
+        isDynamic21: true,
+        maxCap: 32,
+        carryIn: initMeta.carryUnits,
+        carryInLabel: initMeta.carryLabel,
+        carryOut: endMeta.carryUnits,
+        carryOutLabel: endMeta.carryLabel,
+        endState21,
+        totalActualLoaded,
+        totalOrderQty: runningCumQty,
+        totalPallets: pallets.length,
+        frontBackLabel: overallFaceLabel,
+        rangeSummaryLines,
+        pallets
+      };
+    }
+
+    // 당일 이전 회차 실 적입량 + 전일 이월 초기값 기반 자동 이월 대수(21라인은 실폭 상태) 계산
     async function computeHrCarryOverQty(dateStr, slotStr, lineName, itemName, masterCache = null) {
+      const uItem = String(itemName || '').toUpperCase();
+      const isFrtItem = uItem.includes('FRT');
+      const is3rdItem = uItem.includes('3RD') || uItem.includes('3/R');
+      const isRrItem = !isFrtItem && !is3rdItem;
+      const is21RrDynamic = String(lineName || '').trim() === '21라인' && isRrItem;
+
       const cap = getHrPltDefaultCap(lineName, itemName);
       if (!cap || cap <= 0) return 0;
       const lk = (typeof resolveHrLineKey === 'function') ? resolveHrLineKey(lineName, itemName) : '';
@@ -6172,12 +6514,79 @@
         ? SLOTS.map(s => s.id)
         : ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
       const curIdx = slotList.indexOf(String(slotStr || '').trim());
-      if (curIdx <= 0) return carry % cap;
 
-      const uItem = String(itemName || '').toUpperCase();
-      const isFrtItem = uItem.includes('FRT');
-      const is3rdItem = uItem.includes('3RD') || uItem.includes('3/R');
-      const isRrItem = !isFrtItem && !is3rdItem;
+      if (is21RrDynamic) {
+        let st21 = create21RrBinState(carry);
+        if (curIdx > 0) {
+          for (let i = 0; i < curIdx; i++) {
+            const prevSlot = slotList[i];
+            let fetchedRows = false;
+            let slotLoaded = 0;
+            if (window.fbRootRef) {
+              try {
+                const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${prevSlot}/${lineName}`).once('value');
+                const rawVal = snap.val();
+                const rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+                if (rawList.length > 0) {
+                  fetchedRows = true;
+                  const maxVer = {};
+                  rawList.forEach(r => {
+                    const ono = String(r.o || '').trim();
+                    const v = Number(r.v || 1);
+                    if (v > (maxVer[ono] || 0)) maxVer[ono] = v;
+                  });
+                  const latest = rawList
+                    .filter(r => Number(r.v || 1) >= (maxVer[String(r.o || '').trim()] || 1))
+                    .sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+                  const alcs = [...new Set(latest.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+                  const localM = masterCache || {};
+                  const missing = alcs.filter(a => !(a in localM));
+                  if (missing.length > 0) {
+                    await Promise.all(missing.map(async a => {
+                      try {
+                        const ms = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(a)}`).once('value');
+                        localM[a] = ms.exists() ? (ms.val() || {}) : {};
+                      } catch (_) { localM[a] = {}; }
+                    }));
+                  }
+                  latest.forEach(r => {
+                    const q = Math.max(0, Number(r.q || 0));
+                    if (q <= 0) return;
+                    const alc = String(r.a || '').trim().toUpperCase();
+                    const car = String(r.c || '').trim();
+                    const m = localM[alc] || {};
+                    const info = buildHrRowInfo(lineName, alc, m);
+                    const isBlank = !String(info.rrPart || '').trim() && !String(info.ctrPart || '').trim();
+                    if (isBlank) return;
+                    const veh = classify21RrVehicle(car, info);
+                    for (let k = 0; k < q; k++) {
+                      step21RrVehicle(st21, veh, slotLoaded > 0);
+                      slotLoaded += 1;
+                    }
+                  });
+                }
+              } catch (_) {}
+            }
+            if (!fetchedRows) {
+              const liveNode = window.LIVE_ORDERS?.[dateStr]?.[prevSlot]?.[lineName];
+              const liveQty = Number(liveNode?.qty || 0);
+              if (liveQty > 0) {
+                const defVeh = classify21RrVehicle('JK1', { rrText: '', splitText: '' });
+                for (let k = 0; k < liveQty; k++) {
+                  step21RrVehicle(st21, defVeh, slotLoaded > 0);
+                  slotLoaded += 1;
+                }
+              }
+            }
+            const meta = format21RrCarry(st21);
+            if (meta.isFullReset) st21 = create21RrBinState(0);
+          }
+        }
+        const finalMeta = format21RrCarry(st21);
+        return { is21State: true, state: st21, carryUnits: finalMeta.carryUnits, carryLabel: finalMeta.carryLabel };
+      }
+
+      if (curIdx <= 0) return carry % cap;
 
       for (let i = 0; i < curIdx; i++) {
         const prevSlot = slotList[i];
@@ -6233,8 +6642,13 @@
     }
 
     function buildHrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, customLimits = null, carryIn = 0) {
+      const uItemTop = String(itemName || '').toUpperCase();
+      if (String(lineName || '').trim() === '21라인' && !uItemTop.includes('FRT') && !uItemTop.includes('3RD') && !uItemTop.includes('3/R') && !customLimits) {
+        return buildHr21RrPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar, carryIn);
+      }
+      const carryInNum = (carryIn && typeof carryIn === 'object') ? Number(carryIn.carryUnits || 0) : Number(carryIn || 0);
       const baseCap = getHrPalletLimit(lineName, itemName, customLimits, 0);
-      const normCarryIn = (baseCap > 0 && carryIn > 0) ? (Number(carryIn) % baseCap) : 0;
+      const normCarryIn = (baseCap > 0 && carryInNum > 0) ? (carryInNum % baseCap) : 0;
       const effectiveCapForPlt = (pltIdx) => {
         const c = getHrPalletLimit(lineName, itemName, customLimits, pltIdx);
         if (!c) return 0;
@@ -6925,8 +7339,8 @@
                 <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; padding-top:0.5mm;">
                   <div style="font-size:12.5pt; font-weight:900; color:#000000;">${fullItemName}</div>
                   <div style="margin-top:1.5mm; font-size:10pt; font-weight:800; color:#000000;">서열일자 : ${dateStr}</div>
-                  <div style="margin-top:1mm; font-size:11pt; font-weight:900; color:#000000;">누계 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plan.frontBackLabel || ''})</div>
-                  <div style="margin-top:0.8mm; font-size:8.5pt; font-weight:700; color:#334155;">${plan.carryIn ? `전이월 ${plan.carryIn}대 · ` : ''}${(plan.rangeSummaryLines || []).join(' | ')}</div>
+                  <div style="margin-top:1mm; font-size:11pt; font-weight:900; color:#000000;">누계 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plt.frontBackLabel || plan.frontBackLabel || ''})</div>
+                  <div style="margin-top:0.8mm; font-size:8.5pt; font-weight:700; color:#334155;">${(plan.carryInLabel ? `전이월 ${plan.carryInLabel} · ` : (plan.carryIn ? `전이월 ${plan.carryIn}대 · ` : ''))}${(plan.rangeSummaryLines || []).join(' | ')}</div>
                   ${hrNoteHtml}
                 </div>
                 <div style="text-align:center;">
@@ -8676,9 +9090,9 @@
           // 우측 정보 (품목 / 누계 / 일자)
           ws.getCell('F1').value = it.name;
           ws.getCell('F1').font = { name: 'Malgun Gothic', size: 11, bold: true, color: { argb: 'FF000000' } };
-          ws.getCell('F3').value = `누계 ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plan.frontBackLabel || ''})`;
+          ws.getCell('F3').value = `누계 ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty} (${plt.frontBackLabel || plan.frontBackLabel || ''})`;
           ws.getCell('F3').font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF000000' } };
-          ws.getCell('F4').value = `${plan.carryIn ? '전이월 ' + plan.carryIn + '대 / ' : ''}${(plan.rangeSummaryLines || []).join(' | ')}`;
+          ws.getCell('F4').value = `${(plan.carryInLabel ? '전이월 ' + plan.carryInLabel + ' / ' : (plan.carryIn ? '전이월 ' + plan.carryIn + '대 / ' : ''))}${(plan.rangeSummaryLines || []).join(' | ')}`;
           ws.getCell('F4').font = { name: 'Malgun Gothic', size: 8.5, bold: true, color: { argb: 'FF334155' } };
           ws.getCell('F5').value = `일자 ${dateStr}`;
           ws.getCell('F5').font = { name: 'Malgun Gothic', size: 9.5, bold: true, color: { argb: 'FF334155' } };
