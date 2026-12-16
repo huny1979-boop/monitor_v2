@@ -132,6 +132,15 @@
       .seq-sheet-a4.seq-dense-md .seq-sheet-table th, .seq-sheet-a4.seq-dense-md .seq-sheet-table td { padding: 0.85mm 1.3mm; }
       .seq-sheet-a4.seq-dense-lg .seq-sheet-table { font-size: 8pt; line-height: 1.06; }
       .seq-sheet-a4.seq-dense-lg .seq-sheet-table th, .seq-sheet-a4.seq-dense-lg .seq-sheet-table td { padding: 0.5mm 1.2mm; }
+      /* 제이산업 헤드레스트 서열지 전용 스타일 (타 라인 PAD 무영향) */
+      .seq-sheet-hr .seq-sheet-table { margin-top: 3mm; font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; font-size: 10.5pt; border-collapse: collapse; }
+      .seq-sheet-hr .seq-sheet-table th { background: #d3d3d3 !important; color: #000000 !important; font-weight: 800 !important; border: 1.2px solid #000000 !important; border-top: 2.2px solid #000000 !important; border-bottom: 2.2px solid #000000 !important; padding: 1.8mm 1.5mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .seq-sheet-hr .seq-sheet-table td { background: #ffffff; color: #000000; font-weight: 400; border: 1.2px solid #000000 !important; padding: 2.4mm 1.5mm; font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
+      .seq-sheet-hr .seq-sheet-table tbody tr:nth-child(even) td { background: #ffffff; }
+      .seq-sheet-hr.seq-dense-md .seq-sheet-table td { padding: 1.3mm 1.3mm; }
+      .seq-sheet-hr.seq-dense-lg .seq-sheet-table td { padding: 0.7mm 1.2mm; }
+      .hr-box-hdr { border-collapse: collapse; border: 2px solid #000000; font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
+      .hr-box-hdr td { border: 1.5px solid #000000; text-align: center; vertical-align: middle; color: #000000; }
     }
   </style>
   <style id="seq-page-size-style">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -6682,14 +6691,14 @@
             };
             return `
             <tr>
-              <td style="${cs('seq', 'font-family:monospace;')}">${r.seq}</td>
+              <td style="${cs('seq', 'font-weight:400;')}">${r.seq}</td>
               <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
-              <td style="${cs('qty', 'font-weight:700;')}">${d.qtyText || r.qty}</td>
-              <td style="${cs('cum', '')}">${r.cumQty}</td>
-              <td style="${cs('car', '')}">${r.car}</td>
-              <td style="${cs('fabric', 'font-family:monospace;')}">${d.fabric || r.info.seatCode || '-'}</td>
-              <td style="${cs('spec', '')}">${d.rhr || ''}${st.noteSuffix || ''}</td>
-              <td style="${cs('split', '')}">${d.split || ''}</td>
+              <td style="${cs('qty', 'font-weight:800;')}">${d.qtyText || r.qty}</td>
+              <td style="${cs('cum', 'font-weight:400;')}">${r.cumQty}</td>
+              <td style="${cs('car', 'font-weight:400;')}">${r.car}</td>
+              <td style="${cs('fabric', 'font-weight:400;')}">${d.fabric || r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', 'font-weight:400;')}">${d.rhr || ''}${st.noteSuffix || ''}</td>
+              <td style="${cs('split', 'font-weight:400;')}">${d.split || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
             </tr>`;
           }).join('');
@@ -6726,13 +6735,13 @@
             };
             return `
             <tr>
-              <td style="${cs('seq', 'font-family:monospace;')}">${r.seq}</td>
+              <td style="${cs('seq', 'font-weight:400;')}">${r.seq}</td>
               <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
-              <td style="${cs('qty', 'font-weight:700;')}">${d.qtyText || r.qty}</td>
-              <td style="${cs('cum', '')}">${r.cumQty}</td>
-              <td style="${cs('car', '')}">${r.car}</td>
-              <td style="${cs('fabric', 'font-family:monospace;')}">${d.fabric || r.info.seatCode || '-'}</td>
-              <td style="${cs('spec', '')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
+              <td style="${cs('qty', 'font-weight:800;')}">${d.qtyText || r.qty}</td>
+              <td style="${cs('cum', 'font-weight:400;')}">${r.cumQty}</td>
+              <td style="${cs('car', 'font-weight:400;')}">${r.car}</td>
+              <td style="${cs('fabric', 'font-weight:400;')}">${d.fabric || r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', 'font-weight:400;')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
               ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
             </tr>`;
           }).join('');
@@ -6768,10 +6777,35 @@
         const infoFs = useA4Portrait ? '10.5pt' : '12pt';
         const bigInfoFs = useA4Portrait ? '12.5pt' : '14.5pt';
         const dmSize = useA4Portrait ? '19mm' : '23mm';
-        return `
-          <div class="seq-sheet-page ${useA4Portrait ? 'seq-sheet-a4' : ''} ${denseCls}">
-            ${watermarkHtml}
-            <div class="seq-sheet-content">
+        const hrNoteHtml = (isHrItem && plt.loadNotes && plt.loadNotes.length)
+          ? `<div style="margin-top:1.5mm; font-size:9.5pt; font-weight:900; color:#b91c1c;">※ 적입주의: ${plt.loadNotes.join(' / ')}</div>`
+          : '';
+        const topHeaderHtml = isHrItem ? `
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:4mm;">
+                <table class="hr-box-hdr" style="width:54%;">
+                  <tr>
+                    <td style="width:36%; font-size:12pt; font-weight:800; padding:1.8mm 2mm;">오더시간</td>
+                    <td style="width:64%; font-size:17pt; font-weight:900; padding:1.5mm 2mm;">${slotStr}</td>
+                  </tr>
+                  <tr>
+                    <td style="font-size:12pt; font-weight:800; padding:1.8mm 2mm;">작업번호</td>
+                    <td style="font-size:12.5pt; font-weight:900; padding:1.5mm 2mm;">${it.orderNo || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td style="font-size:12pt; font-weight:800; padding:1.8mm 2mm;">라인명</td>
+                    <td style="font-size:17pt; font-weight:900; padding:1.5mm 2mm;">${row.line}</td>
+                  </tr>
+                </table>
+                <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; padding-top:0.5mm;">
+                  <div style="font-size:12.5pt; font-weight:900; color:#000000;">${fullItemName}</div>
+                  <div style="margin-top:1.5mm; font-size:10pt; font-weight:800; color:#000000;">서열일자 : ${dateStr}</div>
+                  <div style="margin-top:1mm; font-size:11.5pt; font-weight:900; color:#000000;">누계 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</div>
+                  ${hrNoteHtml}
+                </div>
+                <div style="text-align:center;">
+                  <canvas id="seq-dm-canvas-${idx}" style="width:${dmSize}; height:${dmSize};"></canvas>
+                </div>
+              </div>` : `
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="flex:1; padding-top:0.5mm;">
                   <div style="text-align:center; font-size:${titleFs}; font-weight:900; color:#000000; letter-spacing:-0.01em;">${sheetHeaderTitle}</div>
@@ -6787,7 +6821,12 @@
                 <div style="margin-left:3mm; text-align:center;">
                   <canvas id="seq-dm-canvas-${idx}" style="width:${dmSize}; height:${dmSize};"></canvas>
                 </div>
-              </div>
+              </div>`;
+        return `
+          <div class="seq-sheet-page ${useA4Portrait ? 'seq-sheet-a4' : ''} ${isHrItem ? 'seq-sheet-hr' : ''} ${denseCls}">
+            ${watermarkHtml}
+            <div class="seq-sheet-content">
+              ${topHeaderHtml}
 
               <table class="seq-sheet-table">
                 <thead>${tableHeadHtml}</thead>
@@ -8482,51 +8521,42 @@
               ? [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 14 }, { width: 13 }, { width: 7 }]
               : [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 15 }, { width: 14 }]);
 
-          // Row 1: Title (A1:G1 병합, H1:H3는 DataMatrix 공간)
-          ws.mergeCells('A1:G1');
-          const titleCell = ws.getCell('A1');
-          titleCell.value = `${row.line} HEADREST ${it.name}`;
-          titleCell.font = { name: 'Malgun Gothic', size: 18, bold: true, color: { argb: 'FF111827' } };
-          titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-          ws.getRow(1).height = 32;
+          // 제이산업 서열지 상단 박스 헤더 (A1:E6, 굵은 검정 테두리)
+          const boxBorder = {
+            top: { style: 'medium', color: { argb: 'FF000000' } },
+            left: { style: 'medium', color: { argb: 'FF000000' } },
+            bottom: { style: 'medium', color: { argb: 'FF000000' } },
+            right: { style: 'medium', color: { argb: 'FF000000' } }
+          };
+          ws.mergeCells('A1:B2'); ws.mergeCells('C1:E2');
+          ws.mergeCells('A3:B4'); ws.mergeCells('C3:E4');
+          ws.mergeCells('A5:B6'); ws.mergeCells('C5:E6');
+          [1, 2, 3, 4, 5, 6].forEach(rn => { ws.getRow(rn).height = 15; });
+          const hdrBoxes = [
+            ['A1', '오더시간', 13], ['C1', item.slotStr || '-', 18],
+            ['A3', '작업번호', 13], ['C3', it.orderNo || '-', 13],
+            ['A5', '라인명', 13], ['C5', row.line, 18]
+          ];
+          hdrBoxes.forEach(([addr, txt, sz]) => {
+            const c = ws.getCell(addr);
+            c.value = txt;
+            c.font = { name: 'Malgun Gothic', size: sz, bold: true, color: { argb: 'FF000000' } };
+            c.alignment = { horizontal: 'center', vertical: 'middle' };
+          });
+          for (let rr = 1; rr <= 6; rr++) {
+            for (let cc = 1; cc <= 5; cc++) {
+              ws.getCell(rr, cc).border = boxBorder;
+            }
+          }
+          // 우측 정보 (품목 / 누계 / 일자)
+          ws.getCell('F1').value = it.name;
+          ws.getCell('F1').font = { name: 'Malgun Gothic', size: 11, bold: true, color: { argb: 'FF000000' } };
+          ws.getCell('F3').value = `누계 ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}`;
+          ws.getCell('F3').font = { name: 'Malgun Gothic', size: 11, bold: true, color: { argb: 'FF000000' } };
+          ws.getCell('F5').value = `일자 ${dateStr}`;
+          ws.getCell('F5').font = { name: 'Malgun Gothic', size: 9.5, bold: true, color: { argb: 'FF334155' } };
 
-          // Row 2: 수주번호 / 서열일자
-          ws.mergeCells('A2:D2');
-          const cOrd = ws.getCell('A2');
-          cOrd.value = `수주번호 : ${it.orderNo || '-'}`;
-          cOrd.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
-          cOrd.alignment = { horizontal: 'left', vertical: 'middle' };
-
-          ws.mergeCells('E2:G2');
-          const cDate = ws.getCell('E2');
-          cDate.value = `서열일자 : ${dateStr}`;
-          cDate.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
-          cDate.alignment = { horizontal: 'left', vertical: 'middle' };
-          ws.getRow(2).height = 20;
-
-          // Row 3: 납품라인 (크게 강조) / PLT 수량
-          ws.mergeCells('A3:D3');
-          const cLine = ws.getCell('A3');
-          cLine.value = `납품라인 : ${row.line}`;
-          cLine.font = { name: 'Malgun Gothic', size: 13, bold: true, color: { argb: 'FF0F172A' } };
-          cLine.alignment = { horizontal: 'left', vertical: 'middle' };
-
-          ws.mergeCells('E3:G3');
-          const cPlt = ws.getCell('E3');
-          cPlt.value = `PLT 수량 : ${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}`;
-          cPlt.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF111827' } };
-          cPlt.alignment = { horizontal: 'left', vertical: 'middle' };
-          ws.getRow(3).height = 24;
-
-          // Row 4: 오더시간 (크게 강조)
-          ws.mergeCells('A4:D4');
-          const cTime = ws.getCell('A4');
-          cTime.value = `오더시간 : ${item.slotStr || '-'}`;
-          cTime.font = { name: 'Malgun Gothic', size: 13, bold: true, color: { argb: 'FF0F172A' } };
-          cTime.alignment = { horizontal: 'left', vertical: 'middle' };
-          ws.getRow(4).height = 24;
-
-          // 2D DataMatrix 생성 후 우측 상단(H1:H4)에 삽입
+          // 2D DataMatrix 생성 후 우측 상단에 삽입
           if (typeof bwipjs !== 'undefined') {
             try {
               const cvs = document.createElement('canvas');
@@ -8534,28 +8564,28 @@
               const dataUrl = cvs.toDataURL('image/png');
               const imgId = wb.addImage({ base64: dataUrl, extension: 'png' });
               ws.addImage(imgId, {
-                tl: { col: 7.2, row: 0.15 },
-                ext: { width: 68, height: 68 }
+                tl: { col: isRrCtr ? 7.1 : 6.1, row: 0.2 },
+                ext: { width: 64, height: 64 }
               });
             } catch (_) {}
           }
 
-          ws.getRow(5).height = 8;
+          ws.getRow(7).height = 8;
 
           const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
-          // Row 6: 테이블 헤더 (제이산업 서열지 양식 100% 동일: #D3D3D3 회색 배경 + 굵은 상하 테두리)
+          // Row 8: 테이블 헤더 (제이산업 서열지 양식 100% 동일: #D3D3D3 회색 배경 + 굵은 상하 테두리)
           const headers = isRrCtr
             ? (hrMeta.showJp ? ['순번', '사양', '수량', '누계', '차종', '원단', 'R-H/R', 'SPLIT', '일본'] : ['순번', '사양', '수량', '누계', '차종', '원단', 'R-H/R', 'SPLIT'])
             : (hrMeta.showJp ? ['순번', '사양', '수량', '누계', '차종', '원단', 'F-H/R', '일본'] : ['순번', '사양', '수량', '누계', '차종', '원단', 'F-H/R']);
           const colKeys = isRrCtr
             ? (hrMeta.showJp ? ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'split', 'jp'] : ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'split'])
             : (hrMeta.showJp ? ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec', 'jp'] : ['seq', 'alc', 'qty', 'cum', 'car', 'fabric', 'spec']);
-          const hdrRow = ws.getRow(6);
-          hdrRow.height = 22;
+          const hdrRow = ws.getRow(8);
+          hdrRow.height = 24;
           headers.forEach((h, idx) => {
             const cell = hdrRow.getCell(idx + 1);
             cell.value = h;
-            cell.font = { name: 'Malgun Gothic', size: 10, bold: true, color: { argb: 'FF000000' } };
+            cell.font = { name: 'Malgun Gothic', size: 10.5, bold: true, color: { argb: 'FF000000' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
             cell.border = {
@@ -8565,7 +8595,7 @@
             };
           });
 
-          // Row 7+: 데이터 행 (사양필터 + 제이산업 서식패턴 100% 적용)
+          // Row 9+: 데이터 행 (사양필터 + 제이산업 서식패턴 100% 적용)
           let prevCarEx = null, carBlockIdxEx = 0;
           plt.rows.forEach((r, rIdx) => {
             const carChanged = prevCarEx !== null && prevCarEx !== r.car;
@@ -8579,8 +8609,8 @@
               ? [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.rhr || '') + (st.noteSuffix || ''), d.split || '']
               : [r.seq, r.alc, d.qtyText || r.qty, r.cumQty, r.car, d.fabric || r.info.seatCode || '-', (d.fhr || '') + (st.noteSuffix || '')];
             if (hrMeta.showJp) vals.push(st.isJp ? 'O' : '');
-            const dataRow = ws.getRow(7 + rIdx);
-            dataRow.height = 20;
+            const dataRow = ws.getRow(9 + rIdx);
+            dataRow.height = 26;
             vals.forEach((v, cIdx) => {
               const k = colKeys[cIdx];
               const cell = dataRow.getCell(cIdx + 1);
@@ -8605,7 +8635,7 @@
           });
 
           // 하단 Pages 표시
-          const footerRowIdx = 7 + plt.rows.length + 1;
+          const footerRowIdx = 9 + plt.rows.length + 1;
           const footerCell = ws.getCell(footerRowIdx, 8);
           footerCell.value = `Pages : ${plt.palletNo}/${plan.totalPallets}`;
           footerCell.font = { name: 'Malgun Gothic', size: 9, bold: true, color: { argb: 'FF111827' } };
