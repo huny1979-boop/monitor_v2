@@ -35,6 +35,40 @@
       #slot-tabs > *, #slot-tabs-yesterday > * { flex-shrink: 0; white-space: nowrap; min-height: 44px; }
     }
 
+    /* 헤드레스트 스캔 연결 오더 모드: 현장 터치·장갑 조작을 위한 넓은 우측 스크롤바 */
+    .hr-linked-scroll {
+      overflow-y: scroll !important;
+      overflow-x: hidden;
+      scrollbar-width: auto;
+      scrollbar-color: #1d4e9e #cbd5e1;
+      -webkit-overflow-scrolling: touch;
+    }
+    .hr-linked-scroll::-webkit-scrollbar {
+      width: 34px;
+    }
+    .hr-linked-scroll::-webkit-scrollbar-track {
+      background: #cbd5e1;
+      border-left: 2px solid #94a3b8;
+      border-radius: 6px;
+    }
+    .hr-linked-scroll::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4e9e 100%);
+      border: 4px solid #cbd5e1;
+      border-radius: 12px;
+      min-height: 68px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .hr-linked-scroll::-webkit-scrollbar-thumb:hover,
+    .hr-linked-scroll::-webkit-scrollbar-thumb:active {
+      background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+    }
+    .hr-linked-scroll::-webkit-scrollbar-button {
+      display: block;
+      height: 28px;
+      background: #94a3b8;
+      border-left: 2px solid #64748b;
+    }
+
     #seq-print-area { display: none; }
     @media print {
       body > *:not(#seq-print-area) { display: none !important; }
@@ -565,8 +599,18 @@
             <div class="text-[9px] font-bold text-white/75">자동 저장 · 화면 완료 시 자동 전환</div>
           </div>
         </div>
-        <div class="text-center">
-          <h3 class="text-lg sm:text-xl font-black tracking-wide">서열출하등록(연결)</h3>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3">
+          <h3 id="hr-scan-modal-title" class="text-base sm:text-xl font-black tracking-wide">서열출하등록</h3>
+          <div class="inline-flex items-center bg-blue-950/65 p-1 rounded-xl border border-white/30 shadow-inner" role="group" aria-label="헤드레스트 오더 보기 모드">
+            <button id="hr-scan-mode-current-btn" type="button" onclick="setHrScanViewMode('current')"
+              class="px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-black transition bg-amber-400 text-slate-950 shadow">
+              해당 오더
+            </button>
+            <button id="hr-scan-mode-linked-btn" type="button" onclick="setHrScanViewMode('linked')"
+              class="px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-black transition text-sky-100 hover:bg-white/15">
+              연결 오더
+            </button>
+          </div>
         </div>
         <div class="text-right font-mono-code text-[11px] font-bold leading-tight text-sky-100">
           <div id="hr-scan-clock-date">2026-12-14</div>
@@ -602,7 +646,7 @@
       </div>
 
       <!-- 중앙 배열 그리드 영역 -->
-      <div class="p-2 sm:p-3 overflow-hidden flex-1 bg-[#cfd7e3] flex flex-col">
+      <div id="hr-scan-grid-wrap" class="p-2 sm:p-3 overflow-hidden flex-1 bg-[#cfd7e3] flex flex-col">
         <div id="hr-scan-grid" class="grid gap-1.5 sm:gap-2 flex-1 h-full"></div>
       </div>
 
@@ -8325,6 +8369,9 @@
       stopSeqCameraScan();
       dismissSeqMismatchModal();
       closeSeqActionModal();
+      hrScanViewMode = 'current';
+      hrLinkedSlotsCache = null;
+      syncHrScanModeButtons();
       renderSeqScanModal();
       if (window._hrClockTimer) clearInterval(window._hrClockTimer);
       const updateScanClock = () => {
@@ -8800,23 +8847,184 @@
       return { perPage, grid };
     }
 
-    function renderHrGridScanModal() {
+    let hrScanViewMode = 'current'; // 'current' | 'linked'
+    let hrLinkedSlotsCache = null;
+
+    function getHrLinkedCacheKey(ctx) {
+      if (!ctx || !ctx.row || !ctx.it) return '';
+      return `${ctx.dateStr || ''}|${ctx.slotStr || ''}|${ctx.row.line || ''}|${ctx.it.name || ''}`;
+    }
+
+    function syncHrScanModeButtons() {
+      const curBtn = document.getElementById('hr-scan-mode-current-btn');
+      const lnkBtn = document.getElementById('hr-scan-mode-linked-btn');
+      const titleEl = document.getElementById('hr-scan-modal-title');
+      const activeCls = 'px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-black transition bg-amber-400 text-slate-950 shadow';
+      const idleCls = 'px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-black transition text-sky-100 hover:bg-white/15';
+      if (curBtn) curBtn.className = hrScanViewMode === 'current' ? activeCls : idleCls;
+      if (lnkBtn) lnkBtn.className = hrScanViewMode === 'linked' ? activeCls : idleCls;
+      if (titleEl) {
+        titleEl.textContent = hrScanViewMode === 'linked' ? '서열출하등록(연결)' : '서열출하등록(해당)';
+      }
+    }
+
+    async function loadHrLinkedDayData(ctx) {
+      if (!ctx || !ctx.row || !ctx.it) return [];
+      const { row, it, dateStr, slotStr, masterMap } = ctx;
+      const cacheKey = getHrLinkedCacheKey(ctx);
+      const slotObjs = Array.isArray(SLOTS) ? SLOTS : [];
+      const curIdx = slotObjs.findIndex(s => s.id === slotStr);
+      const priorSlotObjs = curIdx > 0 ? slotObjs.slice(0, curIdx) : [];
+
+      const sharedMaster = Object.assign({}, masterMap || {});
+      const priorSlots = [];
+
+      for (const sObj of priorSlotObjs) {
+        const prevSlot = sObj.id;
+        let rawList = [];
+        if (window.fbRootRef && dateStr) {
+          try {
+            const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${prevSlot}/${row.line}`).once('value');
+            const rawVal = snap.val();
+            rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+          } catch (_) {}
+        }
+        if (rawList.length === 0) continue;
+
+        const maxVerByOrder = {};
+        rawList.forEach(r => {
+          const ono = String(r.o || '').trim();
+          const v = Number(r.v || 1);
+          if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+        });
+        const latestRows = rawList.filter(r => {
+          const ono = String(r.o || '').trim();
+          const v = Number(r.v || 1);
+          return v >= (maxVerByOrder[ono] || 1);
+        }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+
+        if (latestRows.length === 0) continue;
+
+        const uniqueAlcs = [...new Set(latestRows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+        const missingAlcs = uniqueAlcs.filter(a => !(a in sharedMaster));
+        if (window.fbRootRef && missingAlcs.length > 0) {
+          await Promise.all(missingAlcs.map(async alc => {
+            try {
+              const mSnap = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value');
+              sharedMaster[alc] = mSnap.exists() ? (mSnap.val() || {}) : {};
+            } catch (_) {
+              sharedMaster[alc] = {};
+            }
+          }));
+        }
+
+        const savedCarry = typeof getSavedHrCarryOverride === 'function'
+          ? getSavedHrCarryOverride(dateStr, prevSlot, row.line, it.name)
+          : null;
+        const autoCarry = savedCarry !== null
+          ? savedCarry
+          : (typeof computeHrCarryOverQty === 'function'
+              ? await computeHrCarryOverQty(dateStr, prevSlot, row.line, it.name, sharedMaster)
+              : 0);
+        const plan = buildHrPalletPlan(row.line, it.name, latestRows, sharedMaster, row.car, null, autoCarry);
+        const steps = buildHrScanSteps(it.name, plan, row.line);
+        if (steps.length === 0) continue;
+
+        let scannedMap = {};
+        if (window.fbRootRef && dateStr) {
+          try {
+            const sSnap = await window.fbRootRef.child(`seq_scans/${dateStr}/${prevSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).once('value');
+            if (sSnap.exists()) scannedMap = sSnap.val() || {};
+          } catch (_) {}
+        }
+
+        const firstOrderNo = String(latestRows.find(r => r.o)?.o || '-').trim();
+        priorSlots.push({
+          slotId: prevSlot,
+          slotLabel: sObj.label || prevSlot,
+          orderNo: firstOrderNo,
+          scanSteps: steps,
+          scannedMap
+        });
+      }
+
+      hrLinkedSlotsCache = {
+        cacheKey,
+        loading: false,
+        priorSlots
+      };
+      return priorSlots;
+    }
+
+    async function setHrScanViewMode(mode) {
+      const nextMode = mode === 'linked' ? 'linked' : 'current';
+      hrScanViewMode = nextMode;
+      syncHrScanModeButtons();
+      if (!currentSeqContext || !isHrScanMode()) return;
+
+      if (hrScanViewMode === 'linked') {
+        const key = getHrLinkedCacheKey(currentSeqContext);
+        if (!hrLinkedSlotsCache || hrLinkedSlotsCache.cacheKey !== key) {
+          hrLinkedSlotsCache = { cacheKey: key, loading: true, priorSlots: [] };
+          renderHrGridScanModal(false);
+          try {
+            await loadHrLinkedDayData(currentSeqContext);
+          } catch (_) {
+            if (hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === key) {
+              hrLinkedSlotsCache.loading = false;
+            }
+          }
+        }
+        renderHrGridScanModal(true);
+      } else {
+        renderHrGridScanModal(false);
+      }
+
+      if (!seqCameraActive) {
+        const inp = getSeqScanInputEl();
+        if (inp) inp.focus();
+      }
+    }
+
+    function buildHrScanCardHtml(st, rec, isNext, isCompactLinked) {
+      const shortPart = String(st.expectedPart || '').includes('->')
+        ? String(st.expectedPart).split('->').pop().trim()
+        : String(st.expectedPart || '-');
+      const seqNum = Number(st.seqStr) || st.seqStr;
+
+      let cardCls = 'bg-white border-slate-400 text-slate-900';
+      if (rec) {
+        cardCls = rec.pass
+          ? 'bg-sky-200 border-sky-500 text-slate-900'
+          : 'bg-[#f4c06e] border-[#c4872c] text-slate-950';
+      } else if (isNext) {
+        cardCls = 'bg-white border-2 border-blue-600 ring-2 ring-blue-400 text-slate-950 shadow-md';
+      }
+
+      const idAttr = isNext ? ' id="hr-active-scan-cell"' : '';
+      const heightCls = isCompactLinked ? 'min-h-[68px]' : 'h-full min-h-[54px]';
+      return `
+        <div${idAttr} class="${heightCls} rounded border px-1.5 py-1 flex flex-col items-center justify-center text-center leading-tight select-none ${cardCls}">
+          <div class="text-xs sm:text-sm font-extrabold font-mono-code">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
+          <div class="text-xs sm:text-sm font-black tracking-tight mt-0.5">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
+          <div class="text-[11px] sm:text-xs font-mono-code font-bold mt-0.5 truncate max-w-full">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
+        </div>
+      `;
+    }
+
+    function renderHrGridScanModal(shouldAutoScroll = false) {
       if (!currentSeqContext) return;
-      const { row, it, scanSteps, scannedMap } = currentSeqContext;
+      syncHrScanModeButtons();
+      const { row, it, slotStr, scanSteps, scannedMap } = currentSeqContext;
       const doneSteps = scanSteps.filter(st => !!scannedMap[st.key]);
       const nextStep = scanSteps.find(st => !scannedMap[st.key]) || null;
       const nextIdx = nextStep ? scanSteps.indexOf(nextStep) : Math.max(0, scanSteps.length - 1);
 
       const cfg = getHrLayoutConfig(row.line, it.name);
-      const { perPage, grid } = buildHrGridSlots(cfg);
-      const totalPages = Math.max(1, Math.ceil(scanSteps.length / perPage));
-      const curPage = Math.min(totalPages - 1, Math.floor(nextIdx / perPage));
-      const pageStart = curPage * perPage;
 
       document.getElementById('hr-scan-line').textContent = row.line || '-';
       document.getElementById('hr-scan-plt').textContent = nextStep ? String(nextStep.palletNo) : '완료';
       document.getElementById('hr-scan-item').textContent = `H/REST ${String(it.name || '').replace(' H/R', '')}`;
-      document.getElementById('hr-scan-page-info').textContent = `${curPage + 1} / ${totalPages} 화면 (${doneSteps.length}/${scanSteps.length})`;
 
       const passBtn = document.getElementById('hr-scan-pass-btn');
       if (passBtn) passBtn.disabled = !nextStep || seqMismatchLocked;
@@ -8829,7 +9037,118 @@
         netText.textContent = online ? '네트워크: 정상' : '네트워크: 로컬';
       }
 
+      const wrapEl = document.getElementById('hr-scan-grid-wrap');
       const gridEl = document.getElementById('hr-scan-grid');
+
+      if (hrScanViewMode === 'linked') {
+        if (wrapEl) {
+          wrapEl.className = 'p-2 sm:p-3 flex-1 bg-[#cfd7e3] flex flex-col hr-linked-scroll';
+        }
+        gridEl.className = 'flex flex-col gap-3 pb-4';
+        gridEl.style.gridTemplateColumns = '';
+        gridEl.style.gridTemplateRows = '';
+
+        const cacheKey = getHrLinkedCacheKey(currentSeqContext);
+        const isLoading = !!(hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === cacheKey && hrLinkedSlotsCache.loading);
+        const priorSlots = (hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === cacheKey && Array.isArray(hrLinkedSlotsCache.priorSlots))
+          ? hrLinkedSlotsCache.priorSlots
+          : [];
+
+        const curSlotObj = (Array.isArray(SLOTS) ? SLOTS.find(s => s.id === slotStr) : null);
+        const curSlotLabel = curSlotObj ? curSlotObj.label : (slotStr || '현재');
+        const sections = [
+          ...priorSlots.map(ps => ({ ...ps, isCurrent: false })),
+          {
+            slotId: slotStr,
+            slotLabel: curSlotLabel,
+            orderNo: it.orderNo || '-',
+            scanSteps,
+            scannedMap,
+            isCurrent: true
+          }
+        ];
+
+        let totalAllSteps = 0;
+        let totalAllDone = 0;
+        sections.forEach(sec => {
+          totalAllSteps += sec.scanSteps.length;
+          totalAllDone += sec.scanSteps.filter(st => !!sec.scannedMap[st.key]).length;
+        });
+
+        document.getElementById('hr-scan-page-info').textContent = isLoading
+          ? `당일 누적 불러오는 중... (현재 ${doneSteps.length}/${scanSteps.length})`
+          : `당일 누적 ${totalAllDone}/${totalAllSteps} · 현재 ${doneSteps.length}/${scanSteps.length}`;
+
+        const secHtml = [];
+        if (isLoading) {
+          secHtml.push(`
+            <div class="rounded-xl bg-blue-50 border border-blue-300 px-3 py-2 text-xs font-extrabold text-blue-900">
+              당일 이전 회차 스캔 현황을 불러오는 중입니다...
+            </div>
+          `);
+        }
+
+        sections.forEach(sec => {
+          const secDone = sec.scanSteps.filter(st => !!sec.scannedMap[st.key]).length;
+          const secTotal = sec.scanSteps.length;
+          const isAllDone = secTotal > 0 && secDone >= secTotal;
+          const hdrCls = sec.isCurrent
+            ? 'bg-[#1d4e9e] text-white border-2 border-amber-400 shadow'
+            : 'bg-slate-700 text-white border border-slate-600';
+          const badgeCls = sec.isCurrent
+            ? 'bg-amber-400 text-slate-950'
+            : (isAllDone ? 'bg-emerald-400 text-slate-950' : 'bg-slate-500 text-white');
+          const badgeTxt = sec.isCurrent ? '현재 오더' : (isAllDone ? '누적 완료' : '누적 진행');
+
+          const cards = sec.scanSteps.map(st => {
+            const rec = sec.scannedMap[st.key];
+            const isNext = sec.isCurrent && nextStep && nextStep.key === st.key;
+            return buildHrScanCardHtml(st, rec, isNext, true);
+          }).join('');
+
+          secHtml.push(`
+            <div class="rounded-xl border border-slate-400 bg-[#dbe2ec] overflow-hidden shadow-sm">
+              <div class="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 ${hdrCls}">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-black ${badgeCls}">${badgeTxt}</span>
+                  <span class="text-xs sm:text-sm font-black">${escapeHtml(sec.slotLabel)}</span>
+                  <span class="text-[11px] font-mono-code opacity-85">오더 ${escapeHtml(sec.orderNo || '-')}</span>
+                </div>
+                <span class="text-xs font-mono-code font-black">${secDone} / ${secTotal} 완료</span>
+              </div>
+              <div class="p-1.5 sm:p-2 grid gap-1.5 sm:gap-2" style="grid-template-columns: repeat(${cfg.cols}, minmax(0, 1fr));">
+                ${cards}
+              </div>
+            </div>
+          `);
+        });
+
+        gridEl.innerHTML = secHtml.join('');
+
+        if (shouldAutoScroll || nextStep) {
+          requestAnimationFrame(() => {
+            const activeEl = document.getElementById('hr-active-scan-cell');
+            if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+              activeEl.scrollIntoView({ behavior: shouldAutoScroll ? 'smooth' : 'auto', block: 'center' });
+            }
+          });
+        }
+        return;
+      }
+
+      // 기본 모드: 해당 오더 (기존 페이지 단위 그리드 유지)
+      if (wrapEl) {
+        wrapEl.className = 'p-2 sm:p-3 overflow-hidden flex-1 bg-[#cfd7e3] flex flex-col';
+      }
+      gridEl.className = 'grid gap-1.5 sm:gap-2 flex-1 h-full';
+
+      const { perPage, grid } = buildHrGridSlots(cfg);
+      const totalPages = Math.max(1, Math.ceil(scanSteps.length / perPage));
+      const curPage = Math.min(totalPages - 1, Math.floor(nextIdx / perPage));
+      const pageStart = curPage * perPage;
+
+      document.getElementById('hr-scan-page-info').textContent = `${curPage + 1} / ${totalPages} 화면 (${doneSteps.length}/${scanSteps.length})`;
+
       gridEl.style.gridTemplateColumns = `repeat(${cfg.cols}, minmax(0, 1fr))`;
       gridEl.style.gridTemplateRows = `repeat(${cfg.rows}, minmax(0, 1fr))`;
 
@@ -8844,27 +9163,7 @@
           }
           const rec = scannedMap[st.key];
           const isNext = nextStep && nextStep.key === st.key;
-          const shortPart = String(st.expectedPart || '').includes('->')
-            ? String(st.expectedPart).split('->').pop().trim()
-            : String(st.expectedPart || '-');
-          const seqNum = Number(st.seqStr) || st.seqStr;
-
-          let cardCls = 'bg-white border-slate-400 text-slate-900';
-          if (rec) {
-            cardCls = rec.pass
-              ? 'bg-sky-200 border-sky-500 text-slate-900'
-              : 'bg-[#f4c06e] border-[#c4872c] text-slate-950';
-          } else if (isNext) {
-            cardCls = 'bg-white border-2 border-blue-600 ring-2 ring-blue-400 text-slate-950 shadow-md';
-          }
-
-          cellsHtml.push(`
-            <div class="h-full min-h-[54px] rounded border px-1.5 py-1 flex flex-col items-center justify-center text-center leading-tight select-none ${cardCls}">
-              <div class="text-xs sm:text-sm font-extrabold font-mono-code">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
-              <div class="text-xs sm:text-sm font-black tracking-tight mt-0.5">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-              <div class="text-[11px] sm:text-xs font-mono-code font-bold mt-0.5 truncate max-w-full">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
-            </div>
-          `);
+          cellsHtml.push(buildHrScanCardHtml(st, rec, isNext, false));
         }
       }
       gridEl.innerHTML = cellsHtml.join('');
