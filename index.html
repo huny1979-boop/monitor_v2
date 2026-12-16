@@ -801,6 +801,9 @@
           <button type="button" onclick="exportHrSeqWorkbook()" id="head-hr-seq-excel" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span>
           </button>
+          <button type="button" onclick="openHrRuleConfigModal()" id="head-hr-rule-config" class="hidden px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="sliders" class="w-3.5 h-3.5"></i><span>HR 규칙·코드 설정</span>
+          </button>
           <button type="button" onclick="openExternalOrderUploadModal()" id="head-ext-order-upload" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>타사 오더 업로드</span>
           </button>
@@ -1329,6 +1332,7 @@
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-blue-700">스캔엑셀</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-teal-700">2시간엑셀</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-amber-700">HR서열지</th>
+                <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-teal-700">HR규칙설정</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-violet-700">타사오더</th>
                 <th class="px-3 py-3 text-center font-extrabold whitespace-nowrap">관리 / 전환</th>
               </tr>
@@ -1808,6 +1812,309 @@
     </div>
   </div>
 
+  <!-- 헤드레스트(제이산업) 서식·파렛트·스캔 규칙 및 코드 입출력 모달 -->
+  <div id="hr-rule-config-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-teal-500 text-slate-950 font-black text-xs flex items-center justify-center">HR</div>
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold">헤드레스트 서열지·엑셀·스캔 규칙 및 코드 설정 (제이산업 전용)</h3>
+            <p class="text-[11px] text-slate-300">타 라인(PAD 등)에 영향을 주지 않고 헤드레스트 출력·엑셀·파렛트·스캔 조건만 독립 관리합니다.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="hr-rule-sync-badge" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">동기화 대기</span>
+          <button type="button" onclick="closeHrRuleConfigModal()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold">닫기</button>
+        </div>
+      </div>
+
+      <!-- 모달 내부 탭 -->
+      <div class="flex flex-wrap border-b border-slate-200 bg-slate-50 px-4 pt-2 gap-1 shrink-0 text-xs font-extrabold">
+        <button type="button" onclick="switchHrRuleTab('format')" id="hr-rtab-format" class="px-3 py-2 rounded-t-lg border-b-2 border-teal-600 text-teal-700 bg-white">1. 라인별 서식·적입</button>
+        <button type="button" onclick="switchHrRuleTab('custom')" id="hr-rtab-custom" class="px-3 py-2 rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">2. 추가 조건 등록</button>
+        <button type="button" onclick="switchHrRuleTab('pallet')" id="hr-rtab-pallet" class="px-3 py-2 rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">3. 파렛트 예외·스캔방법</button>
+        <button type="button" onclick="switchHrRuleTab('filter')" id="hr-rtab-filter" class="px-3 py-2 rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">4. 사양필터·일본사양</button>
+        <button type="button" onclick="switchHrRuleTab('code')" id="hr-rtab-code" class="px-3 py-2 rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">5. 코드(JSON/JS) 입출력·롤백</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+        <!-- TAB 1: 라인별 서식·적입 -->
+        <div id="hr-rpanel-format" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex flex-wrap items-center gap-1.5" id="hr-rule-line-btns"></div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-600">공통 강조색:</span>
+              <input id="hr-cfg-color" type="color" value="#92D050" class="w-8 h-7 rounded border border-slate-300 cursor-pointer" onchange="onHrRuleFieldChange()" />
+              <input id="hr-cfg-color-hex" type="text" value="#92D050" class="w-24 px-2 py-1 rounded border border-slate-300 font-mono font-bold text-xs" onchange="onHrRuleHexChange(this.value)" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="font-extrabold text-slate-800">선택 라인(<span id="hr-rule-cur-line" class="text-teal-700">11FRT</span>) 기본 옵션</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">기본 파렛트 적입대수</label>
+                  <input id="hr-cfg-cap" type="number" min="1" max="100" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" onchange="onHrRuleFieldChange()" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">이중밑줄 원단 코드 (쉼표)</label>
+                  <input id="hr-cfg-ul-fabrics" type="text" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" placeholder="S3N, XPT, XPW" onchange="onHrRuleFieldChange()" />
+                </div>
+              </div>
+              <div class="space-y-1.5 pt-1">
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                  <span class="font-semibold">Z 시작 사양: 순번·사양 색칠 + 굵게</span>
+                  <input id="hr-cfg-zspec" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                  <span class="font-semibold">가죽 원단 색칠 + 굵게 (SX2/NE 등)</span>
+                  <input id="hr-cfg-leather" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                  <span class="font-semibold">이중 밑줄 적용 (S3N / 5:5 / CN8 XP@)</span>
+                  <input id="hr-cfg-doubleul" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+                </label>
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                  <span class="font-semibold">FRT 가변→F-H/R 색칠 / 고정→수량 색칠</span>
+                  <input id="hr-cfg-varfix" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+                </label>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+              <div class="font-extrabold text-slate-800 mb-2">추가 서식·구분 옵션</div>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">북미 / W-OUT → R-H/R·수량 색칠 + 굵게</span>
+                <input id="hr-cfg-nawout" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">FIXED(미서열): 행 전체 색칠 + 굵기 제거</span>
+                <input id="hr-cfg-fixedrow" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">차종 변경 시 행 상단 굵은 구분선</span>
+                <input id="hr-cfg-carborder" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">3공장 차종 변경 시 교대 색칠</span>
+                <input id="hr-cfg-altshade" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">일본사양 열 표시 및 _JP 자동 검출</span>
+                <input id="hr-cfg-showjp" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrRuleFieldChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2 rounded-lg bg-emerald-50 border border-emerald-200 cursor-pointer">
+                <span class="font-bold text-emerald-900">서열지 인쇄·엑셀에 제이산업 서식 규칙 적용</span>
+                <input id="hr-cfg-enable-styling" type="checkbox" class="w-4 h-4 accent-emerald-600" onchange="onHrRuleFieldChange()" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: 추가 조건 등록 -->
+        <div id="hr-rpanel-custom" class="hidden space-y-3">
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="font-extrabold text-slate-800">신규 서식 강조 조건 추가 (서열사 자유 등록)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <select id="hr-add-line" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="ALL">전체 라인</option>
+                <option value="11FRT">11FRT</option><option value="11RR">11RR</option>
+                <option value="12FRT">12FRT</option><option value="12RR">12RR</option>
+                <option value="21RR">21RR</option><option value="22RR">22RR</option>
+                <option value="3공장FRT">3공장FRT</option>
+              </select>
+              <select id="hr-add-field" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="car">차종</option>
+                <option value="alc">사양(ALC)</option>
+                <option value="fabric">원단코드</option>
+                <option value="spec">사양명(전체)</option>
+                <option value="part">품번</option>
+              </select>
+              <select id="hr-add-op" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="includes">포함</option>
+                <option value="startsWith">시작</option>
+                <option value="equals">일치</option>
+              </select>
+              <input id="hr-add-val" type="text" placeholder="조건값 (예: MX5, JT)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+              <select id="hr-add-target" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="row">행 전체</option>
+                <option value="alc">사양(ALC)</option>
+                <option value="qty">수량</option>
+                <option value="car">차종</option>
+                <option value="fabric">원단(시트코드)</option>
+                <option value="spec">사양명</option>
+              </select>
+              <input id="hr-add-color" type="color" value="#92D050" class="w-full h-8 rounded-lg border border-slate-300 cursor-pointer" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <label class="flex items-center gap-1 font-bold cursor-pointer"><input id="hr-add-bold" type="checkbox" checked class="accent-teal-600" /> 굵게</label>
+                <label class="flex items-center gap-1 font-bold cursor-pointer"><input id="hr-add-ul" type="checkbox" class="accent-teal-600" /> 이중밑줄</label>
+                <input id="hr-add-note" type="text" placeholder="비고/표기 추가(선택)" class="px-2.5 py-1 rounded-lg border border-slate-300 text-xs w-44" />
+              </div>
+              <button type="button" onclick="addHrCustomCondition()" class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-extrabold">+ 조건 추가</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-center border-collapse">
+              <thead class="bg-slate-100 text-slate-700 font-extrabold">
+                <tr>
+                  <th class="p-2 border-b">사용</th><th class="p-2 border-b">라인</th><th class="p-2 border-b">조건</th><th class="p-2 border-b">적용열</th><th class="p-2 border-b">서식</th><th class="p-2 border-b">삭제</th>
+                </tr>
+              </thead>
+              <tbody id="hr-custom-cond-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 3: 파렛트·적입 예외 & 스캔방법 -->
+        <div id="hr-rpanel-pallet" class="hidden space-y-4">
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="font-extrabold text-slate-800">파렛트 분할 · 적입방법 예외 규칙 추가</div>
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <select id="hr-pe-line" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="ALL">전체 라인</option>
+                <option value="11라인">11라인</option><option value="12라인">12라인</option>
+                <option value="21라인">21라인</option><option value="22라인">22라인</option>
+                <option value="31라인">31라인</option><option value="32라인">32라인</option>
+              </select>
+              <input id="hr-pe-car" type="text" placeholder="차종(선택 예: JX1)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+              <input id="hr-pe-kw" type="text" placeholder="사양/키워드(예: FIXED, _JP)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+              <select id="hr-pe-split" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                <option value="split">대수 기준 분할(기본)</option>
+                <option value="keepWhole">오더 쪼개기 금지(통째 이동)</option>
+                <option value="separatePallet">전용 파렛트 별도 분리</option>
+              </select>
+              <input id="hr-pe-cap" type="number" min="0" max="100" placeholder="예외 적입대수(0=기본)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" />
+              <input id="hr-pe-note" type="text" placeholder="적입방법 문구(예: 방향주의)" class="px-2.5 py-1.5 rounded-lg border border-slate-300" />
+            </div>
+            <div class="flex justify-end">
+              <button type="button" onclick="addHrPalletException()" class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-extrabold">+ 파렛트/적입 예외 추가</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-center border-collapse">
+              <thead class="bg-slate-100 text-slate-700 font-extrabold">
+                <tr>
+                  <th class="p-2 border-b">라인</th><th class="p-2 border-b">차종</th><th class="p-2 border-b">키워드</th><th class="p-2 border-b">분할방식</th><th class="p-2 border-b">예외대수</th><th class="p-2 border-b">적입문구</th><th class="p-2 border-b">삭제</th>
+                </tr>
+              </thead>
+              <tbody id="hr-pallet-ex-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="font-extrabold text-slate-800">헤드레스트 서열 스캔방법 설정</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">파렛트 내 스캔 순서</label>
+                <select id="hr-scan-order" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" onchange="onHrScanRuleChange()">
+                  <option value="seq">오더 순번 오름차순 (기본)</option>
+                  <option value="reverse">역순 스캔 (뒤→앞 적입)</option>
+                  <option value="carGroup">차종별 묶음 우선</option>
+                </select>
+              </div>
+              <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">FIXED(미서열) 스캔 제외</span>
+                <input id="hr-scan-skip-fixed" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrScanRuleChange()" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span class="font-semibold">바코드 대조 시 _JP 접미사 무시</span>
+                <input id="hr-scan-ignore-jp" type="checkbox" class="w-4 h-4 accent-teal-600" onchange="onHrScanRuleChange()" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: 사양필터 · 일본사양 -->
+        <div id="hr-rpanel-filter" class="hidden space-y-3">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2">
+            <input id="hr-pf-car" type="text" placeholder="차종(예: NE)" class="w-20 px-2 py-1.5 rounded-lg border border-slate-300 font-mono" />
+            <input id="hr-pf-pattern" type="text" placeholder="품번 패턴 (예: 88700-GI120@@@_JP)" class="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+            <input id="hr-pf-extra" type="text" placeholder="추가값 (예: 가변 일본)" class="w-32 px-2 py-1.5 rounded-lg border border-slate-300" />
+            <button type="button" onclick="addHrPartFilter()" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-extrabold">+ 필터 추가</button>
+            <input id="hr-pf-search" type="text" placeholder="필터 검색..." oninput="renderHrPartFilterTable()" class="w-36 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+          </div>
+          <div class="max-h-72 overflow-y-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-center border-collapse">
+              <thead class="bg-slate-100 text-slate-700 font-extrabold sticky top-0">
+                <tr>
+                  <th class="p-2 border-b">차종</th><th class="p-2 border-b">품번 패턴(@@@=원단)</th><th class="p-2 border-b">추가값</th><th class="p-2 border-b">비고</th><th class="p-2 border-b">삭제</th>
+                </tr>
+              </thead>
+              <tbody id="hr-part-filter-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 5: 코드(JSON/JS) 입출력 & 롤백 -->
+        <div id="hr-rpanel-code" class="hidden space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- JSON 규칙 코드 -->
+            <div class="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-extrabold text-slate-800">JSON 규칙 코드 (전체 번들)</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="downloadHrRulesJson()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold text-[11px]">JSON 다운로드</button>
+                  <label class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[11px] cursor-pointer">
+                    <span>JSON 업로드</span>
+                    <input id="hr-json-file-input" type="file" accept=".json,application/json" class="hidden" onchange="uploadHrRulesJsonFile(this)" />
+                  </label>
+                </div>
+              </div>
+              <textarea id="hr-json-editor" rows="11" class="w-full p-2.5 rounded-lg bg-slate-950 text-emerald-300 font-mono text-[11px] border border-slate-700"></textarea>
+              <button type="button" onclick="applyHrRulesJsonFromEditor()" class="w-full py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-extrabold">JSON 검증 및 적용</button>
+            </div>
+
+            <!-- JS 커스텀 함수 (샌드박스 폴백) -->
+            <div class="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="flex items-center gap-1.5 font-extrabold text-slate-800 cursor-pointer">
+                  <input id="hr-js-enabled" type="checkbox" class="w-4 h-4 accent-indigo-600" onchange="onHrJsToggleChange()" />
+                  <span>JS 커스텀 함수 활성화 (오류 시 자동 폴백)</span>
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="downloadHrCustomJs()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold text-[11px]">JS 다운로드</button>
+                  <label class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer">
+                    <span>JS 업로드</span>
+                    <input id="hr-js-file-input" type="file" accept=".js,.txt" class="hidden" onchange="uploadHrCustomJsFile(this)" />
+                  </label>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500">매개변수 <code>(row, ctx, style)</code>을 받아 <code>style</code> 객체를 수정·반환하세요. 예외 발생 시 JSON 기본 규칙으로 안전 복귀합니다.</p>
+              <textarea id="hr-js-editor" rows="9" class="w-full p-2.5 rounded-lg bg-slate-950 text-amber-200 font-mono text-[11px] border border-slate-700" placeholder="// 예: if (row.car === 'MX5' && row.qty >= 3) { style.cellBg.qty = '#FDE047'; } return style;"></textarea>
+              <div class="flex gap-2">
+                <button type="button" onclick="testHrCustomJs()" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-extrabold">문법·샘플 테스트</button>
+                <button type="button" onclick="applyHrCustomJs()" class="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold">JS 함수 반영</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 롤백 & 히스토리 -->
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-amber-950">버전 백업 및 즉시 롤백 (최근 10개 자동 저장)</div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="rollbackLastHrRuleVersion()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-extrabold">직전 버전으로 되돌리기</button>
+                <button type="button" onclick="resetHrRulesToDefault()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-extrabold">엑셀 기준 기본값 복원</button>
+              </div>
+            </div>
+            <div id="hr-rule-history-list" class="text-[11px] text-amber-900 space-y-1 max-h-28 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border-t border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span id="hr-rule-status-msg" class="text-xs font-bold text-slate-600">변경 후 [저장 및 전체 반영]을 누르면 Firebase 및 현재 화면에 즉시 적용됩니다.</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeHrRuleConfigModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold">취소</button>
+          <button type="button" onclick="saveHrRulesToCloudAndLocal()" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold shadow">저장 및 전체 반영</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SLOTS = [
       { id: '00:10', label: '1회차 00:10' }, { id: '08:50', label: '2회차 08:50' },
@@ -1871,6 +2178,7 @@
       { key: 'canScanExcel', label: '스캔엑셀' },
       { key: 'canOrderExcel', label: '2시간엑셀' },
       { key: 'canHrExcel', label: 'HR서열지' },
+      { key: 'canHrConfig', label: 'HR규칙설정' },
       { key: 'canExtUpload', label: '타사오더' }
     ];
 
@@ -1881,22 +2189,22 @@
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canExtUpload: true }
+        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
       },
       {
         id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
         scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canExtUpload: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
       },
       {
         id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'HR' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: true, canExtUpload: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
       },
       {
         id: 'MY01', name: '민유종합물류', role: 'USER', forceChange: false,
         scope: { lines: ['31라인', '32라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canExtUpload: true }
+        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
       },
       {
         id: 'GUEST', name: 'GUEST', role: 'USER', forceChange: false,
@@ -2416,6 +2724,8 @@
       if (headOrderExcelBtn) headOrderExcelBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canOrderExcel')));
       const headHrSeqExcelBtn = document.getElementById('head-hr-seq-excel');
       if (headHrSeqExcelBtn) headHrSeqExcelBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrExcel')));
+      const headHrRuleConfigBtn = document.getElementById('head-hr-rule-config');
+      if (headHrRuleConfigBtn) headHrRuleConfigBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrConfig')));
       const headExtUploadBtn = document.getElementById('head-ext-order-upload');
       if (headExtUploadBtn) headExtUploadBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canExtUpload')));
 
@@ -2839,6 +3149,7 @@
         if (typeof perms.canScanExcel === 'undefined') perms.canScanExcel = (u.role === 'ADMIN');
         if (typeof perms.canOrderExcel === 'undefined') perms.canOrderExcel = (u.role === 'ADMIN' || ['KR01', 'J001', 'MY01'].includes(u.id));
         if (typeof perms.canHrExcel === 'undefined') perms.canHrExcel = (u.role === 'ADMIN' || u.id === 'J001');
+        if (typeof perms.canHrConfig === 'undefined') perms.canHrConfig = (u.role === 'ADMIN' || u.id === 'J001');
         if (typeof perms.canExtUpload === 'undefined') perms.canExtUpload = (u.role === 'ADMIN' || ['KR01', 'J001', 'MY01'].includes(u.id));
         return { ...u, perms };
       });
@@ -2872,7 +3183,7 @@
       const pw = document.getElementById('new-user-pw').value.trim();
       if (pw.length < 6) return alert('초기 비밀번호는 6자 이상이어야 합니다.');
       if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
-      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canExtUpload: false } });
+      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canHrConfig: false, canExtUpload: false } });
       addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
       saveUsersToFirebase();
       closeAddUserModal();
@@ -5332,6 +5643,20 @@
             renderMatrix();
           }, onErr);
 
+          rootRef.child('hr_rules/J001/active').on('value', snap => {
+            const val = snap.val();
+            if (val && typeof applyLoadedHrRules === 'function') {
+              applyLoadedHrRules(val, 'Firebase 실시간 동기화');
+            }
+          }, onErr);
+
+          rootRef.child('hr_rules/J001/history').on('value', snap => {
+            const val = snap.val();
+            if (typeof updateHrRuleHistoryCache === 'function') {
+              updateHrRuleHistoryCache(val);
+            }
+          }, onErr);
+
           rootRef.child('users_config').on('value', snap => {
             const rawVal = snap.val();
             const arr = Array.isArray(rawVal)
@@ -5841,18 +6166,37 @@
         const m = masterMap[alc] || {};
         const info = buildHrRowInfo(lineName, alc, m);
 
+        const matchedEx = (typeof matchHrPalletException === 'function')
+          ? matchHrPalletException(lineName, car, alc, info)
+          : null;
+        if (matchedEx && matchedEx.splitMode === 'separatePallet' && curPlt.rows.length > 0) {
+          pushCurPallet();
+        }
         let remQty = qty;
         while (remQty > 0) {
           let curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+          if (matchedEx && matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
+          if (matchedEx && matchedEx.splitMode === 'keepWhole' && curMaxCap && curPlt.rows.length > 0 && (curPlt.qtySum + remQty) > curMaxCap) {
+            pushCurPallet();
+            curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+            if (matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
+          }
           if (curMaxCap && curPlt.qtySum >= curMaxCap && curPlt.rows.length > 0) {
             pushCurPallet();
             curMaxCap = getHrPalletLimit(lineName, itemName, customLimits, curPlt.palletNo - 1);
+            if (matchedEx && matchedEx.capOverride > 0) curMaxCap = matchedEx.capOverride;
           }
           const avail = curMaxCap ? Math.max(0, curMaxCap - curPlt.qtySum) : remQty;
-          const takeQty = curMaxCap ? Math.min(remQty, Math.max(1, avail)) : remQty;
+          const takeQty = (matchedEx && matchedEx.splitMode === 'keepWhole')
+            ? remQty
+            : (curMaxCap ? Math.min(remQty, Math.max(1, avail)) : remQty);
           curPlt.qtySum += takeQty;
           runningCumQty += takeQty;
           curPlt.cumQtyEnd = runningCumQty;
+          if (matchedEx && matchedEx.noteText) {
+            curPlt.loadNotes = curPlt.loadNotes || [];
+            if (!curPlt.loadNotes.includes(matchedEx.noteText)) curPlt.loadNotes.push(matchedEx.noteText);
+          }
           curPlt.rows.push({
             seq: Number(r.s || 0),
             seqStr,
@@ -5865,6 +6209,9 @@
             master: m
           });
           remQty -= takeQty;
+        }
+        if (matchedEx && matchedEx.splitMode === 'separatePallet') {
+          pushCurPallet();
         }
       });
       pushCurPallet();
@@ -5880,14 +6227,27 @@
       const isRrCtr = uName.includes('RR+CTR') || (uName.includes('RR') && !uName.includes('3RD'));
       const is3rd = uName.includes('3RD') || uName.includes('3/R');
 
+      const hrScanCfg = (typeof getHrScanRuleConfig === 'function') ? getHrScanRuleConfig() : {};
       plan.pallets.forEach(plt => {
-        plt.rows.forEach(pr => {
+        let orderedRows = [...(plt.rows || [])];
+        if (hrScanCfg.orderMode === 'reverse') orderedRows.reverse();
+        else if (hrScanCfg.orderMode === 'carGroup') {
+          orderedRows.sort((a, b) => String(a.car || '').localeCompare(String(b.car || '')) || (a.seq - b.seq));
+        }
+        orderedRows.forEach(pr => {
           const m = pr.master || {};
           const info = pr.info || {};
+          if (hrScanCfg.skipFixedAutoPass && (typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec(pr)) {
+            return;
+          }
           const is22Lx32d = String(lineName || '').trim() === '22라인' && String(pr.car || '').trim().toUpperCase() === 'LX3';
-          const toHrCode = (partNo, pos) => is22Lx32d
-            ? String(partNo || '').trim().toUpperCase().replace(/^HSD/, '').replace(/-/g, '')
-            : transformHrPartForScan(partNo, pos);
+          const cleanJp = p => hrScanCfg.ignoreJpSuffix ? String(p || '').replace(/_JP$/i, '') : String(p || '');
+          const toHrCode = (partNo, pos) => {
+            const pClean = cleanJp(partNo);
+            return is22Lx32d
+              ? String(pClean || '').trim().toUpperCase().replace(/^HSD/, '').replace(/-/g, '')
+              : transformHrPartForScan(pClean, pos);
+          };
           for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
             if (isRrCtr) {
               const rrParts = splitHrParts(info.rrPart);
@@ -6288,53 +6648,93 @@
         let rowsHtml = '';
 
         if (isHrItem && isRrCtr) {
+          const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           tableHeadHtml = `
             <tr>
-              <th style="width:9%;">순번</th>
+              <th style="width:8%;">순번</th>
               <th style="width:8%;">차종</th>
               <th style="width:9%;">ALC</th>
               <th style="width:6%;">수량</th>
               <th style="width:7%;">누계</th>
               <th style="width:11%;">시트코드</th>
-              <th style="width:25%;">RR 사양명</th>
-              <th style="width:25%;">CTR 사양명</th>
+              <th style="width:${hrMeta.showJp ? '23%' : '25%'};">RR 사양명</th>
+              <th style="width:${hrMeta.showJp ? '22%' : '26%'};">CTR 사양명</th>
+              ${hrMeta.showJp ? '<th style="width:6%;">일본</th>' : ''}
             </tr>`;
-          rowsHtml = plt.rows.map(r => `
+          let prevCar = null, carBlockIdx = 0;
+          rowsHtml = plt.rows.map(r => {
+            const carChanged = prevCar !== null && prevCar !== r.car;
+            if (carChanged) carBlockIdx += 1;
+            prevCar = r.car;
+            const st = (typeof evaluateHrRowStyle === 'function')
+              ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdx)
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
+            const cs = (k, base) => {
+              let s = base || '';
+              if (st.carBorder) s += 'border-top:2.5px solid #000 !important;';
+              if (st.cellBg[k]) s += `background:${st.cellBg[k]} !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;`;
+              if (st.cellBold[k] === true) s += 'font-weight:900;';
+              else if (st.cellBold[k] === false) s += 'font-weight:400;';
+              if (st.cellUl[k]) s += 'text-decoration:underline double;text-underline-offset:2px;';
+              return s;
+            };
+            return `
             <tr>
-              <td style="font-family:monospace; font-weight:700;">${r.seq}</td>
-              <td>${r.car}</td>
-              <td style="font-weight:800;">${r.alc}</td>
-              <td style="font-weight:700;">${r.qty}</td>
-              <td style="font-weight:700;">${r.cumQty}</td>
-              <td style="font-family:monospace; font-weight:800;">${r.info.seatCode || '-'}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${r.info.rrSpec || '-'}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${r.info.ctrSpec || '-'}</td>
-            </tr>
-          `).join('');
+              <td style="${cs('seq', 'font-family:monospace; font-weight:700;')}">${r.seq}</td>
+              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
+              <td style="${cs('qty', 'font-weight:700;')}">${r.qty}</td>
+              <td style="${cs('cum', 'font-weight:700;')}">${r.cumQty}</td>
+              <td style="${cs('fabric', 'font-family:monospace; font-weight:800;')}">${r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', 'text-align:left; padding-left:2.5mm;')}">${r.info.rrSpec || '-'}${st.noteSuffix || ''}</td>
+              <td style="${cs('split', 'text-align:left; padding-left:2.5mm;')}">${r.info.ctrSpec || '-'}</td>
+              ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
+            </tr>`;
+          }).join('');
         } else if (isHrItem) {
+          const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           tableHeadHtml = `
             <tr>
-              <th style="width:9%;">순번</th>
+              <th style="width:8%;">순번</th>
               <th style="width:8%;">차종</th>
               <th style="width:9%;">ALC</th>
               <th style="width:6%;">수량</th>
               <th style="width:7%;">누계</th>
               <th style="width:11%;">시트코드</th>
-              <th style="width:30%;">사양명</th>
-              <th style="width:20%;">품번</th>
+              <th style="width:${hrMeta.showJp ? '26%' : '31%'};">사양명</th>
+              <th style="width:${hrMeta.showJp ? '19%' : '20%'};">품번</th>
+              ${hrMeta.showJp ? '<th style="width:6%;">일본</th>' : ''}
             </tr>`;
-          rowsHtml = plt.rows.map(r => `
+          let prevCar = null, carBlockIdx = 0;
+          rowsHtml = plt.rows.map(r => {
+            const carChanged = prevCar !== null && prevCar !== r.car;
+            if (carChanged) carBlockIdx += 1;
+            prevCar = r.car;
+            const st = (typeof evaluateHrRowStyle === 'function')
+              ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdx)
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
+            const cs = (k, base) => {
+              let s = base || '';
+              if (st.carBorder) s += 'border-top:2.5px solid #000 !important;';
+              if (st.cellBg[k]) s += `background:${st.cellBg[k]} !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;`;
+              if (st.cellBold[k] === true) s += 'font-weight:900;';
+              else if (st.cellBold[k] === false) s += 'font-weight:400;';
+              if (st.cellUl[k]) s += 'text-decoration:underline double;text-underline-offset:2px;';
+              return s;
+            };
+            return `
             <tr>
-              <td style="font-family:monospace; font-weight:700;">${r.seq}</td>
-              <td>${r.car}</td>
-              <td style="font-weight:800;">${r.alc}</td>
-              <td style="font-weight:700;">${r.qty}</td>
-              <td style="font-weight:700;">${r.cumQty}</td>
-              <td style="font-family:monospace; font-weight:800;">${r.info.seatCode || '-'}</td>
-              <td style="text-align:left; padding-left:2.5mm;">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-'}</td>
-              <td style="font-family:monospace; font-size:8pt;">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'}</td>
-            </tr>
-          `).join('');
+              <td style="${cs('seq', 'font-family:monospace; font-weight:700;')}">${r.seq}</td>
+              <td style="${cs('car', '')}">${r.car}</td>
+              <td style="${cs('alc', 'font-weight:800;')}">${r.alc}</td>
+              <td style="${cs('qty', 'font-weight:700;')}">${r.qty}</td>
+              <td style="${cs('cum', 'font-weight:700;')}">${r.cumQty}</td>
+              <td style="${cs('fabric', 'font-family:monospace; font-weight:800;')}">${r.info.seatCode || '-'}</td>
+              <td style="${cs('spec', 'text-align:left; padding-left:2.5mm;')}">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-'}${st.noteSuffix || ''}</td>
+              <td style="${cs('part', 'font-family:monospace; font-size:8pt;')}">${(String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'}</td>
+              ${hrMeta.showJp ? `<td style="${cs('jp', 'font-weight:800;')}">${st.isJp ? 'O' : ''}</td>` : ''}
+            </tr>`;
+          }).join('');
         } else {
           tableHeadHtml = `
             <tr>
@@ -8142,10 +8542,17 @@
 
           ws.getRow(5).height = 8;
 
+          const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
+          if (hrMeta.showJp) {
+            ws.columns = [...ws.columns, { width: 7 }];
+          }
           // Row 6: 테이블 헤더
           const headers = isRrCtr
-            ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명']
-            : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번'];
+            ? (hrMeta.showJp ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명', '일본'] : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', 'RR 사양명', 'CTR 사양명'])
+            : (hrMeta.showJp ? ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번', '일본'] : ['순번', '차종', 'ALC', '수량', '누계', '시트코드', '사양명', '품번']);
+          const colKeys = isRrCtr
+            ? (hrMeta.showJp ? ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split', 'jp'] : ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split'])
+            : (hrMeta.showJp ? ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'part', 'jp'] : ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'part']);
           const hdrRow = ws.getRow(6);
           hdrRow.height = 22;
           headers.forEach((h, idx) => {
@@ -8157,25 +8564,46 @@
             cell.border = thinBorder;
           });
 
-          // Row 7+: 데이터 행
+          // Row 7+: 데이터 행 (HR 규칙 엔진 서식 적용)
+          let prevCarEx = null, carBlockIdxEx = 0;
           plt.rows.forEach((r, rIdx) => {
+            const carChanged = prevCarEx !== null && prevCarEx !== r.car;
+            if (carChanged) carBlockIdxEx += 1;
+            prevCarEx = r.car;
+            const st = (typeof evaluateHrRowStyle === 'function')
+              ? evaluateHrRowStyle(row.line, it.name, r, carChanged, carBlockIdxEx)
+              : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false };
             const vals = isRrCtr
-              ? [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', r.info.rrSpec || '-', r.info.ctrSpec || '-']
-              : [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-', (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'];
+              ? [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', (r.info.rrSpec || '-') + (st.noteSuffix || ''), r.info.ctrSpec || '-']
+              : [r.seq, r.car, r.alc, r.qty, r.cumQty, r.info.seatCode || '-', ((String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtSpec : (r.info.frtSpec || r.info.rrSpec)) || '-') + (st.noteSuffix || ''), (String(it.name || '').toUpperCase().includes('FRT') ? r.info.frtPart : (r.info.frtPart || r.info.rrPart)) || '-'];
+            if (hrMeta.showJp) vals.push(st.isJp ? 'O' : '');
             const dataRow = ws.getRow(7 + rIdx);
             dataRow.height = 20;
             vals.forEach((v, cIdx) => {
+              const k = colKeys[cIdx];
               const cell = dataRow.getCell(cIdx + 1);
               cell.value = v;
-              const isBold = (cIdx === 2 || cIdx === 3 || cIdx === 4 || cIdx === 5);
+              let isBold = (cIdx === 2 || cIdx === 3 || cIdx === 4 || cIdx === 5);
+              if (st.cellBold[k] === true) isBold = true;
+              else if (st.cellBold[k] === false) isBold = false;
               const isLeftSpec = isRrCtr ? (cIdx === 6 || cIdx === 7) : (cIdx === 6);
-              cell.font = { name: 'Malgun Gothic', size: 9.5, bold: isBold, color: { argb: 'FF111827' } };
+              const fontObj = { name: 'Malgun Gothic', size: 9.5, bold: isBold, color: { argb: 'FF111827' } };
+              if (st.cellUl[k]) fontObj.underline = 'double';
+              cell.font = fontObj;
+              if (st.cellBg[k]) {
+                const argb = 'FF' + String(st.cellBg[k]).replace('#', '').toUpperCase();
+                if (/^FF[0-9A-F]{6}$/.test(argb)) {
+                  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
+                }
+              }
               cell.alignment = {
                 horizontal: isLeftSpec ? 'left' : 'center',
                 vertical: 'middle',
                 indent: isLeftSpec ? 1 : 0
               };
-              cell.border = thinBorder;
+              cell.border = st.carBorder
+                ? { ...thinBorder, top: { style: 'medium', color: { argb: 'FF000000' } } }
+                : thinBorder;
             });
           });
 
@@ -8519,6 +8947,691 @@
       XLSX.utils.book_append_sheet(wb, ws, '서열스캔이력');
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
       XLSX.writeFile(wb, `SEOYONCNF_서열스캔데이터_${stamp}.xlsx`);
+    }
+
+
+    // =========================================================================
+    // 헤드레스트(제이산업) 독립 규칙 엔진 (JSON + JS 하이브리드, 타 라인 무영향)
+    // =========================================================================
+    const HR_RULE_STORAGE_KEY = 'SEOYON_HR_RULES_J001_V1';
+    const HR_LINE_KEYS = ['11FRT', '11RR', '12FRT', '12RR', '21RR', '22RR', '3공장FRT'];
+    const DEFAULT_HR_PART_FILTERS = [{"car": "CN7", "pattern": "88700-AA300@@@", "out": "@@@", "extra": "고정", "memo": "가죽 고정"}, {"car": "CN7", "pattern": "88700-AA000@@@", "out": "@@@", "extra": "고정", "memo": "천 고정"}, {"car": "CN7", "pattern": "88700-AA350@@@", "out": "@@@", "extra": "가변", "memo": "가죽 가변"}, {"car": "CN7", "pattern": "88700-AA050@@@", "out": "@@@", "extra": "가변", "memo": "천 가변"}, {"car": "CN7", "pattern": "88700-IB300@@@", "out": "@@@", "extra": "고정", "memo": "N 고정"}, {"car": "CN7", "pattern": "88700-IB350@@@", "out": "@@@", "extra": "가변", "memo": "N 가변"}, {"car": "CN8", "pattern": "88700-XB350@@@", "out": "@@@", "extra": "가변", "memo": "가죽 가변"}, {"car": "CN8", "pattern": "88700-XB050@@@", "out": "@@@", "extra": "가변", "memo": "천 가변"}, {"car": "JK1", "pattern": "89700-AR1#0@@@", "out": "@@@", "extra": "북미", "memo": "가죽 북미"}, {"car": "JK1", "pattern": "89700-AR0#0@@@", "out": "@@@", "extra": "", "memo": "가죽 투구"}, {"car": "JK1", "pattern": "89705-AR0#0@@@", "out": "@@@", "extra": "", "memo": "가죽 센터"}, {"car": "JK1", "pattern": "89705-AR0#0@@@_26MY", "out": "@@@", "extra": "", "memo": "가죽 센터 26MY"}, {"car": "JK1", "pattern": "89700-DS000@@@", "out": "@@@", "extra": "", "memo": "EV 투구"}, {"car": "JK1", "pattern": "89705-DS000@@@_26MY", "out": "@@@", "extra": "", "memo": "EV 센터 26MY"}, {"car": "JK1", "pattern": "89700-DS100@@@", "out": "@@@", "extra": "북미", "memo": "EV 북미"}, {"car": "JK1", "pattern": "89705-DS000@@@", "out": "@@@", "extra": "", "memo": "EV 센터"}, {"car": "JK1", "pattern": "89705-AR0#0@@@#####", "out": "@@@", "extra": "", "memo": "센터(AAA)"}, {"car": "JK1", "pattern": "89700-GR0#0@@@", "out": "@@@", "extra": "내수전용", "memo": "HEV 내수"}, {"car": "JW1", "pattern": "89700-CU1#0@@@", "out": "@@@", "extra": "북미", "memo": ""}, {"car": "JW1", "pattern": "89705-CU0#0@@@_27MY", "out": "@@@", "extra": "", "memo": "27MY 센터"}, {"car": "JW1", "pattern": "89700-CU0#0@@@", "out": "@@@", "extra": "투구", "memo": "투구"}, {"car": "JW1", "pattern": "89705-CU0#0@@@", "out": "@@@", "extra": "", "memo": "센터"}, {"car": "JX1", "pattern": "89700-T65#0@@@", "out": "@@@", "extra": "W-OUT", "memo": ""}, {"car": "JX1", "pattern": "89700-T63#0@@@", "out": "@@@", "extra": "W-OUT", "memo": ""}, {"car": "JX1", "pattern": "89700-T60#0@@@", "out": "@@@", "extra": "", "memo": "북미"}, {"car": "JX1", "pattern": "89705-T60#0@@@", "out": "@@@", "extra": "", "memo": "센터"}, {"car": "JX1", "pattern": "89705-T60#0@@@#####", "out": "@@@", "extra": "", "memo": "센터(AAA)"}, {"car": "JX1", "pattern": "89700-T68#0@@@", "out": "@@@", "extra": "중국", "memo": "중국 북"}, {"car": "JX1", "pattern": "89700-T67#0@@@", "out": "@@@", "extra": "중국W-O", "memo": "중국 W-OUT"}, {"car": "JX1", "pattern": "89700-T69#0@@@", "out": "@@@", "extra": "중국W-O", "memo": "중국 쿠페 W-OUT"}, {"car": "JX1", "pattern": "89705-T68#0@@@", "out": "@@@", "extra": "", "memo": "중국 센터"}, {"car": "LX3", "pattern": "HSD89700-P92##@@@", "out": "@@@", "extra": "", "memo": "윙아웃"}, {"car": "LX3", "pattern": "HSD89700-P91##@@@", "out": "@@@", "extra": "", "memo": "사이드"}, {"car": "LX3", "pattern": "HSD89705-P92##@@@", "out": "@@@", "extra": "", "memo": "센터"}, {"car": "MX5", "pattern": "89700-P6500@@@", "out": "@@@", "extra": "W-OUT", "memo": "가죽"}, {"car": "MX5", "pattern": "89700-P6100@@@", "out": "@@@", "extra": "", "memo": "가죽투구"}, {"car": "MX5", "pattern": "89700-P7100@@@", "out": "@@@", "extra": "북미", "memo": "가죽 북미"}, {"car": "MX5", "pattern": "89705-P6100@@@", "out": "@@@", "extra": "", "memo": "가죽 센터"}, {"car": "MX5", "pattern": "89700-P6000@@@", "out": "@@@", "extra": "", "memo": "천 투구"}, {"car": "MX5", "pattern": "89700-P7000@@@", "out": "@@@", "extra": "북미", "memo": "가죽 북미"}, {"car": "MX5", "pattern": "89705-P6000@@@", "out": "@@@", "extra": "", "memo": "천 센터"}, {"car": "MX5", "pattern": "89700-P6110@@@", "out": "@@@", "extra": "투구PE", "memo": "가죽 PE"}, {"car": "MX5", "pattern": "89705-P6110@@@", "out": "@@@", "extra": "", "memo": "가죽센터 PE"}, {"car": "NE", "pattern": "88700-GI111@@@###88700-GI130###", "out": "@@@", "extra": "고정+가변", "memo": "릴렉션"}, {"car": "NE", "pattern": "88700-GI111@@@", "out": "@@@", "extra": "고정", "memo": "릴렉션 고정"}, {"car": "NE", "pattern": "88700-GI120@@@", "out": "@@@", "extra": "가변", "memo": "가죽 가변"}, {"car": "NE", "pattern": "88700-GI020@@@", "out": "@@@", "extra": "가변", "memo": "천 가변"}, {"car": "NE", "pattern": "88700-GI011@@@", "out": "@@@", "extra": "고정", "memo": "천 고정"}, {"car": "NE", "pattern": "88700-GI120@@@_JP", "out": "@@@", "extra": "가변 일본", "memo": "가죽 가변 일본"}, {"car": "NE", "pattern": "89700-GI050@@@", "out": "@@@", "extra": "북미", "memo": "천 북미"}, {"car": "NE", "pattern": "89700-GI000@@@", "out": "@@@", "extra": "", "memo": "천 투구"}, {"car": "NE", "pattern": "89705-GI000@@@", "out": "@@@", "extra": "", "memo": "천 센터"}, {"car": "NE", "pattern": "89700-GI100@@@", "out": "@@@", "extra": "", "memo": "가죽 투구"}, {"car": "NE", "pattern": "89705-GI100@@@", "out": "@@@", "extra": "", "memo": "가죽 센터"}, {"car": "NE", "pattern": "89700-GI150@@@", "out": "@@@", "extra": "북미", "memo": "릴렉션 북미"}, {"car": "NE", "pattern": "89700-GI100@@@_JP", "out": "@@@", "extra": "일본", "memo": "일본 투구"}, {"car": "NE", "pattern": "89705-GI100@@@_JP", "out": "@@@", "extra": "", "memo": "일본 센터"}, {"car": "NE", "pattern": "88700-GI020@@@_JP", "out": "@@@", "extra": "가변 일본", "memo": "천 가변 일본"}, {"car": "NE", "pattern": "89700-GI000@@@_JP", "out": "@@@", "extra": "일본", "memo": "천 투구 일본"}, {"car": "NE", "pattern": "89705-GI000@@@_JP", "out": "@@@", "extra": "", "memo": "천일본 센터"}, {"car": "QX", "pattern": "88700-K2350@@@", "out": "@@@", "extra": "가변", "memo": "가죽 가변"}, {"car": "QX", "pattern": "88700-K2010@@@", "out": "@@@", "extra": "고정", "memo": "천 고정"}, {"car": "QX", "pattern": "88700-K2310@@@", "out": "@@@", "extra": "고정", "memo": "가죽 고정"}, {"car": "QX", "pattern": "88700-K2050@@@", "out": "@@@", "extra": "가변", "memo": "천 가변"}, {"car": "SX2", "pattern": "88700-BE101@@@", "out": "@@@", "extra": "고정", "memo": "가죽"}, {"car": "SX2", "pattern": "88700-BE001@@@", "out": "@@@", "extra": "고정", "memo": "천"}, {"car": "SX2", "pattern": "89700-BE410@@@", "out": "@@@", "extra": "", "memo": "가죽 투구"}, {"car": "SX2", "pattern": "89700-BE010@@@", "out": "@@@", "extra": "", "memo": "천  투구"}, {"car": "SX2", "pattern": "89700-BE400@@@", "out": "@@@", "extra": "북미", "memo": "가죽"}, {"car": "SX2", "pattern": "89700-BE000@@@", "out": "@@@", "extra": "북미", "memo": "천"}, {"car": "SX2", "pattern": "89705-BE400@@@", "out": "@@@", "extra": "", "memo": "가죽 6:4"}, {"car": "SX2", "pattern": "89705-BE000@@@", "out": "@@@", "extra": "", "memo": "천  6:4"}, {"car": "SX2", "pattern": "89705-BE410@@@", "out": "@@@", "extra": "4:2:4", "memo": "가죽"}, {"car": "SX2", "pattern": "89705-BE010@@@", "out": "@@@", "extra": "4:2:4", "memo": "천"}, {"car": "SX2", "pattern": "88700-BE001@@@_3P", "out": "@@@", "extra": "고정", "memo": "3공장 가죽"}, {"car": "SX2", "pattern": "88700-BE301@@@", "out": "@@@", "extra": "고정", "memo": "매쉬 고정"}, {"car": "SX3", "pattern": "88700-XK100@@@", "out": "@@@", "extra": "가변", "memo": "천"}, {"car": "SX3", "pattern": "88700-XK000@@@", "out": "@@@", "extra": "가변", "memo": "가죽"}, {"car": "SX3", "pattern": "88700-XK4#0@@@", "out": "@@@", "extra": "가변", "memo": "콤비"}, {"car": "SX3", "pattern": "88700-XK300@@@", "out": "@@@", "extra": "가변", "memo": "스웨이드"}];
+    const DEFAULT_HR_FABRIC_GROUPS = {"NE": {"leather": ["NKM", "NKN", "NKT", "NKH", "NKV", "NKW", "RXT", "RZJ", "RZL", "NJY", "WHS", "WGU", "NKP", "NKR"], "cloth": ["NFC", "NFD"]}, "SX2": {"leather": ["XPN", "XPY", "XPS", "XP5", "XP6", "NLX", "NJX", "XJN", "XJY", "XJS", "XJV", "XLX", "XLU", "XJ5", "XJ6", "NY6", "TY6"], "cloth": ["S2N", "S3N", "S2V", "S2Y", "N9X"]}};
+
+    function createDefaultHrRules() {
+      const perLine = {};
+      HR_LINE_KEYS.forEach(k => {
+        perLine[k] = {
+          palletCap: k === '11FRT' || k === '12FRT' ? 42 : (k === '21RR' ? 30 : (k === '3공장FRT' ? 36 : 28)),
+          zSpec: true,
+          leather: true,
+          doubleUnderline: true,
+          varFix: true,
+          naWout: true,
+          fixedRow: true,
+          carBorder: ['12FRT', '12RR', '21RR', '22RR', '3공장FRT'].includes(k),
+          altShade: k === '3공장FRT',
+          showJpCol: ['11FRT', '11RR', '12FRT', '12RR'].includes(k),
+          doubleUnderlineFabrics: k === '3공장FRT' ? ['S3N', 'XPT', 'XPW'] : ['S3N']
+        };
+      });
+      return {
+        version: '1.0',
+        supplierId: 'J001',
+        enableStyling: true,
+        highlightColor: '#92D050',
+        perLine,
+        fabricGroups: JSON.parse(JSON.stringify(DEFAULT_HR_FABRIC_GROUPS)),
+        partFilters: JSON.parse(JSON.stringify(DEFAULT_HR_PART_FILTERS)),
+        customConditions: [],
+        palletExceptions: [],
+        scanRules: {
+          orderMode: 'seq',
+          skipFixedAutoPass: false,
+          ignoreJpSuffix: true,
+          autoNextPallet: true
+        },
+        customJs: {
+          enabled: false,
+          rowStyleFn: ''
+        }
+      };
+    }
+
+    let HR_RULES = createDefaultHrRules();
+    let HR_RULES_HISTORY = [];
+    let activeHrRuleLine = '11FRT';
+
+    (function loadLocalHrRules() {
+      try {
+        const raw = localStorage.getItem(HR_RULE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.perLine) {
+            HR_RULES = mergeHrRulesWithDefaults(parsed);
+          }
+        }
+      } catch (_) {}
+    })();
+
+    function mergeHrRulesWithDefaults(incoming) {
+      const def = createDefaultHrRules();
+      const out = {
+        ...def,
+        ...(incoming || {}),
+        perLine: { ...def.perLine },
+        scanRules: { ...def.scanRules, ...((incoming && incoming.scanRules) || {}) },
+        customJs: { ...def.customJs, ...((incoming && incoming.customJs) || {}) }
+      };
+      if (incoming && incoming.perLine) {
+        HR_LINE_KEYS.forEach(k => {
+          if (incoming.perLine[k]) out.perLine[k] = { ...def.perLine[k], ...incoming.perLine[k] };
+        });
+      }
+      if (Array.isArray(incoming?.partFilters) && incoming.partFilters.length > 0) out.partFilters = incoming.partFilters;
+      if (Array.isArray(incoming?.customConditions)) out.customConditions = incoming.customConditions;
+      if (Array.isArray(incoming?.palletExceptions)) out.palletExceptions = incoming.palletExceptions;
+      return out;
+    }
+
+    function applyLoadedHrRules(val, sourceLabel) {
+      HR_RULES = mergeHrRulesWithDefaults(val);
+      try { localStorage.setItem(HR_RULE_STORAGE_KEY, JSON.stringify(HR_RULES)); } catch (_) {}
+      const badge = document.getElementById('hr-rule-sync-badge');
+      if (badge) badge.textContent = sourceLabel || '동기화 완료';
+    }
+
+    function updateHrRuleHistoryCache(val) {
+      if (!val) { HR_RULES_HISTORY = []; return; }
+      const arr = Array.isArray(val) ? val.filter(Boolean) : Object.values(val).filter(Boolean);
+      HR_RULES_HISTORY = arr.sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || ''))).slice(0, 10);
+      renderHrRuleHistoryList();
+    }
+
+    function resolveHrLineKey(lineName, itemName) {
+      const l = String(lineName || '').trim();
+      const u = String(itemName || '').toUpperCase();
+      const isFrt = u.includes('FRT');
+      if (l === '11라인') return isFrt ? '11FRT' : '11RR';
+      if (l === '12라인') return isFrt ? '12FRT' : '12RR';
+      if (l === '21라인') return '21RR';
+      if (l === '22라인') return '22RR';
+      if (l === '31라인' || l === '32라인') return '3공장FRT';
+      return isFrt ? '11FRT' : '11RR';
+    }
+
+    function getHrLineStyleMeta(lineName, itemName) {
+      const k = resolveHrLineKey(lineName, itemName);
+      const lc = (HR_RULES.perLine && HR_RULES.perLine[k]) || createDefaultHrRules().perLine[k];
+      return { lineKey: k, showJp: !!(HR_RULES.enableStyling && lc && lc.showJpCol) };
+    }
+
+    function getHrScanRuleConfig() {
+      return (HR_RULES && HR_RULES.scanRules) || { orderMode: 'seq', skipFixedAutoPass: false, ignoreJpSuffix: true };
+    }
+
+    function isHrRowFixedSpec(r) {
+      const car = String(r?.car || '').toUpperCase();
+      const spec = `${r?.info?.frtSpec || ''} ${r?.info?.rrSpec || ''} ${r?.info?.seatCode || ''}`.toUpperCase();
+      return spec.includes('FIXED') || car === 'NEN' || car === 'CN7-N';
+    }
+
+    function matchHrPartFilter(partNo, car) {
+      const p = String(partNo || '').trim().toUpperCase();
+      if (!p) return null;
+      const list = HR_RULES.partFilters || [];
+      for (const f of list) {
+        if (f.car && car && String(f.car).toUpperCase() !== String(car).toUpperCase()) continue;
+        const pat = String(f.pattern || '').trim().toUpperCase();
+        if (!pat) continue;
+        const rxStr = '^' + pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/@@@/g, '([A-Z0-9]{3})').replace(/#/g, '[A-Z0-9]') + '$';
+        try {
+          const m = new RegExp(rxStr).exec(p);
+          if (m) return { ...f, matchedCode: m[1] || '' };
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function matchHrPalletException(lineName, car, alc, info) {
+      const list = (HR_RULES.palletExceptions || []).filter(x => x && x.enabled !== false);
+      const allText = `${alc || ''} ${info?.seatCode || ''} ${info?.frtSpec || ''} ${info?.rrSpec || ''} ${info?.ctrSpec || ''} ${info?.frtPart || ''} ${info?.rrPart || ''}`.toUpperCase();
+      for (const ex of list) {
+        if (ex.lineKey && ex.lineKey !== 'ALL' && ex.lineKey !== lineName) continue;
+        if (ex.carFilter && String(car || '').toUpperCase() !== String(ex.carFilter).toUpperCase()) continue;
+        if (ex.keyword && !allText.includes(String(ex.keyword).toUpperCase())) continue;
+        return ex;
+      }
+      return null;
+    }
+
+    function evaluateHrRowStyle(lineName, itemName, r, carChanged, carBlockIdx) {
+      const out = { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, noteSuffix: '' };
+      if (!HR_RULES || !HR_RULES.enableStyling) return out;
+
+      const lineKey = resolveHrLineKey(lineName, itemName);
+      const lc = (HR_RULES.perLine && HR_RULES.perLine[lineKey]) || createDefaultHrRules().perLine[lineKey];
+      const hi = HR_RULES.highlightColor || '#92D050';
+      const car = String(r.car || '').toUpperCase();
+      const alc = String(r.alc || '').toUpperCase();
+      const fabric = String(r.info?.seatCode || '').toUpperCase();
+      const frtPart = String(r.info?.frtPart || '').toUpperCase();
+      const rrPart = String(r.info?.rrPart || '').toUpperCase();
+      const ctrPart = String(r.info?.ctrPart || '').toUpperCase();
+      const frtSpec = String(r.info?.frtSpec || '');
+      const rrSpec = String(r.info?.rrSpec || '');
+      const ctrSpec = String(r.info?.ctrSpec || '');
+      const allSpec = `${frtSpec} ${rrSpec} ${ctrSpec}`.toUpperCase();
+      const allPart = `${frtPart} ${rrPart} ${ctrPart}`;
+
+      const pfFrt = matchHrPartFilter(frtPart, car);
+      const pfRr = matchHrPartFilter(rrPart, car);
+      const extraText = `${pfFrt?.extra || ''} ${pfRr?.extra || ''} ${allSpec}`;
+
+      // 일본사양 검출 (_JP 접미사 또는 사양필터 '일본')
+      out.isJp = allPart.includes('_JP') || extraText.includes('일본');
+      if (out.isJp && lc.showJpCol) {
+        out.cellBg.jp = hi;
+        out.cellBold.jp = true;
+      }
+
+      // 공통: Z 시작 사양
+      if (lc.zSpec && alc.startsWith('Z')) {
+        out.cellBg.seq = hi; out.cellBold.seq = true;
+        out.cellBg.alc = hi; out.cellBold.alc = true;
+      }
+
+      // 차종 변경 굵은 테두리
+      if (lc.carBorder && carChanged) out.carBorder = true;
+
+      // 가죽 원단 판별
+      const leatherList = ((HR_RULES.fabricGroups && HR_RULES.fabricGroups[car]?.leather) || []).map(x => String(x).toUpperCase());
+      const isLeather = lc.leather && leatherList.some(code => fabric.includes(code));
+      if (isLeather) {
+        out.cellBg.fabric = hi;
+        out.cellBold.fabric = true;
+      }
+
+      // FRT 가변/고정
+      if (lc.varFix && lineKey.includes('FRT')) {
+        if (extraText.includes('가변')) { out.cellBg.spec = hi; out.cellBold.spec = true; }
+        else if (extraText.includes('고정')) { out.cellBg.qty = hi; out.cellBold.qty = true; }
+      }
+
+      // RR 북미 / W-OUT / 4:2:4 / 5:5
+      if (lc.naWout && !lineKey.includes('FRT')) {
+        if (extraText.includes('북미') || extraText.includes('W-OUT')) {
+          out.cellBg.spec = hi; out.cellBold.spec = true;
+          out.cellBg.qty = hi; out.cellBold.qty = true;
+        }
+      }
+      if (extraText.includes('4:2:4')) {
+        out.cellBg.qty = hi; out.cellBold.qty = true;
+        out.cellBg.car = hi; out.cellBold.car = true;
+        out.cellBg.split = hi; out.cellBold.split = true;
+        out.cellBold.fabric = true;
+      }
+      if (extraText.includes('5:5')) {
+        out.cellBg.qty = hi; out.cellBold.qty = true;
+        out.cellBg.split = hi; out.cellBold.split = true;
+        if (lc.doubleUnderline) out.cellUl.fabric = true;
+        if (lineKey === '22RR' && !extraText.includes('W-OUT')) delete out.cellBg.fabric;
+      }
+
+      // 라인별 차종 강조
+      if ((lineKey === '12FRT' || lineKey === '12RR') && car === 'NE') { out.cellBg.car = hi; out.cellBold.car = true; }
+      if (lineKey === '21RR') {
+        out.cellBold.car = true; out.cellBold.fabric = true;
+        if (car.startsWith('JX')) { out.cellBg.car = hi; out.cellBg.fabric = hi; }
+        else if (car.startsWith('JW')) { out.cellBg.car = hi; }
+        else if (car.startsWith('JK') && fabric.startsWith('JT')) { out.cellBg.fabric = hi; }
+      }
+      if (lineKey === '22RR') {
+        out.cellBold.car = true; out.cellBold.fabric = true;
+        if (car === 'LX3') {
+          out.cellBg.car = hi;
+          if (extraText.includes('3인')) { out.cellBg.qty = hi; out.cellBg.alc = hi; }
+        }
+      }
+      if (lineKey === '3공장FRT') {
+        out.cellBold.car = true; out.cellBold.fabric = true;
+        if (!lc.altShade || (carBlockIdx % 2 === 0)) out.cellBg.fabric = hi;
+      }
+
+      // 이중밑줄 대상 원단 (S3N, CN8 XP@ 등)
+      const ulList = (lc.doubleUnderlineFabrics || []).map(x => String(x).toUpperCase());
+      if (lc.doubleUnderline && (ulList.some(code => fabric.includes(code)) || (car === 'CN8' && /^XP[A-Z0-9]/.test(fabric)))) {
+        out.cellUl.fabric = true;
+      }
+
+      // FIXED(미서열): 행 전체 색칠 + 굵기 제거
+      if (lc.fixedRow && isHrRowFixedSpec(r)) {
+        ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split', 'part', 'jp'].forEach(k => {
+          out.cellBg[k] = hi;
+          out.cellBold[k] = false;
+        });
+      }
+
+      // 추가 조건(customConditions) 평가
+      (HR_RULES.customConditions || []).filter(c => c && c.enabled !== false).forEach(cond => {
+        if (cond.lineKey && cond.lineKey !== 'ALL' && cond.lineKey !== lineKey) return;
+        const srcMap = { car, alc, fabric, spec: allSpec, part: allPart };
+        const hay = String(srcMap[cond.field] || '').toUpperCase();
+        const needle = String(cond.matchVal || '').toUpperCase();
+        if (!needle) return;
+        const ok = cond.operator === 'equals' ? (hay === needle)
+          : (cond.operator === 'startsWith' ? hay.startsWith(needle) : hay.includes(needle));
+        if (!ok) return;
+        const targets = cond.targetCol === 'row'
+          ? ['seq', 'car', 'alc', 'qty', 'cum', 'fabric', 'spec', 'split', 'part', 'jp']
+          : [cond.targetCol];
+        targets.forEach(t => {
+          if (cond.bgColor) out.cellBg[t] = cond.bgColor;
+          if (cond.bold) out.cellBold[t] = true;
+          if (cond.doubleUl) out.cellUl[t] = true;
+        });
+        if (cond.badgeText) out.noteSuffix += ` [${cond.badgeText}]`;
+      });
+
+      // JS 커스텀 함수 실행 (try-catch 자동 폴백)
+      if (HR_RULES.customJs && HR_RULES.customJs.enabled && String(HR_RULES.customJs.rowStyleFn || '').trim()) {
+        try {
+          const fn = new Function('row', 'ctx', 'style', HR_RULES.customJs.rowStyleFn);
+          const res = fn(r, { lineName, itemName, lineKey, carChanged, carBlockIdx, extraText }, out);
+          if (res && typeof res === 'object' && res.cellBg) return res;
+        } catch (err) {
+          console.warn('[HR_RULE_ENGINE] JS 커스텀 함수 오류 → JSON 기본 규칙 폴백:', err);
+        }
+      }
+      return out;
+    }
+
+    // ================= HR 규칙 설정 모달 UI 제어 =================
+    function openHrRuleConfigModal() {
+      const u = getCurrentUser();
+      if (u.role !== 'ADMIN' && !hasPerm('canHrConfig')) {
+        return alert('헤드레스트 규칙 설정 권한(HR규칙설정)이 없습니다. 관리자에게 요청하세요.');
+      }
+      document.getElementById('hr-rule-config-modal').classList.remove('hidden');
+      renderHrRuleLineButtons();
+      syncHrRuleModalInputs();
+      renderHrCustomCondTable();
+      renderHrPalletExTable();
+      renderHrPartFilterTable();
+      renderHrRuleHistoryList();
+      switchHrRuleTab('format');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeHrRuleConfigModal() {
+      document.getElementById('hr-rule-config-modal').classList.add('hidden');
+    }
+
+    function switchHrRuleTab(tab) {
+      ['format', 'custom', 'pallet', 'filter', 'code'].forEach(t => {
+        const btn = document.getElementById('hr-rtab-' + t);
+        const panel = document.getElementById('hr-rpanel-' + t);
+        if (btn) btn.className = t === tab
+          ? 'px-3 py-2 rounded-t-lg border-b-2 border-teal-600 text-teal-700 bg-white'
+          : 'px-3 py-2 rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        if (panel) panel.classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'code') {
+        const je = document.getElementById('hr-json-editor');
+        if (je) je.value = JSON.stringify(HR_RULES, null, 2);
+        const jsChk = document.getElementById('hr-js-enabled');
+        const jsEd = document.getElementById('hr-js-editor');
+        if (jsChk) jsChk.checked = !!(HR_RULES.customJs && HR_RULES.customJs.enabled);
+        if (jsEd) jsEd.value = (HR_RULES.customJs && HR_RULES.customJs.rowStyleFn) || '';
+      }
+    }
+
+    function renderHrRuleLineButtons() {
+      const wrap = document.getElementById('hr-rule-line-btns');
+      if (!wrap) return;
+      wrap.innerHTML = HR_LINE_KEYS.map(k => `
+        <button type="button" onclick="selectHrRuleLine('${k}')"
+          class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition ${k === activeHrRuleLine ? 'bg-teal-600 text-white shadow-sm' : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'}">${k}</button>
+      `).join('');
+    }
+
+    function selectHrRuleLine(k) {
+      activeHrRuleLine = k;
+      renderHrRuleLineButtons();
+      syncHrRuleModalInputs();
+    }
+
+    function syncHrRuleModalInputs() {
+      const lc = HR_RULES.perLine[activeHrRuleLine] || createDefaultHrRules().perLine[activeHrRuleLine];
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      const curEl = document.getElementById('hr-rule-cur-line');
+      if (curEl) curEl.textContent = activeHrRuleLine;
+      setVal('hr-cfg-color', HR_RULES.highlightColor || '#92D050');
+      setVal('hr-cfg-color-hex', (HR_RULES.highlightColor || '#92D050').toUpperCase());
+      setVal('hr-cfg-cap', lc.palletCap || 28);
+      setVal('hr-cfg-ul-fabrics', (lc.doubleUnderlineFabrics || []).join(', '));
+      setChk('hr-cfg-zspec', lc.zSpec);
+      setChk('hr-cfg-leather', lc.leather);
+      setChk('hr-cfg-doubleul', lc.doubleUnderline);
+      setChk('hr-cfg-varfix', lc.varFix);
+      setChk('hr-cfg-nawout', lc.naWout);
+      setChk('hr-cfg-fixedrow', lc.fixedRow);
+      setChk('hr-cfg-carborder', lc.carBorder);
+      setChk('hr-cfg-altshade', lc.altShade);
+      setChk('hr-cfg-showjp', lc.showJpCol);
+      setChk('hr-cfg-enable-styling', HR_RULES.enableStyling !== false);
+
+      const sc = getHrScanRuleConfig();
+      setVal('hr-scan-order', sc.orderMode || 'seq');
+      setChk('hr-scan-skip-fixed', sc.skipFixedAutoPass);
+      setChk('hr-scan-ignore-jp', sc.ignoreJpSuffix !== false);
+    }
+
+    function onHrRuleHexChange(v) {
+      if (/^#[0-9A-Fa-f]{6}$/.test(String(v || '').trim())) {
+        document.getElementById('hr-cfg-color').value = v.trim();
+        onHrRuleFieldChange();
+      }
+    }
+
+    function onHrRuleFieldChange() {
+      const lc = HR_RULES.perLine[activeHrRuleLine];
+      HR_RULES.highlightColor = document.getElementById('hr-cfg-color').value || '#92D050';
+      document.getElementById('hr-cfg-color-hex').value = HR_RULES.highlightColor.toUpperCase();
+      HR_RULES.enableStyling = document.getElementById('hr-cfg-enable-styling').checked;
+      lc.palletCap = Math.max(1, parseInt(document.getElementById('hr-cfg-cap').value || '28', 10));
+      lc.doubleUnderlineFabrics = document.getElementById('hr-cfg-ul-fabrics').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      lc.zSpec = document.getElementById('hr-cfg-zspec').checked;
+      lc.leather = document.getElementById('hr-cfg-leather').checked;
+      lc.doubleUnderline = document.getElementById('hr-cfg-doubleul').checked;
+      lc.varFix = document.getElementById('hr-cfg-varfix').checked;
+      lc.naWout = document.getElementById('hr-cfg-nawout').checked;
+      lc.fixedRow = document.getElementById('hr-cfg-fixedrow').checked;
+      lc.carBorder = document.getElementById('hr-cfg-carborder').checked;
+      lc.altShade = document.getElementById('hr-cfg-altshade').checked;
+      lc.showJpCol = document.getElementById('hr-cfg-showjp').checked;
+    }
+
+    function onHrScanRuleChange() {
+      HR_RULES.scanRules = {
+        ...(HR_RULES.scanRules || {}),
+        orderMode: document.getElementById('hr-scan-order').value || 'seq',
+        skipFixedAutoPass: document.getElementById('hr-scan-skip-fixed').checked,
+        ignoreJpSuffix: document.getElementById('hr-scan-ignore-jp').checked
+      };
+    }
+
+    function addHrCustomCondition() {
+      const matchVal = document.getElementById('hr-add-val').value.trim();
+      if (!matchVal) return alert('조건값을 입력해 주세요.');
+      HR_RULES.customConditions = HR_RULES.customConditions || [];
+      HR_RULES.customConditions.push({
+        id: 'CC_' + Date.now(),
+        lineKey: document.getElementById('hr-add-line').value,
+        field: document.getElementById('hr-add-field').value,
+        operator: document.getElementById('hr-add-op').value,
+        matchVal,
+        targetCol: document.getElementById('hr-add-target').value,
+        bgColor: document.getElementById('hr-add-color').value,
+        bold: document.getElementById('hr-add-bold').checked,
+        doubleUl: document.getElementById('hr-add-ul').checked,
+        badgeText: document.getElementById('hr-add-note').value.trim(),
+        enabled: true
+      });
+      document.getElementById('hr-add-val').value = '';
+      document.getElementById('hr-add-note').value = '';
+      renderHrCustomCondTable();
+    }
+
+    function renderHrCustomCondTable() {
+      const tb = document.getElementById('hr-custom-cond-tbody');
+      if (!tb) return;
+      const list = HR_RULES.customConditions || [];
+      if (list.length === 0) {
+        tb.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400 font-bold">등록된 추가 조건이 없습니다.</td></tr>';
+        return;
+      }
+      tb.innerHTML = list.map((c, idx) => `
+        <tr>
+          <td class="p-2"><input type="checkbox" ${c.enabled !== false ? 'checked' : ''} onchange="HR_RULES.customConditions[${idx}].enabled=this.checked" class="accent-teal-600" /></td>
+          <td class="p-2 font-bold">${escapeHtml(c.lineKey)}</td>
+          <td class="p-2 font-mono">${escapeHtml(c.field)} ${escapeHtml(c.operator)} <b>${escapeHtml(c.matchVal)}</b></td>
+          <td class="p-2 font-bold">${escapeHtml(c.targetCol)}</td>
+          <td class="p-2"><span class="px-2 py-0.5 rounded border border-slate-300" style="background:${c.bgColor}">${c.bold ? '굵게 ' : ''}${c.doubleUl ? '이중밑줄 ' : ''}${escapeHtml(c.badgeText || c.bgColor)}</span></td>
+          <td class="p-2"><button type="button" onclick="HR_RULES.customConditions.splice(${idx},1);renderHrCustomCondTable();" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function addHrPalletException() {
+      const carFilter = document.getElementById('hr-pe-car').value.trim().toUpperCase();
+      const keyword = document.getElementById('hr-pe-kw').value.trim().toUpperCase();
+      const noteText = document.getElementById('hr-pe-note').value.trim();
+      const capOverride = Math.max(0, parseInt(document.getElementById('hr-pe-cap').value || '0', 10));
+      if (!carFilter && !keyword && !noteText && !capOverride) return alert('차종, 키워드, 예외대수, 적입문구 중 하나 이상 입력해 주세요.');
+      HR_RULES.palletExceptions = HR_RULES.palletExceptions || [];
+      HR_RULES.palletExceptions.push({
+        id: 'PE_' + Date.now(),
+        lineKey: document.getElementById('hr-pe-line').value,
+        carFilter,
+        keyword,
+        splitMode: document.getElementById('hr-pe-split').value,
+        capOverride,
+        noteText,
+        enabled: true
+      });
+      ['hr-pe-car', 'hr-pe-kw', 'hr-pe-cap', 'hr-pe-note'].forEach(id => document.getElementById(id).value = '');
+      renderHrPalletExTable();
+    }
+
+    function renderHrPalletExTable() {
+      const tb = document.getElementById('hr-pallet-ex-tbody');
+      if (!tb) return;
+      const list = HR_RULES.palletExceptions || [];
+      if (list.length === 0) {
+        tb.innerHTML = '<tr><td colspan="7" class="p-4 text-slate-400 font-bold">등록된 파렛트/적입 예외가 없습니다.</td></tr>';
+        return;
+      }
+      const modeLbl = { split: '대수분할', keepWhole: '쪼개기금지', separatePallet: '전용파렛트' };
+      tb.innerHTML = list.map((x, idx) => `
+        <tr>
+          <td class="p-2 font-bold">${escapeHtml(x.lineKey)}</td>
+          <td class="p-2 font-mono">${escapeHtml(x.carFilter || '전체')}</td>
+          <td class="p-2 font-mono">${escapeHtml(x.keyword || '-')}</td>
+          <td class="p-2 font-bold text-teal-700">${modeLbl[x.splitMode] || x.splitMode}</td>
+          <td class="p-2 font-bold">${x.capOverride ? x.capOverride + '대' : '기본'}</td>
+          <td class="p-2">${escapeHtml(x.noteText || '-')}</td>
+          <td class="p-2"><button type="button" onclick="HR_RULES.palletExceptions.splice(${idx},1);renderHrPalletExTable();" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function addHrPartFilter() {
+      const car = document.getElementById('hr-pf-car').value.trim().toUpperCase();
+      const pattern = document.getElementById('hr-pf-pattern').value.trim().toUpperCase();
+      const extra = document.getElementById('hr-pf-extra').value.trim();
+      if (!pattern) return alert('품번 패턴을 입력해 주세요.');
+      HR_RULES.partFilters = HR_RULES.partFilters || [];
+      HR_RULES.partFilters.unshift({ car, pattern, out: '@@@', extra, memo: '사용자 추가' });
+      document.getElementById('hr-pf-car').value = '';
+      document.getElementById('hr-pf-pattern').value = '';
+      document.getElementById('hr-pf-extra').value = '';
+      renderHrPartFilterTable();
+    }
+
+    function renderHrPartFilterTable() {
+      const tb = document.getElementById('hr-part-filter-tbody');
+      if (!tb) return;
+      const q = String(document.getElementById('hr-pf-search')?.value || '').trim().toUpperCase();
+      const list = (HR_RULES.partFilters || []).map((f, idx) => ({ ...f, _idx: idx }))
+        .filter(f => !q || `${f.car} ${f.pattern} ${f.extra} ${f.memo}`.toUpperCase().includes(q));
+      tb.innerHTML = list.map(f => `
+        <tr>
+          <td class="p-1.5 font-bold">${escapeHtml(f.car)}</td>
+          <td class="p-1.5 font-mono text-left">${escapeHtml(f.pattern)}</td>
+          <td class="p-1.5 font-bold text-teal-700">${escapeHtml(f.extra || '-')}</td>
+          <td class="p-1.5 text-slate-500">${escapeHtml(f.memo || '-')}</td>
+          <td class="p-1.5"><button type="button" onclick="HR_RULES.partFilters.splice(${f._idx},1);renderHrPartFilterTable();" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function downloadHrRulesJson() {
+      const blob = new Blob([JSON.stringify(HR_RULES, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SEOYON_J001_HR_RULES_${TODAY_STR}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function uploadHrRulesJsonFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById('hr-json-editor').value = ev.target.result;
+        applyHrRulesJsonFromEditor();
+      };
+      reader.readAsText(file, 'utf-8');
+      input.value = '';
+    }
+
+    function applyHrRulesJsonFromEditor() {
+      try {
+        const parsed = JSON.parse(document.getElementById('hr-json-editor').value);
+        if (!parsed || !parsed.perLine) throw new Error('perLine 설정이 누락되었습니다.');
+        HR_RULES = mergeHrRulesWithDefaults(parsed);
+        syncHrRuleModalInputs();
+        renderHrCustomCondTable();
+        renderHrPalletExTable();
+        renderHrPartFilterTable();
+        alert('JSON 규칙이 검증되어 화면에 반영되었습니다. [저장 및 전체 반영]을 눌러 확정하세요.');
+      } catch (err) {
+        alert('JSON 문법 오류: ' + err.message);
+      }
+    }
+
+    function onHrJsToggleChange() {
+      HR_RULES.customJs = HR_RULES.customJs || { enabled: false, rowStyleFn: '' };
+      HR_RULES.customJs.enabled = document.getElementById('hr-js-enabled').checked;
+    }
+
+    function downloadHrCustomJs() {
+      const code = document.getElementById('hr-js-editor').value || '';
+      const blob = new Blob([code], { type: 'text/javascript;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SEOYON_J001_HR_CUSTOM_${TODAY_STR}.js`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function uploadHrCustomJsFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById('hr-js-editor').value = ev.target.result;
+        testHrCustomJs();
+      };
+      reader.readAsText(file, 'utf-8');
+      input.value = '';
+    }
+
+    function testHrCustomJs() {
+      const code = document.getElementById('hr-js-editor').value || '';
+      try {
+        const fn = new Function('row', 'ctx', 'style', code);
+        const sampleStyle = { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, noteSuffix: '' };
+        const sampleRow = { seq: 1, car: 'SX2', alc: 'B6CC', qty: 2, cumQty: 2, info: { seatCode: 'S3N', frtSpec: '고정', frtPart: '89700-BE400S3N' } };
+        fn(sampleRow, { lineName: '11라인', itemName: 'FRT H/R', lineKey: '11FRT', carChanged: false, carBlockIdx: 0, extraText: '고정' }, sampleStyle);
+        alert('JS 커스텀 함수 문법 및 샘플 실행 테스트를 통과했습니다.');
+        return true;
+      } catch (err) {
+        alert('JS 함수 오류 (실행 차단됨): ' + err.message);
+        return false;
+      }
+    }
+
+    function applyHrCustomJs() {
+      if (!testHrCustomJs()) return;
+      HR_RULES.customJs = {
+        enabled: document.getElementById('hr-js-enabled').checked,
+        rowStyleFn: document.getElementById('hr-js-editor').value || ''
+      };
+      alert('JS 커스텀 함수가 반영되었습니다. [저장 및 전체 반영]을 눌러 확정하세요.');
+    }
+
+    function renderHrRuleHistoryList() {
+      const el = document.getElementById('hr-rule-history-list');
+      if (!el) return;
+      if (!HR_RULES_HISTORY.length) {
+        el.innerHTML = '<div class="text-amber-700">저장된 백업 이력이 아직 없습니다.</div>';
+        return;
+      }
+      el.innerHTML = HR_RULES_HISTORY.map((h, idx) => `
+        <div class="flex items-center justify-between bg-white/80 px-2.5 py-1 rounded border border-amber-200">
+          <span><b>#${idx + 1}</b> ${escapeHtml(h.savedAt || '-')} · ${escapeHtml(h.savedBy || '-')}</span>
+          <button type="button" onclick="restoreHrRuleFromHistory(${idx})" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">이 버전 복원</button>
+        </div>
+      `).join('');
+    }
+
+    function restoreHrRuleFromHistory(idx) {
+      const h = HR_RULES_HISTORY[idx];
+      if (!h || !h.rules) return;
+      HR_RULES = mergeHrRulesWithDefaults(h.rules);
+      syncHrRuleModalInputs();
+      renderHrCustomCondTable();
+      renderHrPalletExTable();
+      renderHrPartFilterTable();
+      switchHrRuleTab('code');
+      alert(`${h.savedAt} 버전을 불러왔습니다. [저장 및 전체 반영]을 누르면 즉시 복구됩니다.`);
+    }
+
+    function rollbackLastHrRuleVersion() {
+      if (!HR_RULES_HISTORY.length) return alert('되돌릴 직전 백업 버전이 없습니다.');
+      restoreHrRuleFromHistory(0);
+    }
+
+    function resetHrRulesToDefault() {
+      if (!confirm('엑셀(메인207·제이산업 서식패턴) 기준 기본값으로 초기화하시겠습니까?')) return;
+      HR_RULES = createDefaultHrRules();
+      syncHrRuleModalInputs();
+      renderHrCustomCondTable();
+      renderHrPalletExTable();
+      renderHrPartFilterTable();
+      switchHrRuleTab('format');
+      alert('기본값으로 복원되었습니다. [저장 및 전체 반영]을 누르면 확정됩니다.');
+    }
+
+    async function saveHrRulesToCloudAndLocal() {
+      const u = getCurrentUser();
+      if (u.role !== 'ADMIN' && !hasPerm('canHrConfig')) return alert('권한이 없습니다.');
+      const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const snapshot = { savedAt: nowStr, savedBy: u.id || 'J001', rules: JSON.parse(JSON.stringify(HR_RULES)) };
+      try { localStorage.setItem(HR_RULE_STORAGE_KEY, JSON.stringify(HR_RULES)); } catch (_) {}
+      HR_RULES_HISTORY = [snapshot, ...HR_RULES_HISTORY].slice(0, 10);
+      renderHrRuleHistoryList();
+      if (window.fbRootRef) {
+        try {
+          await window.fbRootRef.child('hr_rules/J001/active').set(HR_RULES);
+          await window.fbRootRef.child('hr_rules/J001/history').set(HR_RULES_HISTORY);
+          addAuditLog('HR규칙 변경', `${u.id} 계정이 헤드레스트 규칙을 저장·반영함`);
+          const msgEl = document.getElementById('hr-rule-status-msg');
+          if (msgEl) msgEl.textContent = `Firebase 저장 완료 (${nowStr})`;
+          alert('헤드레스트 규칙이 Firebase와 현재 화면에 즉시 반영되었습니다.');
+          return;
+        } catch (err) {
+          alert('로컬 저장은 완료되었으나 Firebase 저장 중 오류가 발생했습니다: ' + (err.message || err));
+          return;
+        }
+      }
+      alert('오프라인/로컬 모드로 저장되었습니다.');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
