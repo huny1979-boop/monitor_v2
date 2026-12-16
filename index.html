@@ -1394,6 +1394,7 @@
                 <th class="px-3 py-3 font-extrabold whitespace-nowrap">아이디 / 성명</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap">구분</th>
                 <th class="px-3 py-3 font-extrabold whitespace-nowrap">관제 범위<br><span class="text-[10px] font-normal text-slate-500">표시 라인·품목</span></th>
+                <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap text-indigo-700">서열관제</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap">서열완료</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap">출하완료</th>
                 <th class="px-2 py-3 text-center font-extrabold whitespace-nowrap">완료취소</th>
@@ -2244,6 +2245,7 @@
     let alarmBeepTimer = null, alarmCountdownTimer = null, alarmAutoStopTimer = null, remainingSec = 60;
 
     const PERM_KEYS = [
+      { key: 'canSeqControl', label: '서열관제' },
       { key: 'canSeq', label: '서열완료' },
       { key: 'canShip', label: '출하완료' },
       { key: 'canUndo', label: '완료취소' },
@@ -2268,27 +2270,27 @@
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
       },
       {
         id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
         scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
       },
       {
         id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'HR' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
       },
       {
         id: 'MY01', name: '민유종합물류', role: 'USER', forceChange: false,
         scope: { lines: ['31라인', '32라인'], category: 'PAD' },
-        perms: { canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
       },
       {
         id: 'GUEST', name: 'GUEST', role: 'USER', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canExtUpload: false }
+        perms: { canSeqControl: true, canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canExtUpload: false }
       }
     ];
 
@@ -2628,7 +2630,35 @@
       return activeMin;
     }
 
+    function isUserScopeMatch(u, lineName, item) {
+      if (!u) return false;
+      const sc = u.scope || { lines: 'ALL', category: 'ALL' };
+      if (sc.lines !== 'ALL' && (!Array.isArray(sc.lines) || !sc.lines.includes(lineName))) return false;
+      if (sc.category === 'PAD' && item && item.type !== 'PAD') return false;
+      if (sc.category === 'HR' && item && item.type !== 'HR') return false;
+      return true;
+    }
+
+    function isSeqControlEnabledForItem(lineName, item) {
+      const cur = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+      if (cur && cur.role !== 'ADMIN' && cur.perms && cur.perms.canSeqControl === false) {
+        return false;
+      }
+      const matchedOwners = (typeof USERS !== 'undefined' && Array.isArray(USERS) ? USERS : []).filter(u =>
+        u && u.role !== 'ADMIN' && u.id !== 'GUEST' &&
+        u.scope && !(u.scope.lines === 'ALL' && u.scope.category === 'ALL') &&
+        isUserScopeMatch(u, lineName, item)
+      );
+      if (matchedOwners.length > 0) {
+        return matchedOwners.some(u => !u.perms || u.perms.canSeqControl !== false);
+      }
+      return true;
+    }
+
     function effectiveStatus(it, lineName, dateStr, slotId) {
+      if (!isSeqControlEnabledForItem(lineName, it)) {
+        return { code: 'SEQ_DISABLED', elapsed: 0, isHol: false };
+      }
       const cfg = LINE_CONFIGS.find(c => c.line === lineName);
       const isHol = !!(cfg && !cfg.active);
       const elapsed = calcActiveElapsedMinutes(it.deployIso, lineName);
@@ -2753,6 +2783,7 @@
     }
 
     function statusBadge(st, elapsed) {
+      if (st === 'SEQ_DISABLED') return { cls: 'bg-slate-100 border-slate-300 text-slate-500', tag: '관제미적용', tagCls: 'bg-slate-500 text-white' };
       if (st === 'DONE') return { cls: 'bg-emerald-50 border-emerald-300 text-emerald-900', tag: '출하완료', tagCls: 'bg-emerald-500 text-white' };
       if (st === 'SEQ_DONE') return { cls: 'bg-amber-50 border-amber-300 text-amber-900', tag: '서열완료', tagCls: 'bg-amber-400 text-slate-950' };
       if (st === 'WAIT') return { cls: 'bg-blue-50 border-blue-300 text-blue-900', tag: `진행 ${elapsed}분`, tagCls: 'bg-blue-600 text-white' };
@@ -2952,7 +2983,7 @@
         role: 'USER',
         forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canExtUpload: false }
+        perms: { canSeqControl: false, canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canHrConfig: false, canExtUpload: false }
       };
     }
 
@@ -3221,6 +3252,7 @@
     function normalizeUserListPerms(arr) {
       return (arr || []).map(u => {
         const perms = { ...(u.perms || {}) };
+        if (typeof perms.canSeqControl === 'undefined') perms.canSeqControl = true;
         if (typeof perms.canSeqProgram === 'undefined') perms.canSeqProgram = (u.role === 'ADMIN' || u.id === 'KR01');
         if (typeof perms.canLookupAlc === 'undefined') perms.canLookupAlc = (u.role === 'ADMIN');
         if (typeof perms.canDownloadAlc === 'undefined') perms.canDownloadAlc = (u.role === 'ADMIN');
@@ -3251,6 +3283,7 @@
       addAuditLog('권한 변경', `${USERS[uIdx].id}의 [${permKey}] 권한 ${isChecked ? '부여' : '해제'}`);
       saveUsersToFirebase();
       syncAuthUI();
+      renderSlots();
       renderMatrix();
     }
     function openAddUserModal() { document.getElementById('add-user-modal').classList.remove('hidden'); }
@@ -3262,7 +3295,7 @@
       const pw = document.getElementById('new-user-pw').value.trim();
       if (pw.length < 6) return alert('초기 비밀번호는 6자 이상이어야 합니다.');
       if (!id || USERS.some(u => u.id.toLowerCase() === id.toLowerCase())) return alert('이미 존재하는 아이디이거나 올바르지 않습니다.');
-      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canHrConfig: false, canExtUpload: false } });
+      USERS.push({ id, name, role: 'USER', forceChange: true, scope: { lines: 'ALL', category: 'ALL' }, perms: { canSeqControl: false, canSeq: false, canShip: false, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: false, canSeqProgram: false, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: false, canHrExcel: false, canHrConfig: false, canExtUpload: false } });
       addAuditLog('사용자 등록', `새 사용자 ${id} (${name}) 추가`);
       saveUsersToFirebase();
       closeAddUserModal();
@@ -3300,7 +3333,7 @@
       target.history.push(`${nowTimeStr()} v${target.ver-1}→v${target.ver} 상승으로 미완료 복귀 (이전: ${prev})`);
       addAuditLog('버전 변경', `${m[0].line} ${target.name} v${target.ver-1}→v${target.ver} 상승 (미완료 복귀)`);
       renderMatrix();
-      if (operationMode === 'OFFICIAL') triggerAlarmDemo('VERSION');
+      if (operationMode === 'OFFICIAL' && isSeqControlEnabledForItem(m[0].line, target)) triggerAlarmDemo('VERSION');
     }
 
     function getPrevPendingSlots() {
@@ -3500,6 +3533,7 @@
     function advanceItem(ev, rIdx, iIdx) {
       ev.stopPropagation();
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx], actor = getCurrentUser().name.split(' ')[0];
+      if (!isSeqControlEnabledForItem(row.line, it)) return;
       const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot).code;
       if (eff === 'WAIT' || eff === 'OVER_90') {
         if (!hasPerm('canSeq')) return alert('서열완료 처리 권한이 없습니다. (관리자에게 체크 권한 요청)');
@@ -3527,6 +3561,7 @@
     function undoItem(ev, rIdx, iIdx) {
       ev.stopPropagation();
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
+      if (!isSeqControlEnabledForItem(row.line, it)) return;
       it.history = it.history || [];
       if (it.status === 'DONE') {
         if (!hasPerm('canUndo')) return alert('출하완료 취소 권한이 없습니다.');
@@ -3582,14 +3617,16 @@
           const st = statusBadge(code, elapsed);
           if (code === 'NONE') st.tag = lineSlotState(row);
 
-          const pct = code === 'DONE' ? 100 : (code === 'NONE' ? 0 : Math.min(100, Math.round((elapsed / shipLimitMin) * 100)));
+          const pct = code === 'DONE' ? 100 : ((code === 'NONE' || code === 'SEQ_DISABLED') ? 0 : Math.min(100, Math.round((elapsed / shipLimitMin) * 100)));
           const barColor = code === 'DONE' ? 'bg-emerald-500'
             : (code === 'OVER_90' || code === 'OVER_150') ? 'bg-rose-600'
             : code === 'SEQ_DONE' ? 'bg-amber-400'
             : code === 'WAIT' ? 'bg-blue-500' : 'bg-slate-200';
 
           let actionBtn = '';
-          if (code === 'WAIT' || code === 'OVER_90') {
+          if (code === 'SEQ_DISABLED') {
+            actionBtn = `<div class="mt-1 py-1.5 px-1 text-center rounded-md bg-slate-200/90 text-slate-600 text-[10px] font-extrabold leading-tight">서열 및 출하 미적용 품목</div>`;
+          } else if (code === 'WAIT' || code === 'OVER_90') {
             actionBtn = canSeq
               ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm lg:text-[11px] font-extrabold shadow-sm active:scale-95 transition">서열완료</button>`
               : `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-slate-200 text-slate-400 text-sm lg:text-[11px] font-bold cursor-not-allowed">권한없음</button>`;
@@ -3621,11 +3658,12 @@
                   <span class="px-1 py-0.2 rounded text-[10px] font-bold shrink-0 ${st.tagCls}">${st.tag}</span>
                 </div>
                 <div class="mt-1 flex items-center justify-between gap-1 min-h-[24px]">
-                  <span class="shrink-0 font-mono-code leading-none ${it.ver > 1 ? 'text-[18px] xl:text-[20px] text-red-600 font-black' : 'text-[10px] text-slate-500 font-semibold'}">${it.ver > 0 ? 'v' + it.ver : '-'}</span>
+                  <span class="shrink-0 font-mono-code leading-none ${(code !== 'SEQ_DISABLED' && it.ver > 1) ? 'text-[18px] xl:text-[20px] text-red-600 font-black' : 'text-[10px] text-slate-500 font-semibold'}">${it.ver > 0 ? 'v' + it.ver : '-'}</span>
                   <div class="flex-1 flex justify-center min-w-0">
                     <span class="font-mono-code font-black leading-none whitespace-nowrap tracking-tight ${it.qty > 0
                       ? 'text-xs xl:text-[13px] px-1.5 py-0.5 rounded-md border shadow-2xs ' + (
-                          it.ver > 1 ? 'text-red-600 border-red-300 bg-red-50/90'
+                          code === 'SEQ_DISABLED' ? 'text-slate-600 border-slate-300 bg-white/90'
+                          : it.ver > 1 ? 'text-red-600 border-red-300 bg-red-50/90'
                           : (code === 'OVER_90' || code === 'OVER_150') ? 'text-rose-700 border-rose-300 bg-white/95'
                           : code === 'DONE' ? 'text-emerald-700 border-emerald-300 bg-white/95'
                           : code === 'SEQ_DONE' ? 'text-amber-800 border-amber-300 bg-white/95'
@@ -3711,7 +3749,7 @@
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><span class="text-emerald-800 block">출하 완료 (150분 기준)</span><strong class="font-mono-code">${it.inAt} (${it.inBy})</strong></div>
         </div>
 
-        <div class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">경과 시간 (비가동 00:10~06:45 · 식사 10:50~11:30/19:30~20:10 제외): <span class="text-slate-900 font-extrabold">${eff.elapsed}분</span></div>
+        ${eff.code === 'SEQ_DISABLED' ? '<div class="text-xs font-extrabold text-slate-700 bg-slate-200/80 px-3 py-2 rounded-xl border border-slate-300">서열 및 출하 미적용 품목 (서열관제 해제 · 각종 경보 미적용)</div>' : `<div class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">경과 시간 (비가동 00:10~06:45 · 식사 10:50~11:30/19:30~20:10 제외): <span class="text-slate-900 font-extrabold">${eff.elapsed}분</span></div>`}
         ${vcHtml}
         ${it.history && it.history.length ? `<div class="p-3 rounded-xl bg-slate-100 text-xs space-y-1"><div class="font-bold text-slate-700">변경·처리 이력</div>${it.history.map(h => `<div>• ${h}</div>`).join('')}</div>` : ''}
 
@@ -4274,6 +4312,7 @@
         const verList = [];
         rows.forEach(r => r.items.forEach(it => {
           if (!isItemInUserScope(r.line, it)) return;
+          if (!isSeqControlEnabledForItem(r.line, it)) return;
           if (it.ver > 1) verList.push({ line: r.line, name: it.name, orderNo: it.orderNo, ver: it.ver, status: it.status });
         }));
         document.getElementById('alert-modal-list').innerHTML = verList.length === 0
@@ -5746,6 +5785,7 @@
               try { localStorage.setItem('SEOYON_USERS_CONFIG', JSON.stringify(USERS)); } catch (_) {}
               syncAuthUI();
               renderUserPermTable();
+              renderSlots();
               renderMatrix();
             }
           }, onErr);
