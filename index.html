@@ -7824,27 +7824,30 @@
       if (isHrItem) {
         const hrMeta = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
         const colSpan = isRrCtr ? (hrMeta.showJp ? 9 : 8) : (hrMeta.showJp ? 8 : 7);
+        const wmColStyle = 'width:34%;background:transparent !important;border:none !important;padding:0 !important;';
         const tableHeadHtml = isRrCtr ? `
-            <tr style="background:#d3d3d3 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-              <th style="width:9%;background:#d3d3d3 !important;">순번</th>
-              <th style="width:12%;background:#d3d3d3 !important;">사양</th>
-              <th style="width:9%;background:#d3d3d3 !important;">수량</th>
-              <th style="width:9%;background:#d3d3d3 !important;">누계</th>
-              <th style="width:11%;background:#d3d3d3 !important;">차종</th>
-              <th style="width:16%;background:#d3d3d3 !important;">원단</th>
-              <th style="width:${hrMeta.showJp ? '13%' : '18%'};background:#d3d3d3 !important;">R-H/R</th>
-              <th style="width:${hrMeta.showJp ? '13%' : '16%'};background:#d3d3d3 !important;">SPLIT</th>
-              ${hrMeta.showJp ? '<th style="width:8%;background:#d3d3d3 !important;">일본</th>' : ''}
+            <tr>
+              <th style="width:${hrMeta.showJp ? '6%' : '6.5%'};background:#d3d3d3 !important;">순번</th>
+              <th style="width:${hrMeta.showJp ? '8%' : '8.5%'};background:#d3d3d3 !important;">사양</th>
+              <th style="width:${hrMeta.showJp ? '7.5%' : '8%'};background:#d3d3d3 !important;">수량</th>
+              <th style="width:${hrMeta.showJp ? '6.5%' : '7%'};background:#d3d3d3 !important;">누계</th>
+              <th style="width:${hrMeta.showJp ? '7%' : '7.5%'};background:#d3d3d3 !important;">차종</th>
+              <th style="width:${hrMeta.showJp ? '9%' : '9.5%'};background:#d3d3d3 !important;">원단</th>
+              <th style="width:${hrMeta.showJp ? '9%' : '10%'};background:#d3d3d3 !important;">R-H/R</th>
+              <th style="width:${hrMeta.showJp ? '8%' : '9%'};background:#d3d3d3 !important;">SPLIT</th>
+              ${hrMeta.showJp ? '<th style="width:5%;background:#d3d3d3 !important;">일본</th>' : ''}
+              <th style="${wmColStyle}"></th>
             </tr>` : `
-            <tr style="background:#d3d3d3 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-              <th style="width:10%;background:#d3d3d3 !important;">순번</th>
-              <th style="width:14%;background:#d3d3d3 !important;">사양</th>
-              <th style="width:10%;background:#d3d3d3 !important;">수량</th>
-              <th style="width:10%;background:#d3d3d3 !important;">누계</th>
-              <th style="width:12%;background:#d3d3d3 !important;">차종</th>
-              <th style="width:18%;background:#d3d3d3 !important;">원단</th>
-              <th style="width:${hrMeta.showJp ? '17%' : '26%'};background:#d3d3d3 !important;">F-H/R</th>
-              ${hrMeta.showJp ? '<th style="width:9%;background:#d3d3d3 !important;">일본</th>' : ''}
+            <tr>
+              <th style="width:7%;background:#d3d3d3 !important;">순번</th>
+              <th style="width:${hrMeta.showJp ? '9%' : '10%'};background:#d3d3d3 !important;">사양</th>
+              <th style="width:8%;background:#d3d3d3 !important;">수량</th>
+              <th style="width:7%;background:#d3d3d3 !important;">누계</th>
+              <th style="width:${hrMeta.showJp ? '8%' : '9%'};background:#d3d3d3 !important;">차종</th>
+              <th style="width:${hrMeta.showJp ? '10%' : '12%'};background:#d3d3d3 !important;">원단</th>
+              <th style="width:${hrMeta.showJp ? '11%' : '13%'};background:#d3d3d3 !important;">F-H/R</th>
+              ${hrMeta.showJp ? '<th style="width:6%;background:#d3d3d3 !important;">일본</th>' : ''}
+              <th style="${wmColStyle}"></th>
             </tr>`;
 
         // 전체 시각적 행 수 사전 계산 → A4 세로 1장 상하가 꽉 차도록 행 높이·글자 크기 자동 최적화
@@ -7855,13 +7858,19 @@
         const availBodyMm = 232; // A4(281mm) - 상단헤더(~28mm) - 표헤더(~8mm) - 하단Pages(~8mm) - 여유(5mm)
         const hrRowH = Math.min(11.5, Math.max(3.8, Number((availBodyMm / Math.max(1, totalVisualRows)).toFixed(2))));
         const hrDivH = Math.min(7.5, Math.max(4.4, Number((hrRowH * 0.92).toFixed(2))));
-        const hrFontPt = hrRowH >= 7.5 ? 10.5 : (hrRowH >= 6.0 ? 9.5 : (hrRowH >= 5.0 ? 8.8 : (hrRowH >= 4.2 ? 8.0 : 7.3)));
-        const hrDivFontPt = Math.max(7.5, Number((hrFontPt - 0.8).toFixed(1)));
+        const hrFontPt = hrRowH >= 7.5 ? 10 : (hrRowH >= 6.0 ? 9.2 : (hrRowH >= 5.0 ? 8.5 : (hrRowH >= 4.2 ? 7.8 : 7.0)));
+        const hrDivFontPt = Math.max(7.2, Number((hrFontPt - 0.8).toFixed(1)));
 
         let prevCar = null, carBlockIdx = 0;
         const allLoadNotes = [];
         const rowsHtml = plan.pallets.map((plt, pIdx) => {
           (plt.loadNotes || []).forEach(n => { if (n && !allLoadNotes.includes(n)) allLoadNotes.push(n); });
+          const pltFaceCnt = (plt.rows || []).filter((r, ri) => r.isFaceEnd && ri < plt.rows.length - 1).length;
+          const pltRowSpan = Math.max(1, (plt.rows || []).length + pltFaceCnt);
+          const pltWmText = `${slotHour}-${lNo}-${plt.palletNo}`;
+          const wmFontPt = pltRowSpan >= 4 ? 30 : (pltRowSpan >= 2 ? 26 : 20);
+          const pltWmCell = `<td rowspan="${pltRowSpan}" style="border:none !important;background:transparent !important;vertical-align:top;text-align:center;padding:${Math.max(1, Math.round(hrRowH * 0.35))}mm 1mm 0 2mm !important;"><div style="font-size:${wmFontPt}pt;font-weight:900 !important;color:#000000;letter-spacing:-0.02em;line-height:1.05;white-space:nowrap;">${pltWmText}</div></td>`;
+
           const pltHtml = (plt.rows || []).map((r, rIdx) => {
             const carChanged = prevCar !== null && prevCar !== r.car;
             if (carChanged) carBlockIdx += 1;
@@ -7871,15 +7880,16 @@
               : { cellBg: {}, cellBold: {}, cellUl: {}, carBorder: false, isJp: false, disp: {} };
             const d = st.disp || {};
             const cs = (k) => {
-              let s = `font-weight:700 !important;height:${hrRowH}mm;padding:0 1.3mm !important;line-height:1.1;vertical-align:middle;font-size:${hrFontPt}pt;`;
+              let s = `font-weight:700 !important;height:${hrRowH}mm;padding:0 0.8mm !important;line-height:1.1;vertical-align:middle;font-size:${hrFontPt}pt;white-space:nowrap;`;
               if (st.carBorder) s += 'border-top:2.5px solid #000 !important;';
               if (st.cellBg[k]) s += `background:${st.cellBg[k]} !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;`;
               if (st.cellUl[k]) s += 'text-decoration:underline double;text-underline-offset:2px;';
               return s;
             };
             const faceDiv = (r.isFaceEnd && rIdx < plt.rows.length - 1)
-              ? `<tr class="hr-face-divider"><td colspan="${colSpan}" style="background:#f1f5f9 !important;border-top:2px dashed #000 !important;border-bottom:2px dashed #000 !important;text-align:center;height:${hrDivH}mm;line-height:1.1;vertical-align:middle;font-size:${hrDivFontPt}pt;font-weight:700 !important;color:#0f172a;padding:0 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">▲ 앞면 마감 (${r.faceEndFrontQty || ''}대) ────────── ▼ 뒷면 시작</td></tr>`
+              ? `<tr class="hr-face-divider"><td colspan="${colSpan}" style="background:#f1f5f9 !important;border-top:2px dashed #000 !important;border-bottom:2px dashed #000 !important;text-align:center;height:${hrDivH}mm;line-height:1.1;vertical-align:middle;font-size:${hrDivFontPt}pt;font-weight:700 !important;color:#0f172a;padding:0 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">▲ 앞면 마감 (${r.faceEndFrontQty || ''}대) ────── ▼ 뒷면 시작</td></tr>`
               : '';
+            const wmTd = rIdx === 0 ? pltWmCell : '';
             if (isRrCtr) {
               return `
                 <tr>
@@ -7892,6 +7902,7 @@
                   <td style="${cs('spec')}">${d.rhr || ''}${st.noteSuffix || ''}</td>
                   <td style="${cs('split')}">${d.split || ''}</td>
                   ${hrMeta.showJp ? `<td style="${cs('jp')}">${st.isJp ? 'O' : ''}</td>` : ''}
+                  ${wmTd}
                 </tr>${faceDiv}`;
             }
             return `
@@ -7904,12 +7915,13 @@
                 <td style="${cs('fabric')}">${d.fabric !== undefined ? d.fabric : (r.info.seatCode || '-')}</td>
                 <td style="${cs('spec')}">${d.fhr || ''}${st.noteSuffix || ''}</td>
                 ${hrMeta.showJp ? `<td style="${cs('jp')}">${st.isJp ? 'O' : ''}</td>` : ''}
+                ${wmTd}
               </tr>${faceDiv}`;
           }).join('');
 
           const nextPlt = plan.pallets[pIdx + 1];
           const pltDiv = nextPlt
-            ? `<tr class="hr-pallet-divider"><td colspan="${colSpan}" style="background:#fef3c7 !important;border-top:2.5px solid #000 !important;border-bottom:2.5px solid #000 !important;text-align:center;height:${hrDivH}mm;line-height:1.1;vertical-align:middle;font-size:${hrDivFontPt}pt;font-weight:700 !important;color:#000000;padding:0 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">■ ${plt.palletNo}파렛트 마감 (${plt.qtySum}대 · 누계 ${plt.cumQtyEnd ?? plt.qtySum}대) ────────── ▶ ${nextPlt.palletNo}파렛트 시작${nextPlt.frontBackLabel ? ' (' + nextPlt.frontBackLabel + ')' : ''}</td></tr>`
+            ? `<tr class="hr-pallet-divider"><td colspan="${colSpan}" style="background:#fef3c7 !important;border-top:2.5px solid #000 !important;border-bottom:2.5px solid #000 !important;text-align:center;height:${hrDivH}mm;line-height:1.1;vertical-align:middle;font-size:${hrDivFontPt}pt;font-weight:700 !important;color:#000000;padding:0 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;">■ ${plt.palletNo}파렛트 마감 (${plt.qtySum}대) ────── ▶ ${nextPlt.palletNo}파렛트 시작</td><td style="border:none !important;border-top:1.5px dashed #94a3b8 !important;background:transparent !important;padding:0 !important;"></td></tr>`
             : '';
           return pltHtml + pltDiv;
         }).join('');
@@ -10107,11 +10119,11 @@
           const hrMetaPre = (typeof getHrLineStyleMeta === 'function') ? getHrLineStyleMeta(row.line, it.name) : { showJp: false };
           ws.columns = isRrCtr
             ? (hrMetaPre.showJp
-              ? [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 9 }, { width: 14 }, { width: 12 }, { width: 11 }, { width: 7 }]
-              : [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 9 }, { width: 14 }, { width: 13 }, { width: 12 }])
+              ? [{ width: 5.5 }, { width: 8 }, { width: 7 }, { width: 6 }, { width: 6.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8 }, { width: 5 }, { width: 28 }]
+              : [{ width: 6 }, { width: 8.5 }, { width: 7.5 }, { width: 6.5 }, { width: 7 }, { width: 9 }, { width: 9.5 }, { width: 8.5 }, { width: 28 }])
             : (hrMetaPre.showJp
-              ? [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 14 }, { width: 13 }, { width: 7 }]
-              : [{ width: 8 }, { width: 10 }, { width: 9 }, { width: 8 }, { width: 10 }, { width: 15 }, { width: 14 }]);
+              ? [{ width: 6 }, { width: 8.5 }, { width: 7.5 }, { width: 6.5 }, { width: 7.5 }, { width: 9 }, { width: 9.5 }, { width: 5.5 }, { width: 28 }]
+              : [{ width: 6.5 }, { width: 9 }, { width: 8 }, { width: 7 }, { width: 8 }, { width: 10 }, { width: 10.5 }, { width: 28 }]);
 
           // 제이산업 서열지 상단 박스 헤더 (A1:E6, 굵은 검정 테두리)
           const boxBorder = {
@@ -10157,8 +10169,9 @@
               bwipjs.toCanvas(cvs, { bcid: 'datamatrix', text: dmText, scale: 3, includetext: false });
               const dataUrl = cvs.toDataURL('image/png');
               const imgId = wb.addImage({ base64: dataUrl, extension: 'png' });
+              const wmColZero = (isRrCtr ? (hrMetaPre.showJp ? 9 : 8) : (hrMetaPre.showJp ? 8 : 7));
               ws.addImage(imgId, {
-                tl: { col: isRrCtr ? 7.1 : 6.1, row: 0.2 },
+                tl: { col: wmColZero + 0.25, row: 0.2 },
                 ext: { width: 64, height: 64 }
               });
             } catch (_) {}
@@ -10195,9 +10208,13 @@
             return acc + (p.rows || []).length + faceCnt + (idx < pallets.length - 1 ? 1 : 0);
           }, 0);
           const dynRowHeight = Math.min(28, Math.max(14, Math.floor(650 / Math.max(1, totalExVisualRows))));
+          const exSlotHour = String(item.slotStr || '00:00').split(':')[0].trim();
+          const exLineNo = getLineNumberForPallet(row.line);
+          const exWmCol = colKeys.length + 1;
           let prevCarEx = null, carBlockIdxEx = 0;
           let curExRow = 9;
           pallets.forEach((pItem, pIdx) => {
+            const pltStartExRow = curExRow;
             (pItem.rows || []).forEach((r, rIdx) => {
               const carChanged = prevCarEx !== null && prevCarEx !== r.car;
               if (carChanged) carBlockIdxEx += 1;
@@ -10252,6 +10269,17 @@
                 }
               }
             });
+
+            const pltEndExRow = curExRow - 1;
+            if (pltEndExRow >= pltStartExRow) {
+              if (pltEndExRow > pltStartExRow) {
+                ws.mergeCells(pltStartExRow, exWmCol, pltEndExRow, exWmCol);
+              }
+              const wmCell = ws.getCell(pltStartExRow, exWmCol);
+              wmCell.value = `${exSlotHour}-${exLineNo}-${pItem.palletNo}`;
+              wmCell.font = { name: 'Malgun Gothic', size: 26, bold: true, color: { argb: 'FF000000' } };
+              wmCell.alignment = { horizontal: 'center', vertical: 'top' };
+            }
 
             const nextPlt = pallets[pIdx + 1];
             if (nextPlt) {
