@@ -8603,8 +8603,8 @@
 
     function passSeqCurrentStep() {
       if (!currentSeqContext || seqMismatchLocked) return;
-      const { scanSteps, scannedMap } = currentSeqContext;
-      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      const target = getActiveScanTarget(currentSeqContext);
+      const nextStep = target ? target.step : null;
       const fb = getSeqScanFeedbackEl();
       if (!nextStep) {
         if (fb) {
@@ -8615,7 +8615,8 @@
       }
       const targetEl = document.getElementById('seq-pass-auth-target');
       if (targetEl) {
-        targetEl.textContent = `${nextStep.palletNo}번 파렛트 · 순번 ${nextStep.seqStr} · ${nextStep.alc} (${nextStep.side})`;
+        const prefix = target.isPrior ? `[${target.slotId} 연결] ` : '';
+        targetEl.textContent = `${prefix}${nextStep.palletNo}번 파렛트 · 순번 ${nextStep.seqStr} · ${nextStep.alc} (${nextStep.side})`;
       }
       const pinInp = document.getElementById('seq-pass-pin-input');
       const errEl = document.getElementById('seq-pass-pin-error');
@@ -8650,8 +8651,9 @@
     function executeSeqPassCurrentStep() {
       if (!currentSeqContext || seqMismatchLocked) return;
       getSeqAudioCtx();
-      const { row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
-      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      const { row, it, dateStr, slotStr } = currentSeqContext;
+      const target = getActiveScanTarget(currentSeqContext);
+      const nextStep = target ? target.step : null;
       const fb = getSeqScanFeedbackEl();
       if (!nextStep) {
         if (fb) {
@@ -8660,12 +8662,14 @@
         }
         return;
       }
+      const targetSlot = target.slotId || slotStr;
+      const targetScannedMap = target.scannedMap;
       const actor = getCurrentUser().name.split(' ')[0];
       const rec = {
         key: nextStep.key,
         palletNo: nextStep.palletNo,
         seqStr: nextStep.seqStr,
-        orderNo: nextStep.orderNo || it.orderNo || '-',
+        orderNo: nextStep.orderNo || target.orderNo || it.orderNo || '-',
         car: nextStep.car,
         alc: nextStep.alc,
         side: nextStep.side,
@@ -8676,17 +8680,23 @@
         scannedAt: nowFullStr(),
         scannedBy: actor
       };
-      scannedMap[nextStep.key] = rec;
+      targetScannedMap[nextStep.key] = rec;
       if (window.fbRootRef) {
-        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
+        window.fbRootRef.child(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
       }
       if (fb) {
-        fb.textContent = `통과처리 완료 (${nextStep.seqStr} ${nextStep.side})`;
+        fb.textContent = target.isPrior
+          ? `통과처리 완료 [${targetSlot} 연결] (${nextStep.seqStr} ${nextStep.side})`
+          : `통과처리 완료 (${nextStep.seqStr} ${nextStep.side})`;
         fb.className = 'text-xs font-black text-amber-600';
       }
       playScanDingDong();
       renderSeqScanModal();
-      completeSeqOrderIfAllDone(currentSeqContext);
+      if (target.isPrior) {
+        completePriorHrSlotIfAllDone(dateStr, targetSlot, row.line, it.name, target.scanSteps, targetScannedMap, actor);
+      } else {
+        completeSeqOrderIfAllDone(currentSeqContext);
+      }
       if (!seqCameraActive) {
         const inp = getSeqScanInputEl();
         if (inp) inp.focus();
@@ -9097,6 +9107,73 @@
       `;
     }
 
+    function getActiveScanTarget(ctx) {
+      if (!ctx) return null;
+      const { it, slotStr, scanSteps, scannedMap } = ctx;
+      const isHrLinked = it && it.type === 'HR' && hrScanViewMode === 'linked';
+      if (isHrLinked) {
+        const cacheKey = getHrLinkedCacheKey(ctx);
+        const priorSlots = (hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === cacheKey && Array.isArray(hrLinkedSlotsCache.priorSlots))
+          ? hrLinkedSlotsCache.priorSlots
+          : [];
+        for (const ps of priorSlots) {
+          const nextPrior = (ps.scanSteps || []).find(st => !(ps.scannedMap && ps.scannedMap[st.key]));
+          if (nextPrior) {
+            return {
+              isPrior: true,
+              slotId: ps.slotId,
+              slotLabel: ps.slotLabel || ps.slotId,
+              orderNo: ps.orderNo || '-',
+              step: nextPrior,
+              scanSteps: ps.scanSteps,
+              scannedMap: ps.scannedMap
+            };
+          }
+        }
+      }
+      const nextCur = (scanSteps || []).find(st => !(scannedMap && scannedMap[st.key])) || null;
+      if (!nextCur) return null;
+      return {
+        isPrior: false,
+        slotId: slotStr,
+        slotLabel: slotStr,
+        orderNo: (it && it.orderNo) || '-',
+        step: nextCur,
+        scanSteps,
+        scannedMap
+      };
+    }
+
+    function completePriorHrSlotIfAllDone(dateStr, targetSlot, lineName, itemName, targetScanSteps, targetScannedMap, actor) {
+      const remaining = (targetScanSteps || []).filter(st => !(targetScannedMap && targetScannedMap[st.key]));
+      if (remaining.length > 0) return false;
+      try {
+        const dayObj = (typeof HISTORY_DATA !== 'undefined' && HISTORY_DATA) ? HISTORY_DATA[dateStr] : null;
+        const rows = dayObj ? dayObj[targetSlot] : null;
+        const matchedRow = Array.isArray(rows) ? rows.find(r => r.line === lineName) : null;
+        const matchedIt = matchedRow && Array.isArray(matchedRow.items) ? matchedRow.items.find(x => x.name === itemName) : null;
+        if (matchedIt) {
+          const eff = effectiveStatus(matchedIt, lineName, dateStr, targetSlot).code;
+          if (eff === 'WAIT' || eff === 'OVER_90') {
+            matchedIt.status = 'SEQ_DONE';
+            matchedIt.seqAt = nowTimeStr();
+            matchedIt.seqBy = actor;
+            matchedIt.history = matchedIt.history || [];
+            matchedIt.history.push(`${matchedIt.seqAt} 연결스캔 자동 서열완료 (${actor})`);
+            addAuditLog('서열완료', `${lineName} ${itemName} (${targetSlot}) 연결스캔 완료로 자동 서열완료`);
+            if (typeof window.pushStage2StatusToFirebase === 'function') {
+              window.pushStage2StatusToFirebase(dateStr, targetSlot, lineName, itemName, {
+                status: matchedIt.status, seqAt: matchedIt.seqAt, seqBy: matchedIt.seqBy, inAt: matchedIt.inAt, inBy: matchedIt.inBy, history: matchedIt.history
+              });
+            }
+            renderSlots();
+            renderMatrix();
+          }
+        }
+      } catch (_) {}
+      return true;
+    }
+
     function renderHrGridScanModal(shouldAutoScroll = false) {
       if (!currentSeqContext) return;
       syncHrScanModeButtons();
@@ -9104,15 +9181,18 @@
       const doneSteps = scanSteps.filter(st => !!scannedMap[st.key]);
       const nextStep = scanSteps.find(st => !scannedMap[st.key]) || null;
       const nextIdx = nextStep ? scanSteps.indexOf(nextStep) : Math.max(0, scanSteps.length - 1);
+      const activeTarget = getActiveScanTarget(currentSeqContext);
 
       const cfg = getHrLayoutConfig(row.line, it.name);
 
       document.getElementById('hr-scan-line').textContent = row.line || '-';
-      document.getElementById('hr-scan-plt').textContent = nextStep ? String(nextStep.palletNo) : '완료';
+      document.getElementById('hr-scan-plt').textContent = activeTarget
+        ? (activeTarget.isPrior ? `${activeTarget.step.palletNo} (${activeTarget.slotId})` : String(activeTarget.step.palletNo))
+        : '완료';
       document.getElementById('hr-scan-item').textContent = `H/REST ${String(it.name || '').replace(' H/R', '')}`;
 
       const passBtn = document.getElementById('hr-scan-pass-btn');
-      if (passBtn) passBtn.disabled = !nextStep || seqMismatchLocked;
+      if (passBtn) passBtn.disabled = !activeTarget || seqMismatchLocked;
 
       const netDot = document.getElementById('hr-net-dot');
       const netText = document.getElementById('hr-net-text');
@@ -9177,13 +9257,16 @@
           const secDone = sec.scanSteps.filter(st => !!sec.scannedMap[st.key]).length;
           const secTotal = sec.scanSteps.length;
           const isAllDone = secTotal > 0 && secDone >= secTotal;
-          const hdrCls = sec.isCurrent
+          const isActiveSec = !!(activeTarget && activeTarget.slotId === sec.slotId);
+          const hdrCls = isActiveSec
             ? 'bg-[#1d4e9e] text-white border-2 border-amber-400 shadow'
-            : 'bg-slate-700 text-white border border-slate-600';
-          const badgeCls = sec.isCurrent
+            : (sec.isCurrent ? 'bg-slate-800 text-white border border-slate-600' : 'bg-slate-700 text-white border border-slate-600');
+          const badgeCls = isActiveSec
             ? 'bg-amber-400 text-slate-950'
-            : (isAllDone ? 'bg-emerald-400 text-slate-950' : 'bg-slate-500 text-white');
-          const badgeTxt = sec.isCurrent ? '현재 오더' : (isAllDone ? '누적 완료' : '누적 진행');
+            : (isAllDone ? 'bg-emerald-400 text-slate-950' : (sec.isCurrent ? 'bg-sky-300 text-slate-950' : 'bg-amber-200 text-slate-950'));
+          const badgeTxt = isActiveSec
+            ? (sec.isCurrent ? '현재 오더 스캔중' : '이전 미스캔 연결중')
+            : (sec.isCurrent ? '현재 오더 (대기)' : (isAllDone ? '누적 완료' : '이전 미스캔 대기'));
 
           const { perPage, grid } = buildHrGridSlots(cfg);
           const secPages = Math.max(1, Math.ceil(sec.scanSteps.length / perPage));
@@ -9211,7 +9294,7 @@
                   continue;
                 }
                 const rec = sec.scannedMap[st.key];
-                const isNext = sec.isCurrent && nextStep && nextStep.key === st.key;
+                const isNext = !!(activeTarget && activeTarget.slotId === sec.slotId && activeTarget.step.key === st.key);
                 pageCells.push(buildHrScanCardHtml(st, rec, isNext, true));
               }
             }
@@ -9244,7 +9327,7 @@
 
         gridEl.innerHTML = secHtml.join('');
 
-        if (shouldAutoScroll || nextStep) {
+        if (shouldAutoScroll || activeTarget) {
           requestAnimationFrame(() => {
             const activeEl = document.getElementById('hr-active-scan-cell');
             if (activeEl && typeof activeEl.scrollIntoView === 'function') {
@@ -9435,12 +9518,16 @@
       if (!seqCameraActive) inp.focus();
 
       const { rIdx, iIdx, row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
-      const nextStep = scanSteps.find(st => !scannedMap[st.key]);
+      const target = getActiveScanTarget(currentSeqContext);
+      const nextStep = target ? target.step : null;
       if (!nextStep) {
         fb.textContent = '이미 모든 스캔이 완료되었습니다.';
         fb.className = 'text-xs font-black text-emerald-600';
         return;
       }
+      const targetSlot = target.slotId || slotStr;
+      const targetScannedMap = target.scannedMap;
+      const targetScanSteps = target.scanSteps;
 
       const isHrItem = it.type === 'HR';
       const use2dRule = !isHrItem || !!nextStep.use2dRule;
@@ -9478,7 +9565,7 @@
         key: nextStep.key,
         palletNo: nextStep.palletNo,
         seqStr: nextStep.seqStr,
-        orderNo: nextStep.orderNo || it.orderNo || '-',
+        orderNo: nextStep.orderNo || target.orderNo || it.orderNo || '-',
         car: nextStep.car,
         alc: nextStep.alc,
         side: nextStep.side,
@@ -9488,37 +9575,46 @@
         scannedAt: nowFullStr(),
         scannedBy: actor
       };
-      scannedMap[nextStep.key] = rec;
+      targetScannedMap[nextStep.key] = rec;
 
       if (window.fbRootRef) {
-        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
+        window.fbRootRef.child(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
       }
 
-      fb.textContent = `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`;
+      fb.textContent = target.isPrior
+        ? `정상 일치 [${targetSlot} 연결] (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`
+        : `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`;
       fb.className = 'text-xs font-black text-emerald-600';
       playScanDingDong();
       renderSeqScanModal();
 
       // 전체 스캔 완료 시 자동 서열완료 처리
-      const remaining = scanSteps.filter(st => !scannedMap[st.key]);
-      if (remaining.length === 0) {
-        const eff = effectiveStatus(it, row.line, dateStr, slotStr).code;
-        if (eff === 'WAIT' || eff === 'OVER_90') {
-          it.status = 'SEQ_DONE';
-          it.seqAt = nowTimeStr();
-          it.seqBy = actor;
-          it.history = it.history || [];
-          it.history.push(`${it.seqAt} 2D 스캔 자동 서열완료 (${actor})`);
-          addAuditLog('서열완료', `${row.line} ${it.name} (${it.qty} EA) 2D 스캔 완료로 자동 서열완료`);
-          if (typeof window.pushStage2StatusToFirebase === 'function') {
-            window.pushStage2StatusToFirebase(dateStr, slotStr, row.line, it.name, {
-              status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history
-            });
-          }
-          renderSlots();
-          renderMatrix();
+      if (target.isPrior) {
+        const priorDone = completePriorHrSlotIfAllDone(dateStr, targetSlot, row.line, it.name, targetScanSteps, targetScannedMap, actor);
+        if (priorDone) {
+          fb.textContent = `[${targetSlot}] 앞전 오더 스캔 완료! 다음 오더로 이어서 스캔하세요.`;
         }
-        fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
+      } else {
+        const remaining = scanSteps.filter(st => !scannedMap[st.key]);
+        if (remaining.length === 0) {
+          const eff = effectiveStatus(it, row.line, dateStr, slotStr).code;
+          if (eff === 'WAIT' || eff === 'OVER_90') {
+            it.status = 'SEQ_DONE';
+            it.seqAt = nowTimeStr();
+            it.seqBy = actor;
+            it.history = it.history || [];
+            it.history.push(`${it.seqAt} 2D 스캔 자동 서열완료 (${actor})`);
+            addAuditLog('서열완료', `${row.line} ${it.name} (${it.qty} EA) 2D 스캔 완료로 자동 서열완료`);
+            if (typeof window.pushStage2StatusToFirebase === 'function') {
+              window.pushStage2StatusToFirebase(dateStr, slotStr, row.line, it.name, {
+                status: it.status, seqAt: it.seqAt, seqBy: it.seqBy, inAt: it.inAt, inBy: it.inBy, history: it.history
+              });
+            }
+            renderSlots();
+            renderMatrix();
+          }
+          fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
+        }
       }
     }
 
