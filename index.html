@@ -179,6 +179,119 @@
       .seq-sheet-hr.seq-dense-xl .seq-sheet-table th, .seq-sheet-hr.seq-dense-xl .seq-sheet-table td { padding: 0.3mm 1.0mm; }
       .hr-box-hdr { border-collapse: collapse; border: 2px solid #000000; font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
       .hr-box-hdr td { border: 1.5px solid #000000; text-align: center; vertical-align: middle; color: #000000; }
+      /* 31/32라인 FRT H/R 서열작업표 전용 A4 세로 양식 */
+      .hr-ws-page {
+        position: relative;
+        width: 100%;
+        height: 274mm;
+        box-sizing: border-box;
+        page-break-after: always;
+        break-after: page;
+        display: flex;
+        flex-direction: column;
+        font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+        color: #000000;
+        background: #ffffff;
+        border: 1.8px solid #000000;
+        overflow: hidden;
+      }
+      .hr-ws-page:last-child { page-break-after: auto; break-after: auto; }
+      .hr-ws-hdr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      .hr-ws-hdr-table th, .hr-ws-hdr-table td {
+        border: 1.2px solid #000000;
+        text-align: center;
+        vertical-align: middle;
+        color: #000000;
+        font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+        background: #ffffff;
+      }
+      .hr-ws-body-wrap {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .hr-ws-vlines {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .hr-ws-vlines > div {
+        height: 100%;
+        box-sizing: border-box;
+        border-right: 1.2px solid #000000;
+      }
+      .hr-ws-vlines > div:last-child { border-right: none; }
+      .hr-ws-watermark {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 2;
+        padding-top: 12mm;
+      }
+      .hr-ws-wm-num {
+        font-size: 132pt;
+        font-weight: 700;
+        line-height: 1;
+        color: rgba(100, 116, 139, 0.45);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .hr-ws-wm-line {
+        font-size: 76pt;
+        font-weight: 800;
+        line-height: 1.08;
+        letter-spacing: 0.04em;
+        color: rgba(100, 116, 139, 0.45);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .hr-ws-data-table {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      .hr-ws-data-table td {
+        text-align: center;
+        vertical-align: middle;
+        font-size: 10.5pt;
+        font-weight: 800;
+        color: #000000;
+        padding: 1.35mm 0.8mm;
+        line-height: 1.15;
+        background: transparent !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hr-ws-slot-sep td { border-top: 1.4px solid #000000 !important; }
+      .hr-ws-footer-table {
+        position: relative;
+        z-index: 3;
+        margin-top: auto;
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      .hr-ws-footer-table td {
+        text-align: center;
+        vertical-align: bottom;
+        padding: 0 0.5mm 1.5mm 0.5mm;
+        font-size: 16pt;
+        font-weight: 900;
+        color: #000000;
+        background: transparent !important;
+        white-space: nowrap;
+      }
     }
   </style>
   <style id="seq-page-size-style">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -612,6 +725,17 @@
               연결 오더
             </button>
           </div>
+        </div>
+        <div id="hr-work-sheet-btn-wrap" class="hidden flex items-center justify-center gap-1.5">
+          <button id="hr-work-sheet-print-btn" type="button" onclick="printHrWorkSheetManual()"
+            class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:scale-95 text-slate-950 text-xs sm:text-sm font-black shadow-md border border-emerald-200 transition flex items-center gap-1.5">
+            <span>서열작업표 출력</span>
+            <span id="hr-work-sheet-badge" class="px-1.5 py-0.5 rounded-md bg-slate-950/85 text-emerald-300 text-[11px] font-mono-code">0/36</span>
+          </button>
+          <button id="hr-work-sheet-reprint-btn" type="button" onclick="reprintLastHrWorkSheet()" disabled
+            class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black border border-white/35 transition">
+            재출력
+          </button>
         </div>
         <div class="text-right font-mono-code text-[11px] font-bold leading-tight text-sky-100">
           <div id="hr-scan-clock-date">2026-12-14</div>
@@ -7409,6 +7533,13 @@
         orderedRows.forEach(pr => {
           const m = pr.master || {};
           const info = pr.info || {};
+          const rowStyleMeta = (typeof evaluateHrRowStyle === 'function')
+            ? evaluateHrRowStyle(lineName, itemName, pr, false, 0)
+            : { disp: {} };
+          const stepFabric = (rowStyleMeta.disp && rowStyleMeta.disp.fabric !== undefined)
+            ? rowStyleMeta.disp.fabric
+            : (info.seatCode || '');
+          const stepFhr = (rowStyleMeta.disp && rowStyleMeta.disp.fhr) || '';
           if (hrScanCfg.skipFixedAutoPass && (typeof isHrRowFixedSpec === 'function') && isHrRowFixedSpec(pr, itemName)) {
             return;
           }
@@ -7472,6 +7603,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'LH',
+                  fabric: stepFabric, fhr: stepFhr,
                   specName: rawSpec || '-',
                   expectedPart: `${parts[0]} -> ${lhCode}`,
                   expectedMain: lhCode, use2dRule: is22Lx32d
@@ -7480,6 +7612,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RH',
+                  fabric: stepFabric, fhr: stepFhr,
                   specName: rawSpec || '-',
                   expectedPart: `${parts[1]} -> ${rhCode}`,
                   expectedMain: rhCode, use2dRule: is22Lx32d
@@ -7491,6 +7624,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_1`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1EA)`,
+                    fabric: stepFabric, fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -7500,6 +7634,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_1`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1/2)`,
+                    fabric: stepFabric, fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -7508,6 +7643,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_2`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (2/2)`,
+                    fabric: stepFabric, fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -8490,6 +8626,9 @@
       if (isHrScanMode()) {
         document.getElementById('seq-scan-modal').classList.add('hidden');
         document.getElementById('hr-scan-modal').classList.remove('hidden');
+        if (typeof initHrWorkSheetStateForContext === 'function') {
+          initHrWorkSheetStateForContext(currentSeqContext);
+        }
       } else {
         const hrM = document.getElementById('hr-scan-modal');
         if (hrM) hrM.classList.add('hidden');
@@ -8708,6 +8847,9 @@
         completePriorHrSlotIfAllDone(dateStr, targetSlot, row.line, it.name, target.scanSteps, targetScannedMap, actor);
       } else {
         completeSeqOrderIfAllDone(currentSeqContext);
+      }
+      if (typeof executeHrWorkSheetPrint === 'function' && is3132FrtHrContext(currentSeqContext)) {
+        executeHrWorkSheetPrint(currentSeqContext, true);
       }
       if (!seqCameraActive) {
         const inp = getSeqScanInputEl();
@@ -9119,6 +9261,378 @@
       `;
     }
 
+    // =========================================================================
+    // [31/32라인 FRT H/R 서열작업표 출력 · 36대 자동출력 · 당일 1번 시작 · 재출력]
+    // =========================================================================
+    const HR_WS_AUTO_QTY = 36;
+    const hrWorkSheetStateMap = {};
+
+    function is3132FrtHrContext(ctx) {
+      if (!ctx || !ctx.row || !ctx.it) return false;
+      const l = String(ctx.row.line || '').trim();
+      const is3132 = (l === '31라인' || l === '32라인');
+      const isFrtHr = ctx.it.type === 'HR' && String(ctx.it.name || '').toUpperCase().includes('FRT');
+      return is3132 && isFrtHr;
+    }
+
+    function getHrWsStateKey(dateStr, lineName) {
+      return `${dateStr || TODAY_STR}|${String(lineName || '').trim()}`;
+    }
+
+    function getHrWsLocalKey(dateStr, lineName) {
+      return `SEOYON_HR_WS_PRINT_${dateStr || TODAY_STR}_${String(lineName || '').trim()}`;
+    }
+
+    function getDefaultHrWsState() {
+      return { lastPrintNo: 0, printedUnitKeys: {}, lastBatch: [] };
+    }
+
+    async function loadHrWorkSheetPrintState(dateStr, lineName) {
+      const k = getHrWsStateKey(dateStr, lineName);
+      let state = getDefaultHrWsState();
+      try {
+        const raw = localStorage.getItem(getHrWsLocalKey(dateStr, lineName));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = {
+              lastPrintNo: Number(parsed.lastPrintNo || 0),
+              printedUnitKeys: (parsed.printedUnitKeys && typeof parsed.printedUnitKeys === 'object') ? parsed.printedUnitKeys : {},
+              lastBatch: Array.isArray(parsed.lastBatch) ? parsed.lastBatch : []
+            };
+          }
+        }
+      } catch (_) {}
+      if (window.fbRootRef && dateStr && lineName) {
+        try {
+          const snap = await window.fbRootRef.child(`hr_work_sheet_prints/${dateStr}/${safeFbKey(lineName)}`).once('value');
+          if (snap.exists()) {
+            const val = snap.val() || {};
+            state = {
+              lastPrintNo: Number(val.lastPrintNo || 0),
+              printedUnitKeys: (val.printedUnitKeys && typeof val.printedUnitKeys === 'object') ? val.printedUnitKeys : {},
+              lastBatch: Array.isArray(val.lastBatch) ? val.lastBatch : []
+            };
+            try { localStorage.setItem(getHrWsLocalKey(dateStr, lineName), JSON.stringify(state)); } catch (_) {}
+          }
+        } catch (_) {}
+      }
+      hrWorkSheetStateMap[k] = state;
+      return state;
+    }
+
+    function saveHrWorkSheetPrintState(dateStr, lineName, state) {
+      const k = getHrWsStateKey(dateStr, lineName);
+      hrWorkSheetStateMap[k] = state;
+      try { localStorage.setItem(getHrWsLocalKey(dateStr, lineName), JSON.stringify(state)); } catch (_) {}
+      if (window.fbRootRef && dateStr && lineName) {
+        window.fbRootRef.child(`hr_work_sheet_prints/${dateStr}/${safeFbKey(lineName)}`).set(state).catch(() => {});
+      }
+    }
+
+    async function initHrWorkSheetStateForContext(ctx) {
+      const wrap = document.getElementById('hr-work-sheet-btn-wrap');
+      if (!is3132FrtHrContext(ctx)) {
+        if (wrap) wrap.classList.add('hidden');
+        return;
+      }
+      if (wrap) wrap.classList.remove('hidden');
+      await loadHrWorkSheetPrintState(ctx.dateStr, ctx.row.line);
+      const cacheKey = getHrLinkedCacheKey(ctx);
+      if (!hrLinkedSlotsCache || hrLinkedSlotsCache.cacheKey !== cacheKey) {
+        try { await loadHrLinkedDayData(ctx); } catch (_) {}
+      }
+      syncHrWorkSheetButtons(ctx);
+    }
+
+    function collectUnprintedHrWorkSheetUnits(ctx) {
+      if (!is3132FrtHrContext(ctx)) return [];
+      const { dateStr, slotStr, row, scanSteps, scannedMap } = ctx;
+      const stKey = getHrWsStateKey(dateStr, row.line);
+      const wsState = hrWorkSheetStateMap[stKey] || getDefaultHrWsState();
+      const printedMap = wsState.printedUnitKeys || {};
+
+      const cacheKey = getHrLinkedCacheKey(ctx);
+      const priorSlots = (hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === cacheKey && Array.isArray(hrLinkedSlotsCache.priorSlots))
+        ? hrLinkedSlotsCache.priorSlots
+        : [];
+      const sections = [
+        ...priorSlots.map(ps => ({ slotId: ps.slotId, scanSteps: ps.scanSteps || [], scannedMap: ps.scannedMap || {} })),
+        { slotId: slotStr, scanSteps: scanSteps || [], scannedMap: scannedMap || {} }
+      ];
+
+      const unprintedUnits = [];
+      sections.forEach(sec => {
+        const unitOrder = [];
+        const unitGroups = new Map();
+        sec.scanSteps.forEach(st => {
+          const uKey = `${sec.slotId}|P${st.palletNo}_S${st.seqStr}_U${st.unitIdx}`;
+          let g = unitGroups.get(uKey);
+          if (!g) {
+            g = {
+              unitUid: uKey,
+              slotId: sec.slotId,
+              seqStr: st.seqStr,
+              seqNum: Number(st.seqStr) || st.seqStr,
+              alc: st.alc || '',
+              car: st.car || '',
+              fabric: st.fabric || '',
+              fhr: st.fhr || '',
+              stepKeys: []
+            };
+            unitGroups.set(uKey, g);
+            unitOrder.push(g);
+          }
+          g.stepKeys.push(st.key);
+        });
+        unitOrder.forEach(u => {
+          if (printedMap[u.unitUid]) return;
+          const allDone = u.stepKeys.length > 0 && u.stepKeys.every(sk => !!sec.scannedMap[sk]);
+          if (allDone) unprintedUnits.push(u);
+        });
+      });
+      return unprintedUnits;
+    }
+
+    function groupUnitsIntoWorkSheetRows(units) {
+      const rows = [];
+      (units || []).forEach(u => {
+        const last = rows[rows.length - 1];
+        if (last &&
+            last.slotId === u.slotId &&
+            String(last.seqNum) === String(u.seqNum) &&
+            last.alc === u.alc &&
+            last.car === u.car &&
+            last.fabric === u.fabric &&
+            last.fhr === u.fhr) {
+          last.qty += 1;
+        } else {
+          rows.push({
+            slotId: u.slotId,
+            seqNum: u.seqNum,
+            alc: u.alc,
+            car: u.car,
+            qty: 1,
+            fabric: u.fabric,
+            fhr: u.fhr
+          });
+        }
+      });
+      return rows;
+    }
+
+    function syncHrWorkSheetButtons(ctx) {
+      const wrap = document.getElementById('hr-work-sheet-btn-wrap');
+      if (!wrap) return;
+      if (!is3132FrtHrContext(ctx)) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      const unprinted = collectUnprintedHrWorkSheetUnits(ctx);
+      const badge = document.getElementById('hr-work-sheet-badge');
+      if (badge) badge.textContent = `${unprinted.length}/${HR_WS_AUTO_QTY}`;
+      const stKey = getHrWsStateKey(ctx.dateStr, ctx.row.line);
+      const wsState = hrWorkSheetStateMap[stKey] || getDefaultHrWsState();
+      const reprintBtn = document.getElementById('hr-work-sheet-reprint-btn');
+      if (reprintBtn) {
+        reprintBtn.disabled = !(Array.isArray(wsState.lastBatch) && wsState.lastBatch.length > 0);
+      }
+    }
+
+    function buildHrWorkSheetPagesHtml(sheets) {
+      const colWidths = ['11%', '12%', '13%', '11%', '11%', '13%', '14%', '15%'];
+      const colGroupHtml = `<colgroup>${colWidths.map(w => `<col style="width:${w};">`).join('')}</colgroup>`;
+      const vLinesHtml = `<div class="hr-ws-vlines">${colWidths.map(w => `<div style="width:${w};"></div>`).join('')}</div>`;
+      return (sheets || []).map(sh => {
+        let prevSlot = null;
+        const rowsHtml = (sh.rows || []).map(r => {
+          const slotChanged = prevSlot !== null && prevSlot !== r.slotId;
+          const showSlot = (prevSlot === null || slotChanged) ? escapeHtml(r.slotId) : '';
+          prevSlot = r.slotId;
+          return `
+            <tr class="${slotChanged ? 'hr-ws-slot-sep' : ''}">
+              <td>${showSlot}</td>
+              <td>${escapeHtml(r.seqNum)}</td>
+              <td>${escapeHtml(r.alc)}</td>
+              <td>${escapeHtml(r.car)}</td>
+              <td>${escapeHtml(r.qty)}</td>
+              <td>${escapeHtml(r.fabric || '')}</td>
+              <td>${escapeHtml(r.fhr || '')}</td>
+              <td></td>
+            </tr>`;
+        }).join('');
+        return `
+          <div class="hr-ws-page">
+            <table class="hr-ws-hdr-table">
+              ${colGroupHtml}
+              <tr style="height:14mm;">
+                <td colspan="2" style="font-size:15pt;font-weight:900;">H/REST FRT</td>
+                <td colspan="3" style="font-size:21pt;font-weight:900;letter-spacing:0.32em;">서 열 작 업 표</td>
+                <td colspan="3"></td>
+              </tr>
+              <tr style="height:10mm;">
+                <td style="font-size:11.5pt;font-weight:800;">납품라인</td>
+                <td colspan="3" style="font-size:13pt;font-weight:900;">${escapeHtml(sh.lineName)}</td>
+                <td style="font-size:11.5pt;font-weight:800;">납품일자</td>
+                <td colspan="3" style="font-size:13pt;font-weight:900;">${escapeHtml(sh.dateStr)}</td>
+              </tr>
+              <tr style="height:10.5mm;">
+                <th style="font-size:11pt;font-weight:900;">서열시각</th>
+                <th style="font-size:11pt;font-weight:900;">서열순번</th>
+                <th style="font-size:11pt;font-weight:900;">ALC</th>
+                <th style="font-size:11pt;font-weight:900;">차종</th>
+                <th style="font-size:11pt;font-weight:900;">수량</th>
+                <th style="font-size:11pt;font-weight:900;">원단</th>
+                <th style="font-size:11pt;font-weight:900;">F-H/R</th>
+                <th></th>
+              </tr>
+            </table>
+            <div class="hr-ws-body-wrap">
+              ${vLinesHtml}
+              <div class="hr-ws-watermark">
+                <div class="hr-ws-wm-num">${escapeHtml(sh.sheetNo)}</div>
+                <div class="hr-ws-wm-line">${escapeHtml(sh.lineName)}</div>
+              </div>
+              <table class="hr-ws-data-table">
+                ${colGroupHtml}
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              <table class="hr-ws-footer-table">
+                ${colGroupHtml}
+                <tr>
+                  <td></td><td></td><td></td><td></td>
+                  <td>${escapeHtml(sh.totalQty)} 대</td>
+                  <td></td><td></td><td></td>
+                </tr>
+              </table>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderAndPrintHrWorkSheets(sheets) {
+      if (!Array.isArray(sheets) || sheets.length === 0) return;
+      const area = document.getElementById('seq-print-area');
+      const pageStyleEl = document.getElementById('seq-page-size-style');
+      if (pageStyleEl) {
+        pageStyleEl.textContent = '@page { size: A4 portrait; margin: 10mm 12mm; }';
+      }
+      if (area) {
+        area.innerHTML = buildHrWorkSheetPagesHtml(sheets);
+      }
+      setTimeout(() => {
+        window.print();
+        if (!seqCameraActive) {
+          const inp = getSeqScanInputEl();
+          if (inp) inp.focus();
+        }
+      }, 120);
+    }
+
+    async function executeHrWorkSheetPrint(ctx, autoOnly) {
+      if (!is3132FrtHrContext(ctx)) return false;
+      const { dateStr, row } = ctx;
+      const cacheKey = getHrLinkedCacheKey(ctx);
+      if (!hrLinkedSlotsCache || hrLinkedSlotsCache.cacheKey !== cacheKey) {
+        try { await loadHrLinkedDayData(ctx); } catch (_) {}
+      }
+      const stKey = getHrWsStateKey(dateStr, row.line);
+      if (!hrWorkSheetStateMap[stKey]) {
+        await loadHrWorkSheetPrintState(dateStr, row.line);
+      }
+      const wsState = hrWorkSheetStateMap[stKey] || getDefaultHrWsState();
+      const unprinted = collectUnprintedHrWorkSheetUnits(ctx);
+      const fb = getSeqScanFeedbackEl();
+
+      if (autoOnly && unprinted.length < HR_WS_AUTO_QTY) {
+        syncHrWorkSheetButtons(ctx);
+        return false;
+      }
+      if (unprinted.length === 0) {
+        if (!autoOnly && fb) {
+          fb.textContent = '출력할 신규 스캔 완료 수량이 없습니다.';
+          fb.className = 'text-xs font-black text-amber-600';
+        }
+        syncHrWorkSheetButtons(ctx);
+        return false;
+      }
+
+      const chunks = [];
+      if (autoOnly) {
+        let offset = 0;
+        while (offset + HR_WS_AUTO_QTY <= unprinted.length) {
+          chunks.push(unprinted.slice(offset, offset + HR_WS_AUTO_QTY));
+          offset += HR_WS_AUTO_QTY;
+        }
+      } else {
+        for (let offset = 0; offset < unprinted.length; offset += HR_WS_AUTO_QTY) {
+          chunks.push(unprinted.slice(offset, offset + HR_WS_AUTO_QTY));
+        }
+      }
+
+      const nextPrintedMap = { ...(wsState.printedUnitKeys || {}) };
+      let nextNo = Number(wsState.lastPrintNo || 0);
+      const printedSheets = chunks.map(chunk => {
+        nextNo += 1;
+        chunk.forEach(u => { nextPrintedMap[u.unitUid] = nextNo; });
+        return {
+          sheetNo: nextNo,
+          lineName: row.line,
+          dateStr,
+          totalQty: chunk.length,
+          rows: groupUnitsIntoWorkSheetRows(chunk)
+        };
+      });
+
+      const nextState = {
+        lastPrintNo: nextNo,
+        printedUnitKeys: nextPrintedMap,
+        lastBatch: printedSheets
+      };
+      saveHrWorkSheetPrintState(dateStr, row.line, nextState);
+      syncHrWorkSheetButtons(ctx);
+
+      if (fb) {
+        const nos = printedSheets.map(s => `#${s.sheetNo}(${s.totalQty}대)`).join(', ');
+        fb.textContent = autoOnly
+          ? `36대 도달! 서열작업표 ${nos} 자동 출력합니다.`
+          : `서열작업표 ${nos} 출력합니다.`;
+        fb.className = 'text-xs font-black text-emerald-700';
+      }
+      renderAndPrintHrWorkSheets(printedSheets);
+      return true;
+    }
+
+    function printHrWorkSheetManual() {
+      if (!currentSeqContext) return;
+      executeHrWorkSheetPrint(currentSeqContext, false);
+    }
+
+    async function reprintLastHrWorkSheet() {
+      if (!currentSeqContext || !is3132FrtHrContext(currentSeqContext)) return;
+      const { dateStr, row } = currentSeqContext;
+      const stKey = getHrWsStateKey(dateStr, row.line);
+      if (!hrWorkSheetStateMap[stKey]) {
+        await loadHrWorkSheetPrintState(dateStr, row.line);
+      }
+      const wsState = hrWorkSheetStateMap[stKey] || getDefaultHrWsState();
+      const fb = getSeqScanFeedbackEl();
+      if (!Array.isArray(wsState.lastBatch) || wsState.lastBatch.length === 0) {
+        if (fb) {
+          fb.textContent = '재출력할 직전 서열작업표 이력이 없습니다.';
+          fb.className = 'text-xs font-black text-amber-600';
+        }
+        return;
+      }
+      if (fb) {
+        const nos = wsState.lastBatch.map(s => `#${s.sheetNo}(${s.totalQty}대)`).join(', ');
+        fb.textContent = `직전 서열작업표 ${nos} 재출력합니다.`;
+        fb.className = 'text-xs font-black text-blue-700';
+      }
+      renderAndPrintHrWorkSheets(wsState.lastBatch);
+    }
+
     function getActiveScanTarget(ctx) {
       if (!ctx) return null;
       const { it, slotStr, scanSteps, scannedMap } = ctx;
@@ -9205,6 +9719,7 @@
 
       const passBtn = document.getElementById('hr-scan-pass-btn');
       if (passBtn) passBtn.disabled = !activeTarget || seqMismatchLocked;
+      if (typeof syncHrWorkSheetButtons === 'function') syncHrWorkSheetButtons(currentSeqContext);
 
       const netDot = document.getElementById('hr-net-dot');
       const netText = document.getElementById('hr-net-text');
@@ -9627,6 +10142,9 @@
           }
           fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
         }
+      }
+      if (typeof executeHrWorkSheetPrint === 'function' && is3132FrtHrContext(currentSeqContext)) {
+        executeHrWorkSheetPrint(currentSeqContext, true);
       }
     }
 
