@@ -6374,9 +6374,11 @@
     }
 
     // 헤드레스트 스캔 조건 변환 (FRT=1, RR=2, CTR=3, 3RD=4 + 뒤 8자리 = 총 9자리, 예: 88700-T6000NG1 -> 1T6000NG1)
+    // CTR 품목 중 '_27' 포함(예: 89705-CU000WE3_27MY) 시 시트코드(뒤 3자리) 앞자리 '0' -> '7' 치환 (3CU000WE3 -> 3CU007WE3)
     function transformHrPartForScan(partNo, hrPos) {
       const prefixMap = { 'FRT': '1', 'RR': '2', 'CTR': '3', '3RD': '4' };
-      const code = prefixMap[String(hrPos || '').toUpperCase()] || '';
+      const posUpper = String(hrPos || '').toUpperCase();
+      const code = prefixMap[posUpper] || '';
       const clean = String(partNo || '').trim().toUpperCase().replace(/^HSD/, '');
       if (!clean) return '';
       const idx = clean.indexOf('-');
@@ -6387,7 +6389,11 @@
         const noDash = clean.replace(/-/g, '');
         tail = noDash.length >= 13 ? noDash.slice(5) : noDash.slice(-8);
       }
-      return code + tail.slice(0, 8);
+      let tail8 = tail.slice(0, 8);
+      if (posUpper === 'CTR' && clean.includes('_27') && tail8.length === 8 && tail8[4] === '0') {
+        tail8 = tail8.slice(0, 4) + '7' + tail8.slice(5);
+      }
+      return code + tail8;
     }
 
     function splitHrParts(partStr) {
