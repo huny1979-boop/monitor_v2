@@ -1007,6 +1007,9 @@
           <button type="button" onclick="openHrRuleConfigModal()" id="head-hr-rule-config" class="hidden px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="sliders" class="w-3.5 h-3.5"></i><span>HR 규칙·코드 설정</span>
           </button>
+          <button type="button" onclick="openHrUnshippedBoardModal()" id="head-hr-unshipped-board" class="hidden px-2.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i><span>미출하·출하현황판</span>
+          </button>
           <button type="button" onclick="openExternalOrderUploadModal()" id="head-ext-order-upload" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>타사 오더 업로드</span>
           </button>
@@ -2323,6 +2326,257 @@
     </div>
   </div>
 
+  <!-- 헤드레스트 미출하 현황 & 출하현황판 모달 (메인207.xlsm 1:1 이식) -->
+  <div id="hr-unshipped-board-modal" class="hidden fixed inset-0 z-[114] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="w-full max-w-[1360px] max-h-[94vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <!-- 상단 헤더 -->
+      <div class="bg-slate-900 text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2.5 py-1 rounded-lg bg-orange-500/25 text-orange-300 text-[11px] font-black">HR 출하판</span>
+          <div>
+            <h3 class="text-base font-black leading-tight">미출하 현황 &amp; 회차별 출하현황판</h3>
+            <p class="text-[11px] text-slate-300">미출하 잔량 출하 처리(Ƶ 끝번 표시) · 31/32라인 리딩번호 누적 · 출하현황 수정/이월 · 체크리스트 전환</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+            <span class="text-[11px] font-bold text-slate-300">기준일자</span>
+            <input id="hr-ub-date" type="date" onchange="onHrUnshippedDateChange()" class="bg-slate-900 text-white text-xs font-bold px-2 py-0.5 rounded border border-slate-600" />
+          </div>
+          <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+            <span class="text-[11px] font-bold text-slate-300">출하 기준회차</span>
+            <select id="hr-ub-slot" onchange="renderHrUnshippedBoard()" class="bg-slate-900 text-amber-300 text-xs font-black px-2 py-0.5 rounded border border-slate-600">
+              <option value="00:10">00:10</option>
+              <option value="08:50">08:50</option>
+              <option value="10:50">10:50</option>
+              <option value="13:30">13:30</option>
+              <option value="15:30">15:30</option>
+              <option value="17:30">17:30</option>
+              <option value="19:30">19:30</option>
+              <option value="22:10">22:10</option>
+            </select>
+          </div>
+          <button type="button" onclick="autoFillHrUnshippedFromOrders()" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-extrabold shadow">현재 회차 잔량 불러오기</button>
+          <span id="hr-ub-sync-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">동기화 대기</span>
+          <button type="button" onclick="closeHrUnshippedBoardModal()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">닫기</button>
+        </div>
+      </div>
+
+      <!-- 본문: 좌측 미출하 현황 + 우측 출하현황판/체크리스트 -->
+      <div class="flex-1 overflow-y-auto p-4 bg-slate-50">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- 좌측: 미출하 현황 (메인207.xlsm 좌측 프레임 1:1 재현) -->
+          <div class="lg:col-span-5 bg-white border-2 border-slate-800 rounded-xl p-3.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
+              <div>
+                <div class="text-xs font-black text-slate-800">미출하 현황</div>
+                <div class="text-[10px] font-semibold text-slate-500">잔량 입력 후 [출하] 클릭 시 우측 현황판에 끝번(Ƶ) 기록</div>
+              </div>
+              <button type="button" id="hr-ub-toggle-view-btn" onclick="toggleHrUnshippedBoardView()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-400 text-slate-900 text-xs font-black leading-tight text-center shadow-sm">
+                출하현황<br>변경
+              </button>
+            </div>
+
+            <div class="space-y-2">
+              <!-- 11FRT -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-11FRT" type="text" oninput="onHrUnshippedInputChange('11FRT')" placeholder="0" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('11FRT')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">11 FRT 출하</button>
+                <div id="hr-ub-prev-11FRT" class="col-span-4 text-[10px] font-bold text-slate-500 truncate px-1"></div>
+              </div>
+              <!-- 12FRT -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-12FRT" type="text" oninput="onHrUnshippedInputChange('12FRT')" placeholder="0" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('12FRT')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">12 FRT 출하</button>
+                <div id="hr-ub-prev-12FRT" class="col-span-4 text-[10px] font-bold text-slate-500 truncate px-1"></div>
+              </div>
+              <!-- 11RR -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-11RR" type="text" oninput="onHrUnshippedInputChange('11RR')" placeholder="예: 뒤4" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('11RR')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">11 RR 출하</button>
+                <div id="hr-ub-prev-11RR" class="col-span-4 text-[10px] font-bold text-slate-500 truncate px-1"></div>
+              </div>
+              <!-- 12RR (+ 세부값 + SX2) -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-12RR" type="text" oninput="onHrUnshippedInputChange('12RR')" placeholder="예: 12+2" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('12RR')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">12 RR 출하</button>
+                <div class="col-span-4 flex items-center gap-1.5">
+                  <input id="hr-ub-detail-12RR" type="text" oninput="onHrUnshippedInputChange('12RR')" placeholder="세부" title="12RR 짜투리 세부값" class="w-16 px-2 py-1.5 rounded border-2 border-slate-400 text-sm font-black text-slate-900 text-center" />
+                  <label class="flex items-center gap-1 text-xs font-black text-slate-800 cursor-pointer select-none">
+                    <input id="hr-ub-sx2-12RR" type="checkbox" onchange="onHrUnshippedInputChange('12RR')" class="w-3.5 h-3.5 accent-orange-600" />
+                    <span>SX2</span>
+                  </label>
+                </div>
+              </div>
+              <!-- 21RR (+ 세부값) -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-21RR" type="text" oninput="onHrUnshippedInputChange('21RR')" placeholder="0" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('21RR')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">21 RR 출하</button>
+                <div class="col-span-4 flex items-center gap-1">
+                  <input id="hr-ub-detail-21RR" type="text" oninput="onHrUnshippedInputChange('21RR')" placeholder="0000" title="21RR 짜투리 세부코드 (예: 0191)" class="w-24 px-2 py-1.5 rounded border-2 border-slate-400 text-sm font-black text-slate-900 font-mono text-center" />
+                </div>
+              </div>
+              <!-- 22RR -->
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-22RR" type="text" oninput="onHrUnshippedInputChange('22RR')" placeholder="예: 뒤12" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('22RR')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">22 RR 출하</button>
+                <div id="hr-ub-prev-22RR" class="col-span-4 text-[10px] font-bold text-slate-500 truncate px-1"></div>
+              </div>
+              <!-- 31FRT & 32FRT (+ 리딩 번호) -->
+              <div class="grid grid-cols-12 gap-1.5 items-center pt-1 border-t border-dashed border-slate-200">
+                <input id="hr-ub-val-31FRT" type="text" oninput="onHrUnshippedInputChange('31FRT')" placeholder="1~36" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('31FRT')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">31 FRT 출하</button>
+                <div class="col-span-4 flex items-center gap-1.5">
+                  <span class="text-[11px] font-black text-slate-700 leading-tight">리딩<br>번호</span>
+                  <input id="hr-ub-reading-31FRT" type="number" min="1" oninput="onHrUnshippedInputChange('31FRT')" class="w-16 px-2 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 text-center" />
+                </div>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-center">
+                <input id="hr-ub-val-32FRT" type="text" oninput="onHrUnshippedInputChange('32FRT')" placeholder="1~36" class="col-span-4 px-2.5 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 focus:border-orange-500 outline-none" />
+                <button type="button" onclick="executeHrUnshippedShip('32FRT')" class="col-span-4 py-2 rounded bg-slate-100 hover:bg-orange-100 active:bg-orange-200 border border-slate-400 text-slate-900 text-xs font-black shadow-sm">32 FRT 출하</button>
+                <div class="col-span-4 flex items-center gap-1.5">
+                  <span class="text-[11px] font-black text-slate-400 leading-tight invisible">리딩<br>번호</span>
+                  <input id="hr-ub-reading-32FRT" type="number" min="1" oninput="onHrUnshippedInputChange('32FRT')" class="w-16 px-2 py-1.5 rounded border-2 border-slate-400 text-base font-black text-slate-900 text-center" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 하단 안내 및 전이월 연동 -->
+            <div class="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onclick="applyHrUnshippedToCarryOverrides()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-black">현재 미출하 → 서열지 전이월 적용</button>
+              <button type="button" onclick="restoreLastHrUnshippedBackup()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold">직전 출하 되돌리기</button>
+            </div>
+          </div>
+
+          <!-- 우측: 출하현황판 / 체크리스트 테이블 -->
+          <div class="lg:col-span-7 space-y-3">
+            <!-- 출하현황판 테이블 (기본 보기) -->
+            <div id="hr-ub-board-wrap" class="bg-white border-2 border-slate-900 rounded-xl overflow-hidden shadow-sm">
+              <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-center table-fixed min-w-[640px]">
+                  <thead>
+                    <tr class="bg-[#F4B084] text-slate-950">
+                      <th class="w-20 p-0 border border-slate-900">
+                        <button type="button" onclick="toggleHrBoardEditPanel()" class="w-full h-full py-2.5 bg-[#D9E1F2] hover:bg-indigo-200 text-slate-950 text-sm font-black transition cursor-pointer">수정</button>
+                      </th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">00:10</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">08:50</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">10:50</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">13:30</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">15:30</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">17:30</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">19:30</th>
+                      <th class="py-2.5 border border-slate-900 text-sm font-black">22:10</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hr-ub-board-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 체크리스트 테이블 ([출하현황 변경] 클릭 시 전환) -->
+            <div id="hr-ub-check-wrap" class="hidden bg-white border-2 border-slate-900 rounded-xl overflow-hidden shadow-sm">
+              <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-center table-fixed min-w-[640px]">
+                  <thead>
+                    <tr class="bg-emerald-200 text-slate-950">
+                      <th class="w-28 py-2.5 border border-slate-900 text-xs font-black">체크 항목</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">00:10</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">08:50</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">10:50</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">13:30</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">15:30</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">17:30</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">19:30</th>
+                      <th class="py-2.5 border border-slate-900 text-xs font-black">22:10</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hr-ub-check-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- [수정] 클릭 시 열리는 출하현황판 편집/이월/삭제 패널 (엑셀 출하현황판 UserForm 1:1) -->
+            <div id="hr-ub-edit-panel" class="hidden bg-indigo-50 border-2 border-indigo-300 rounded-xl p-3.5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-black text-indigo-950">출하현황판 수정 · 이월 · 삭제</div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="setHrBoardEditMode('direct')" id="hr-ub-emode-direct" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold">직접 입력</button>
+                  <button type="button" onclick="setHrBoardEditMode('carry')" id="hr-ub-emode-carry" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 text-[11px] font-extrabold">출하 이월</button>
+                  <button type="button" onclick="setHrBoardEditMode('delete')" id="hr-ub-emode-delete" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 text-[11px] font-extrabold">삭제</button>
+                  <button type="button" onclick="toggleHrBoardEditPanel(false)" class="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[11px] font-bold">닫기</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 mb-0.5">라인 선택</label>
+                  <select id="hr-ub-edit-line" onchange="syncHrBoardEditPreview()" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                    <option value="11FRT">11FRT</option><option value="12FRT">12FRT</option>
+                    <option value="11RR">11RR</option><option value="12RR">12RR</option>
+                    <option value="21RR">21RR</option><option value="22RR">22RR</option>
+                    <option value="31FRT">31FRT</option><option value="32FRT">32FRT</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 mb-0.5">대상 회차(이동 전)</label>
+                  <select id="hr-ub-edit-from" onchange="syncHrBoardEditPreview()" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                    <option value="00:10">00:10</option><option value="08:50">08:50</option>
+                    <option value="10:50">10:50</option><option value="13:30">13:30</option>
+                    <option value="15:30">15:30</option><option value="17:30">17:30</option>
+                    <option value="19:30">19:30</option><option value="22:10">22:10</option>
+                  </select>
+                </div>
+                <div id="hr-ub-edit-direct-box" class="sm:col-span-2">
+                  <label class="block text-[10px] font-bold text-slate-600 mb-0.5">표시 값 (끝번 기호 Ƶ 자동입력 버튼 지원)</label>
+                  <div class="flex gap-1.5">
+                    <input id="hr-ub-edit-text" type="text" placeholder="예: 1,2,3 Ƶ" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-black" />
+                    <button type="button" onclick="appendEndMarkToEditText()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-black">＋ Ƶ</button>
+                  </div>
+                </div>
+                <div id="hr-ub-edit-carry-box" class="hidden sm:col-span-2 grid grid-cols-2 gap-1.5">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">이동할 회차</label>
+                    <select id="hr-ub-edit-to" onchange="syncHrBoardEditPreview()" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                      <option value="08:50">08:50</option><option value="10:50">10:50</option>
+                      <option value="13:30">13:30</option><option value="15:30">15:30</option>
+                      <option value="17:30">17:30</option><option value="19:30">19:30</option>
+                      <option value="22:10">22:10</option><option value="00:10">00:10</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">이월 PLT 수량</label>
+                    <input id="hr-ub-edit-qty" type="number" min="1" value="1" oninput="syncHrBoardEditPreview()" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-black text-center" />
+                  </div>
+                </div>
+                <div id="hr-ub-edit-delete-box" class="hidden sm:col-span-2 flex items-end gap-2">
+                  <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-800 font-bold cursor-pointer">
+                    <input id="hr-ub-edit-del-all" type="checkbox" class="w-4 h-4 accent-rose-600" />
+                    <span>당일 출하현황판 전체 삭제</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div id="hr-ub-edit-preview" class="text-[11px] font-bold text-indigo-800"></div>
+                <button type="button" onclick="applyHrBoardEdit()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow">반영</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 하단 상태바 -->
+      <div class="bg-white border-t border-slate-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <span id="hr-ub-status-msg" class="font-bold text-slate-600">각 셀을 클릭해 바로 수정하거나 좌측 [출하] 버튼으로 미출하 잔량을 출하 처리할 수 있습니다.</span>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-bold text-slate-500">Ƶ = 잔량(끝번) 출하 마감</span>
+          <button type="button" onclick="saveHrUnshippedBoardState(true)" class="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow">수동 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SLOTS = [
       { id: '00:10', label: '1회차 00:10' }, { id: '08:50', label: '2회차 08:50' },
@@ -2964,6 +3218,8 @@
       if (headHrSeqExcelBtn) headHrSeqExcelBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrExcel')));
       const headHrRuleConfigBtn = document.getElementById('head-hr-rule-config');
       if (headHrRuleConfigBtn) headHrRuleConfigBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrConfig')));
+      const headHrUnshippedBtn = document.getElementById('head-hr-unshipped-board');
+      if (headHrUnshippedBtn) headHrUnshippedBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrConfig') || hasPerm('canHrExcel')));
       const headExtUploadBtn = document.getElementById('head-ext-order-upload');
       if (headExtUploadBtn) headExtUploadBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canExtUpload')));
 
@@ -11948,6 +12204,623 @@
         }
       }
       alert('오프라인/로컬 모드로 저장되었습니다.');
+    }
+
+    // =========================================================================
+    // [헤드레스트 미출하 현황 & 출하현황판] 메인207.xlsm 1:1 이식 (Firebase 실시간 동기화)
+    // =========================================================================
+    const HR_UB_LINES = [
+      { key: '11FRT', line: '11라인', item: 'FRT H/R', label: '11FRT', is3f: false },
+      { key: '12FRT', line: '12라인', item: 'FRT H/R', label: '12FRT', is3f: false },
+      { key: '11RR',  line: '11라인', item: 'RR+CTR H/R', label: '11RR', is3f: false, kakaoAlert: true },
+      { key: '12RR',  line: '12라인', item: 'RR+CTR H/R', label: '12RR', is3f: false, hasDetail: true, hasSx2: true },
+      { key: '21RR',  line: '21라인', item: 'RR+CTR H/R', label: '21RR', is3f: false, hasDetail: true },
+      { key: '22RR',  line: '22라인', item: 'RR+CTR H/R', label: '22RR', is3f: false },
+      { key: '31FRT', line: '31라인', item: 'FRT H/R', label: '31FRT', is3f: true },
+      { key: '32FRT', line: '32라인', item: 'FRT H/R', label: '32FRT', is3f: true }
+    ];
+    const HR_UB_SLOTS = ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
+    const HR_UB_CHECK_ITEMS = [
+      { key: 'pltNo',    label: '시간·날짜·라인\nPLT 번호 확인' },
+      { key: 'over40',   label: 'TIME 별\n40대 이상 입고' },
+      { key: 'shortage', label: '결품 공유 확인' },
+      { key: 'mismatch', label: '리딩시 이종\n여부 확인' },
+      { key: 'modCheck', label: '오더 수정\nCHECK 확인' },
+      { key: 'ctrIn',    label: '3공장 CTR\n입고 확인' },
+      { key: 'unshipRd', label: '미출하 리딩\n확인' },
+      { key: 'notice',   label: '전달사항' }
+    ];
+    const HR_UB_END_MARK = String.fromCharCode(437); // Ƶ (ChrW(437))
+    const HR_UB_STORAGE_PREFIX = 'seoyoncnf_hr_unshipped_board_v1_';
+
+    let hrUbDateStr = '';
+    let hrUbState = null;
+    let hrUbViewMode = 'board'; // 'board' | 'check'
+    let hrUbEditMode = 'direct'; // 'direct' | 'carry' | 'delete'
+    let hrUbFbRef = null;
+    let hrUbSaveTimer = null;
+    let hrUbUndoStack = [];
+
+    function createEmptyHrUnshippedState(dateStr) {
+      const unshipped = {};
+      const prevUnshipped = {};
+      const board = {};
+      HR_UB_LINES.forEach(l => {
+        unshipped[l.key] = '';
+        prevUnshipped[l.key] = '';
+        board[l.key] = {};
+        HR_UB_SLOTS.forEach(s => { board[l.key][s] = ''; });
+      });
+      const checklist = {};
+      HR_UB_CHECK_ITEMS.forEach(c => {
+        checklist[c.key] = {};
+        HR_UB_SLOTS.forEach(s => { checklist[c.key][s] = ''; });
+      });
+      return {
+        date: dateStr,
+        unshipped,
+        prevUnshipped,
+        detail12RR: '',
+        sx2_12RR: false,
+        prevDetail12RR: '',
+        prevSx2_12RR: false,
+        detail21RR: '',
+        prevDetail21RR: '',
+        reading31FRT: 1,
+        reading32FRT: 1,
+        prevReading31FRT: '',
+        prevReading32FRT: '',
+        board,
+        checklist,
+        updatedAt: ''
+      };
+    }
+
+    function normalizeHrUnshippedState(raw, dateStr) {
+      const base = createEmptyHrUnshippedState(dateStr);
+      if (!raw || typeof raw !== 'object') return base;
+      HR_UB_LINES.forEach(l => {
+        if (raw.unshipped && raw.unshipped[l.key] !== undefined) base.unshipped[l.key] = String(raw.unshipped[l.key] ?? '');
+        if (raw.prevUnshipped && raw.prevUnshipped[l.key] !== undefined) base.prevUnshipped[l.key] = String(raw.prevUnshipped[l.key] ?? '');
+        HR_UB_SLOTS.forEach(s => {
+          if (raw.board && raw.board[l.key] && raw.board[l.key][s] !== undefined) {
+            base.board[l.key][s] = String(raw.board[l.key][s] ?? '');
+          }
+        });
+      });
+      HR_UB_CHECK_ITEMS.forEach(c => {
+        HR_UB_SLOTS.forEach(s => {
+          if (raw.checklist && raw.checklist[c.key] && raw.checklist[c.key][s] !== undefined) {
+            base.checklist[c.key][s] = String(raw.checklist[c.key][s] ?? '');
+          }
+        });
+      });
+      base.detail12RR = String(raw.detail12RR ?? '');
+      base.sx2_12RR = !!raw.sx2_12RR;
+      base.prevDetail12RR = String(raw.prevDetail12RR ?? '');
+      base.prevSx2_12RR = !!raw.prevSx2_12RR;
+      base.detail21RR = String(raw.detail21RR ?? '');
+      base.prevDetail21RR = String(raw.prevDetail21RR ?? '');
+      base.reading31FRT = Math.max(1, parseInt(raw.reading31FRT, 10) || 1);
+      base.reading32FRT = Math.max(1, parseInt(raw.reading32FRT, 10) || 1);
+      base.prevReading31FRT = String(raw.prevReading31FRT ?? '');
+      base.prevReading32FRT = String(raw.prevReading32FRT ?? '');
+      base.updatedAt = String(raw.updatedAt ?? '');
+      return base;
+    }
+
+    // 순수 로직 함수 (단위 테스트 및 실행 공용)
+    function computeNextHrBoardCellAfterShip(existingText, is3f, readingNo) {
+      const cur = String(existingText || '').trim();
+      const endsWithMark = cur.endsWith(HR_UB_END_MARK);
+      if (is3f) {
+        const rd = Math.max(1, parseInt(readingNo, 10) || 1);
+        const nextText = (!cur || endsWithMark) ? String(rd) : `${cur},${rd}`;
+        return `${nextText} ${HR_UB_END_MARK}`;
+      }
+      if (!cur || endsWithMark) {
+        return `1 ${HR_UB_END_MARK}`;
+      }
+      const nums = cur.match(/\d+/g);
+      const lastNum = nums && nums.length > 0 ? parseInt(nums[nums.length - 1], 10) : 0;
+      return `${cur},${lastNum + 1} ${HR_UB_END_MARK}`;
+    }
+
+    function computeHrBoardCarryTransfer(fromText, fromSlot, qty) {
+      const cur = String(fromText || '').trim();
+      const nQty = parseInt(qty, 10) || 0;
+      if (!cur || nQty <= 0) return { ok: false, error: '이월 가능한 출하기록 또는 수량이 올바르지 않습니다.' };
+      const cleanCur = cur.replace(new RegExp(`\\s*${HR_UB_END_MARK}$`), '').trim();
+      const parts = cleanCur.split(',').map(s => s.trim()).filter(Boolean);
+      if (parts.length < nQty) return { ok: false, error: `이월 수량(${nQty})이 현재 기록된 파렛트 수(${parts.length})보다 많습니다.` };
+      const moved = parts.slice(parts.length - nQty);
+      const remain = parts.slice(0, parts.length - nQty);
+      const hourStr = String(parseInt(String(fromSlot || '00:10').slice(0, 2), 10));
+      const movedText = `${hourStr}\u2011${moved.join(',')}`; // 줄바꿈 방지 하이픈(ChrW(8209))
+      return { ok: true, remainText: remain.join(','), movedText };
+    }
+
+    async function openHrUnshippedBoardModal() {
+      const modal = document.getElementById('hr-unshipped-board-modal');
+      if (!modal) return;
+      hrUbDateStr = (typeof activeDate !== 'undefined' && activeDate) ? activeDate : (typeof TODAY_STR !== 'undefined' ? TODAY_STR : new Date().toISOString().slice(0, 10));
+      const dateEl = document.getElementById('hr-ub-date');
+      if (dateEl) dateEl.value = hrUbDateStr;
+      const slotEl = document.getElementById('hr-ub-slot');
+      if (slotEl && typeof activeSlot !== 'undefined' && HR_UB_SLOTS.includes(activeSlot)) {
+        slotEl.value = activeSlot;
+      }
+      modal.classList.remove('hidden');
+      await loadHrUnshippedBoardForDate(hrUbDateStr);
+    }
+
+    function closeHrUnshippedBoardModal() {
+      const modal = document.getElementById('hr-unshipped-board-modal');
+      if (modal) modal.classList.add('hidden');
+      if (hrUbFbRef) {
+        try { hrUbFbRef.off('value'); } catch (_) {}
+        hrUbFbRef = null;
+      }
+    }
+
+    async function onHrUnshippedDateChange() {
+      const dateEl = document.getElementById('hr-ub-date');
+      if (!dateEl || !dateEl.value) return;
+      hrUbDateStr = dateEl.value;
+      await loadHrUnshippedBoardForDate(hrUbDateStr);
+    }
+
+    async function loadHrUnshippedBoardForDate(dateStr) {
+      if (hrUbFbRef) {
+        try { hrUbFbRef.off('value'); } catch (_) {}
+        hrUbFbRef = null;
+      }
+      // 1) localStorage 선로드
+      let localRaw = null;
+      try {
+        const s = localStorage.getItem(HR_UB_STORAGE_PREFIX + dateStr);
+        if (s) localRaw = JSON.parse(s);
+      } catch (_) {}
+      hrUbState = normalizeHrUnshippedState(localRaw, dateStr);
+      // 31/32라인 리딩번호가 초기값(1)이면 hr_work_sheet_prints에서 당일 nextSeq 동기화
+      await syncReadingNumbersFromWorkSheetPrints(dateStr);
+      renderHrUnshippedBoard();
+
+      const badge = document.getElementById('hr-ub-sync-badge');
+      if (window.fbRootRef) {
+        hrUbFbRef = window.fbRootRef.child(`hr_unshipped_board/${dateStr}`);
+        hrUbFbRef.on('value', snap => {
+          if (snap.exists()) {
+            hrUbState = normalizeHrUnshippedState(snap.val(), dateStr);
+            try { localStorage.setItem(HR_UB_STORAGE_PREFIX + dateStr, JSON.stringify(hrUbState)); } catch (_) {}
+            renderHrUnshippedBoard();
+            if (badge) {
+              badge.textContent = 'Firebase 실시간 동기화';
+              badge.className = 'px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold';
+            }
+          } else if (badge) {
+            badge.textContent = '신규 일자 (로컬 준비)';
+            badge.className = 'px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold';
+          }
+        }, () => {
+          if (badge) {
+            badge.textContent = '로컬 모드';
+            badge.className = 'px-2.5 py-1 rounded-full bg-slate-600 text-slate-200 text-[11px] font-bold';
+          }
+        });
+      } else if (badge) {
+        badge.textContent = '오프라인 로컬 모드';
+      }
+    }
+
+    async function syncReadingNumbersFromWorkSheetPrints(dateStr) {
+      if (!hrUbState || typeof loadHrWorkSheetPrintState !== 'function') return;
+      try {
+        const st31 = await loadHrWorkSheetPrintState(dateStr, '31라인');
+        const st32 = await loadHrWorkSheetPrintState(dateStr, '32라인');
+        if (st31 && Number(st31.nextSeq) > hrUbState.reading31FRT) hrUbState.reading31FRT = Number(st31.nextSeq);
+        if (st32 && Number(st32.nextSeq) > hrUbState.reading32FRT) hrUbState.reading32FRT = Number(st32.nextSeq);
+      } catch (_) {}
+    }
+
+    function saveHrUnshippedBoardState(showToast = false) {
+      if (!hrUbState || !hrUbDateStr) return;
+      hrUbState.updatedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      try { localStorage.setItem(HR_UB_STORAGE_PREFIX + hrUbDateStr, JSON.stringify(hrUbState)); } catch (_) {}
+      const msgEl = document.getElementById('hr-ub-status-msg');
+      if (window.fbRootRef) {
+        window.fbRootRef.child(`hr_unshipped_board/${hrUbDateStr}`).set(hrUbState).then(() => {
+          if (msgEl) msgEl.textContent = `저장 완료 (${hrUbState.updatedAt} · Firebase 동기화)`;
+          if (showToast) alert('미출하 현황 및 출하현황판이 저장되었습니다.');
+        }).catch(err => {
+          if (msgEl) msgEl.textContent = `로컬 저장 완료 (Firebase 규칙 미반영: ${err && err.code ? err.code : '권한 확인 필요'})`;
+          if (showToast) alert('로컬에 저장되었습니다.\nFirebase 동기화를 위해 database.rules.json에 hr_unshipped_board 쓰기 권한을 게시해 주세요.');
+        });
+      } else if (msgEl) {
+        msgEl.textContent = `로컬 저장 완료 (${hrUbState.updatedAt})`;
+      }
+    }
+
+    function scheduleHrUnshippedSave() {
+      if (hrUbSaveTimer) clearTimeout(hrUbSaveTimer);
+      hrUbSaveTimer = setTimeout(() => saveHrUnshippedBoardState(false), 350);
+    }
+
+    function onHrUnshippedInputChange(lineKey) {
+      if (!hrUbState) return;
+      const valEl = document.getElementById(`hr-ub-val-${lineKey}`);
+      if (valEl) hrUbState.unshipped[lineKey] = valEl.value;
+      if (lineKey === '12RR') {
+        const dEl = document.getElementById('hr-ub-detail-12RR');
+        const sxEl = document.getElementById('hr-ub-sx2-12RR');
+        if (dEl) hrUbState.detail12RR = dEl.value;
+        if (sxEl) hrUbState.sx2_12RR = sxEl.checked;
+      } else if (lineKey === '21RR') {
+        const dEl = document.getElementById('hr-ub-detail-21RR');
+        if (dEl) hrUbState.detail21RR = dEl.value;
+      } else if (lineKey === '31FRT') {
+        const rEl = document.getElementById('hr-ub-reading-31FRT');
+        if (rEl) hrUbState.reading31FRT = Math.max(1, parseInt(rEl.value, 10) || 1);
+      } else if (lineKey === '32FRT') {
+        const rEl = document.getElementById('hr-ub-reading-32FRT');
+        if (rEl) hrUbState.reading32FRT = Math.max(1, parseInt(rEl.value, 10) || 1);
+      }
+      scheduleHrUnshippedSave();
+    }
+
+    function executeHrUnshippedShip(lineKey) {
+      if (!hrUbState) return;
+      const meta = HR_UB_LINES.find(l => l.key === lineKey);
+      if (!meta) return;
+      const slotEl = document.getElementById('hr-ub-slot');
+      const targetSlot = (slotEl && slotEl.value) || '00:10';
+      const curVal = String(hrUbState.unshipped[lineKey] || '').trim();
+
+      // 31/32FRT는 1~36 범위 검증 (메인207.xlsm 삼십일출하/삼십이출하 동일)
+      if (meta.is3f) {
+        const num = parseInt(curVal, 10);
+        if (isNaN(num) || num <= 0 || num >= 37) {
+          hrUbState.unshipped[lineKey] = '';
+          renderHrUnshippedBoard();
+          scheduleHrUnshippedSave();
+          return;
+        }
+        hrUbUndoStack.push(JSON.stringify(hrUbState));
+        if (hrUbUndoStack.length > 15) hrUbUndoStack.shift();
+
+        const rdKey = lineKey === '31FRT' ? 'reading31FRT' : 'reading32FRT';
+        const prevRdKey = lineKey === '31FRT' ? 'prevReading31FRT' : 'prevReading32FRT';
+        const curRd = Math.max(1, parseInt(hrUbState[rdKey], 10) || 1);
+        hrUbState[prevRdKey] = String(curRd);
+        hrUbState.prevUnshipped[lineKey] = curVal;
+        hrUbState.board[lineKey][targetSlot] = computeNextHrBoardCellAfterShip(hrUbState.board[lineKey][targetSlot], true, curRd);
+        hrUbState[rdKey] = curRd + 1;
+        hrUbState.unshipped[lineKey] = '';
+        // 31/32라인 서열작업표 nextSeq도 동기화
+        if (typeof loadHrWorkSheetPrintState === 'function' && typeof saveHrWorkSheetPrintState === 'function') {
+          loadHrWorkSheetPrintState(hrUbDateStr, meta.line).then(st => {
+            if (st && Number(st.nextSeq || 1) < hrUbState[rdKey]) {
+              st.nextSeq = hrUbState[rdKey];
+              saveHrWorkSheetPrintState(hrUbDateStr, meta.line, st);
+            }
+          }).catch(() => {});
+        }
+      } else {
+        if (!curVal || curVal === '0') {
+          hrUbState.unshipped[lineKey] = '';
+          if (lineKey === '12RR') { hrUbState.detail12RR = ''; hrUbState.sx2_12RR = false; }
+          if (lineKey === '21RR') { hrUbState.detail21RR = ''; }
+          renderHrUnshippedBoard();
+          scheduleHrUnshippedSave();
+          return;
+        }
+        hrUbUndoStack.push(JSON.stringify(hrUbState));
+        if (hrUbUndoStack.length > 15) hrUbUndoStack.shift();
+
+        hrUbState.prevUnshipped[lineKey] = curVal;
+        hrUbState.unshipped[lineKey] = '';
+        if (lineKey === '12RR') {
+          hrUbState.prevDetail12RR = hrUbState.detail12RR;
+          hrUbState.prevSx2_12RR = hrUbState.sx2_12RR;
+          hrUbState.detail12RR = '';
+          hrUbState.sx2_12RR = false;
+        } else if (lineKey === '21RR') {
+          hrUbState.prevDetail21RR = hrUbState.detail21RR;
+          hrUbState.detail21RR = '';
+        }
+        hrUbState.board[lineKey][targetSlot] = computeNextHrBoardCellAfterShip(hrUbState.board[lineKey][targetSlot], false, 0);
+      }
+
+      // 다음 회차 전이월 자동 0 처리 (미출하 잔량을 출하했으므로)
+      const slotIdx = HR_UB_SLOTS.indexOf(targetSlot);
+      if (slotIdx >= 0 && slotIdx + 1 < HR_UB_SLOTS.length && typeof setSavedHrCarryOverride === 'function') {
+        setSavedHrCarryOverride(hrUbDateStr, HR_UB_SLOTS[slotIdx + 1], meta.line, meta.item, '0');
+      }
+
+      renderHrUnshippedBoard();
+      saveHrUnshippedBoardState(false);
+      if (typeof addAuditLog === 'function') {
+        addAuditLog('미출하 출하', `${meta.label} (${targetSlot}) 잔량 "${curVal}" 출하 → ${hrUbState.board[lineKey][targetSlot]}`);
+      }
+      if (meta.kakaoAlert) {
+        alert('11RR 줄맞춤 카톡공유 확인 바랍니다.');
+      }
+    }
+
+    function restoreLastHrUnshippedBackup() {
+      if (!hrUbUndoStack.length) return alert('되돌릴 직전 출하 기록이 없습니다.');
+      hrUbState = normalizeHrUnshippedState(JSON.parse(hrUbUndoStack.pop()), hrUbDateStr);
+      renderHrUnshippedBoard();
+      saveHrUnshippedBoardState(false);
+    }
+
+    function applyHrUnshippedToCarryOverrides() {
+      if (!hrUbState || typeof setSavedHrCarryOverride !== 'function') return;
+      const slotEl = document.getElementById('hr-ub-slot');
+      const targetSlot = (slotEl && slotEl.value) || '00:10';
+      let applied = 0;
+      HR_UB_LINES.forEach(m => {
+        const v = String(hrUbState.unshipped[m.key] || '').trim();
+        setSavedHrCarryOverride(hrUbDateStr, targetSlot, m.line, m.item, v || '0');
+        applied++;
+      });
+      const msgEl = document.getElementById('hr-ub-status-msg');
+      if (msgEl) msgEl.textContent = `${hrUbDateStr} ${targetSlot} 회차 서열지 전이월(${applied}개 라인)에 현재 미출하 값이 반영되었습니다.`;
+      alert(`${hrUbDateStr} ${targetSlot} 회차 서열지 전이월 값으로 반영되었습니다.`);
+    }
+
+    async function autoFillHrUnshippedFromOrders() {
+      if (!hrUbState || typeof buildHrPalletPlan !== 'function') return;
+      const slotEl = document.getElementById('hr-ub-slot');
+      const targetSlot = (slotEl && slotEl.value) || '00:10';
+      const msgEl = document.getElementById('hr-ub-status-msg');
+      if (msgEl) msgEl.textContent = `${hrUbDateStr} ${targetSlot} 회차 오더 잔량을 계산하는 중...`;
+      let filled = 0;
+      try {
+        for (const m of HR_UB_LINES) {
+          let rawList = [];
+          if (window.fbRootRef) {
+            const snap = await window.fbRootRef.child(`order_rows/${hrUbDateStr}/${targetSlot}/${m.line}`).once('value');
+            const v = snap.val();
+            rawList = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
+          }
+          if (!rawList.length) continue;
+          const maxVer = {};
+          rawList.forEach(r => { const o = String(r.o || ''); const v = Number(r.v || 1); if (v > (maxVer[o] || 0)) maxVer[o] = v; });
+          const rows = rawList.filter(r => Number(r.v || 1) >= (maxVer[String(r.o || '')] || 1)).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+          const uniqueAlcs = [...new Set(rows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
+          const masterMap = {};
+          if (window.fbRootRef) {
+            await Promise.all(uniqueAlcs.map(async alc => {
+              try {
+                const ms = await window.fbRootRef.child(`master_hr_alc/${safeFbKey(alc)}`).once('value');
+                if (ms.exists()) masterMap[alc] = ms.val() || {};
+              } catch (_) {}
+            }));
+          }
+          const carryIn = typeof computeHrCarryOverQty === 'function'
+            ? await computeHrCarryOverQty(hrUbDateStr, targetSlot, m.line, m.item, masterMap)
+            : 0;
+          const plan = buildHrPalletPlan(m.line, m.item, rows, masterMap, '', null, carryIn);
+          if (plan) {
+            const carryOutStr = plan.carryOutLabel
+              ? String(plan.carryOutLabel)
+              : (Number(plan.carryOut || 0) > 0 ? String(plan.carryOut) : '');
+            hrUbState.unshipped[m.key] = carryOutStr;
+            // 출하현황판 해당 회차 셀이 비어있으면 만파렛트 번호 자동 채움
+            if (!String(hrUbState.board[m.key][targetSlot] || '').trim() && plan.totalPallets > 0) {
+              const fullCount = carryOutStr ? Math.max(0, plan.totalPallets - 1) : plan.totalPallets;
+              if (fullCount > 0 && !m.is3f) {
+                hrUbState.board[m.key][targetSlot] = Array.from({ length: fullCount }, (_, idx) => idx + 1).join(',');
+              }
+            }
+            filled++;
+          }
+        }
+        await syncReadingNumbersFromWorkSheetPrints(hrUbDateStr);
+        renderHrUnshippedBoard();
+        saveHrUnshippedBoardState(false);
+        if (msgEl) msgEl.textContent = `${targetSlot} 회차 오더 기준 ${filled}개 라인 미출하 잔량을 불러왔습니다.`;
+      } catch (err) {
+        if (msgEl) msgEl.textContent = `자동 불러오기 중 오류: ${err && err.message ? err.message : err}`;
+      }
+    }
+
+    function toggleHrUnshippedBoardView() {
+      hrUbViewMode = hrUbViewMode === 'board' ? 'check' : 'board';
+      renderHrUnshippedBoard();
+    }
+
+    function toggleHrBoardEditPanel(forceShow) {
+      const panel = document.getElementById('hr-ub-edit-panel');
+      if (!panel) return;
+      const show = typeof forceShow === 'boolean' ? forceShow : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !show);
+      if (show) {
+        setHrBoardEditMode(hrUbEditMode);
+        syncHrBoardEditPreview();
+      }
+    }
+
+    function setHrBoardEditMode(mode) {
+      hrUbEditMode = mode;
+      ['direct', 'carry', 'delete'].forEach(m => {
+        const b = document.getElementById(`hr-ub-emode-${m}`);
+        const box = document.getElementById(`hr-ub-edit-${m}-box`);
+        if (box) box.classList.toggle('hidden', m !== mode);
+        if (b) {
+          if (m === mode) {
+            b.className = m === 'delete'
+              ? 'px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold'
+              : 'px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold';
+          } else {
+            b.className = m === 'delete'
+              ? 'px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 text-[11px] font-extrabold'
+              : 'px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 text-[11px] font-extrabold';
+          }
+        }
+      });
+      syncHrBoardEditPreview();
+    }
+
+    function appendEndMarkToEditText() {
+      const inp = document.getElementById('hr-ub-edit-text');
+      if (!inp) return;
+      const cur = inp.value.trim();
+      if (!cur.endsWith(HR_UB_END_MARK)) {
+        inp.value = cur ? `${cur} ${HR_UB_END_MARK}` : HR_UB_END_MARK;
+      }
+      inp.focus();
+    }
+
+    function syncHrBoardEditPreview() {
+      if (!hrUbState) return;
+      const lineKey = document.getElementById('hr-ub-edit-line')?.value || '11FRT';
+      const fromSlot = document.getElementById('hr-ub-edit-from')?.value || '00:10';
+      const toSlot = document.getElementById('hr-ub-edit-to')?.value || '08:50';
+      const qty = document.getElementById('hr-ub-edit-qty')?.value || '1';
+      const curVal = hrUbState.board[lineKey]?.[fromSlot] || '';
+      const prevEl = document.getElementById('hr-ub-edit-preview');
+      if (hrUbEditMode === 'direct') {
+        const txt = document.getElementById('hr-ub-edit-text');
+        if (txt && document.activeElement !== txt) txt.value = curVal;
+        if (prevEl) prevEl.textContent = `현재 값: ${curVal || '(비어 있음)'}`;
+      } else if (hrUbEditMode === 'carry') {
+        const res = computeHrBoardCarryTransfer(curVal, fromSlot, qty);
+        if (prevEl) {
+          prevEl.textContent = res.ok
+            ? `이월 미리보기: [${fromSlot}] "${res.remainText || '(비움)'}"  /  [${toSlot}] +"${res.movedText}"`
+            : res.error;
+        }
+      } else if (prevEl) {
+        prevEl.textContent = `선택 셀(${lineKey} ${fromSlot}) 현재 값: "${curVal || '(비어 있음)'}"`;
+      }
+    }
+
+    function applyHrBoardEdit() {
+      if (!hrUbState) return;
+      const lineKey = document.getElementById('hr-ub-edit-line')?.value || '11FRT';
+      const fromSlot = document.getElementById('hr-ub-edit-from')?.value || '00:10';
+      if (hrUbEditMode === 'direct') {
+        const val = document.getElementById('hr-ub-edit-text')?.value ?? '';
+        hrUbState.board[lineKey][fromSlot] = val.trim();
+      } else if (hrUbEditMode === 'carry') {
+        const toSlot = document.getElementById('hr-ub-edit-to')?.value || '08:50';
+        const qty = document.getElementById('hr-ub-edit-qty')?.value || '1';
+        if (fromSlot === toSlot) return alert('이동 전 회차와 이동할 회차가 같습니다.');
+        const res = computeHrBoardCarryTransfer(hrUbState.board[lineKey][fromSlot], fromSlot, qty);
+        if (!res.ok) return alert(res.error);
+        hrUbState.board[lineKey][fromSlot] = res.remainText;
+        const existTo = String(hrUbState.board[lineKey][toSlot] || '').trim();
+        hrUbState.board[lineKey][toSlot] = existTo ? `${existTo}\n${res.movedText}` : res.movedText;
+      } else if (hrUbEditMode === 'delete') {
+        const delAll = document.getElementById('hr-ub-edit-del-all')?.checked;
+        if (delAll) {
+          if (!confirm(`${hrUbDateStr} 출하현황판 전체 기록을 삭제하시겠습니까?`)) return;
+          HR_UB_LINES.forEach(l => HR_UB_SLOTS.forEach(s => { hrUbState.board[l.key][s] = ''; }));
+        } else {
+          hrUbState.board[lineKey][fromSlot] = '';
+        }
+      }
+      renderHrUnshippedBoard();
+      saveHrUnshippedBoardState(false);
+      syncHrBoardEditPreview();
+    }
+
+    function onHrBoardCellClick(lineKey, slot) {
+      if (!hrUbState) return;
+      const panel = document.getElementById('hr-ub-edit-panel');
+      if (panel) panel.classList.remove('hidden');
+      const lineSel = document.getElementById('hr-ub-edit-line');
+      const fromSel = document.getElementById('hr-ub-edit-from');
+      if (lineSel) lineSel.value = lineKey;
+      if (fromSel) fromSel.value = slot;
+      setHrBoardEditMode('direct');
+      const txt = document.getElementById('hr-ub-edit-text');
+      if (txt) {
+        txt.value = hrUbState.board[lineKey][slot] || '';
+        txt.focus();
+        txt.select();
+      }
+      syncHrBoardEditPreview();
+    }
+
+    function onHrCheckCellClick(checkKey, slot) {
+      if (!hrUbState) return;
+      const cur = String(hrUbState.checklist[checkKey]?.[slot] || '');
+      if (!cur) {
+        hrUbState.checklist[checkKey][slot] = 'V';
+      } else {
+        const edited = prompt(`[${slot}] 체크리스트 내용 수정 (비우면 삭제, V = 완료):`, cur);
+        if (edited === null) return;
+        hrUbState.checklist[checkKey][slot] = edited.trim();
+      }
+      renderHrUnshippedBoard();
+      saveHrUnshippedBoardState(false);
+    }
+
+    function renderHrUnshippedBoard() {
+      if (!hrUbState) return;
+      const slotEl = document.getElementById('hr-ub-slot');
+      const activeTargetSlot = (slotEl && slotEl.value) || '00:10';
+
+      // 좌측 미출하 입력값 동기화
+      HR_UB_LINES.forEach(m => {
+        const inp = document.getElementById(`hr-ub-val-${m.key}`);
+        if (inp && document.activeElement !== inp) inp.value = hrUbState.unshipped[m.key] || '';
+        const prevEl = document.getElementById(`hr-ub-prev-${m.key}`);
+        if (prevEl) {
+          prevEl.textContent = hrUbState.prevUnshipped[m.key] ? `이전: ${hrUbState.prevUnshipped[m.key]}` : '';
+        }
+      });
+      const d12 = document.getElementById('hr-ub-detail-12RR');
+      if (d12 && document.activeElement !== d12) d12.value = hrUbState.detail12RR || '';
+      const sx12 = document.getElementById('hr-ub-sx2-12RR');
+      if (sx12) sx12.checked = !!hrUbState.sx2_12RR;
+      const d21 = document.getElementById('hr-ub-detail-21RR');
+      if (d21 && document.activeElement !== d21) d21.value = hrUbState.detail21RR || '';
+      const r31 = document.getElementById('hr-ub-reading-31FRT');
+      if (r31 && document.activeElement !== r31) r31.value = hrUbState.reading31FRT || 1;
+      const r32 = document.getElementById('hr-ub-reading-32FRT');
+      if (r32 && document.activeElement !== r32) r32.value = hrUbState.reading32FRT || 1;
+
+      // 우측 출하현황판 / 체크리스트 토글
+      const boardWrap = document.getElementById('hr-ub-board-wrap');
+      const checkWrap = document.getElementById('hr-ub-check-wrap');
+      const toggleBtn = document.getElementById('hr-ub-toggle-view-btn');
+      if (boardWrap) boardWrap.classList.toggle('hidden', hrUbViewMode !== 'board');
+      if (checkWrap) checkWrap.classList.toggle('hidden', hrUbViewMode !== 'check');
+      if (toggleBtn) {
+        toggleBtn.innerHTML = hrUbViewMode === 'board' ? '출하현황<br>변경' : '출하판<br>복귀';
+      }
+
+      // 출하현황판 테이블 렌더링
+      const tbody = document.getElementById('hr-ub-board-tbody');
+      if (tbody) {
+        tbody.innerHTML = HR_UB_LINES.map(m => {
+          const cells = HR_UB_SLOTS.map(s => {
+            const val = String(hrUbState.board[m.key]?.[s] || '');
+            const isTarget = s === activeTargetSlot;
+            const bgCls = isTarget ? 'bg-amber-50/80 hover:bg-amber-100' : 'bg-[#F2F2F2] hover:bg-indigo-50';
+            return `<td onclick="onHrBoardCellClick('${m.key}','${s}')" class="border border-slate-900 py-3 px-1 text-xs font-black text-slate-950 cursor-pointer whitespace-pre-line break-words transition ${bgCls}">${escapeHtml(val)}</td>`;
+          }).join('');
+          return `<tr><th class="bg-[#F4B084] border border-slate-900 py-3 text-sm font-black text-slate-950">${m.label}</th>${cells}</tr>`;
+        }).join('');
+      }
+
+      // 체크리스트 테이블 렌더링
+      const ctbody = document.getElementById('hr-ub-check-tbody');
+      if (ctbody) {
+        ctbody.innerHTML = HR_UB_CHECK_ITEMS.map(c => {
+          const cells = HR_UB_SLOTS.map(s => {
+            const val = String(hrUbState.checklist[c.key]?.[s] || '');
+            const isV = val === 'V';
+            const cls = isV ? 'bg-emerald-50 text-emerald-700 font-black text-sm' : (val ? 'bg-amber-50 text-slate-900 font-bold text-[10px]' : 'bg-white text-slate-300');
+            return `<td onclick="onHrCheckCellClick('${c.key}','${s}')" class="border border-slate-900 py-2.5 px-1 cursor-pointer whitespace-pre-line hover:bg-emerald-100/70 transition ${cls}">${escapeHtml(val || '·')}</td>`;
+          }).join('');
+          return `<tr><th class="bg-slate-100 border border-slate-900 py-2 px-1 text-[11px] font-black text-slate-900 whitespace-pre-line">${escapeHtml(c.label)}</th>${cells}</tr>`;
+        }).join('');
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
