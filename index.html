@@ -10174,20 +10174,76 @@
         const priorSlots = (hrLinkedSlotsCache && hrLinkedSlotsCache.cacheKey === cacheKey && Array.isArray(hrLinkedSlotsCache.priorSlots))
           ? hrLinkedSlotsCache.priorSlots
           : [];
-        for (const ps of priorSlots) {
-          const nextPrior = (ps.scanSteps || []).find(st => !(ps.scannedMap && ps.scannedMap[st.key]));
-          if (nextPrior) {
-            return {
-              isPrior: true,
-              slotId: ps.slotId,
-              slotLabel: ps.slotLabel || ps.slotId,
-              orderNo: ps.orderNo || '-',
-              step: nextPrior,
-              scanSteps: ps.scanSteps,
-              scannedMap: ps.scannedMap
-            };
+        const allSlots = [
+          ...priorSlots.map(ps => ({
+            isPrior: true,
+            slotId: ps.slotId,
+            slotLabel: ps.slotLabel || ps.slotId,
+            orderNo: ps.orderNo || '-',
+            scanSteps: ps.scanSteps || [],
+            scannedMap: ps.scannedMap || {}
+          })),
+          {
+            isPrior: false,
+            slotId: slotStr,
+            slotLabel: slotStr,
+            orderNo: (it && it.orderNo) || '-',
+            scanSteps: scanSteps || [],
+            scannedMap: scannedMap || {}
+          }
+        ];
+
+        // 당일 전체 회차(이전 회차 + 현재 회차) 중 최종 스캔된 항목 위치 탐색
+        let lastScannedSlotIdx = -1;
+        let lastScannedStepIdx = -1;
+        for (let si = 0; si < allSlots.length; si++) {
+          const steps = allSlots[si].scanSteps;
+          const smap = allSlots[si].scannedMap;
+          for (let ti = 0; ti < steps.length; ti++) {
+            if (smap && smap[steps[ti].key]) {
+              lastScannedSlotIdx = si;
+              lastScannedStepIdx = ti;
+            }
           }
         }
+
+        // 1) 최종 스캔 이력이 있으면 그 바로 다음 미스캔 항목부터 순차 진행
+        if (lastScannedSlotIdx >= 0) {
+          for (let si = lastScannedSlotIdx; si < allSlots.length; si++) {
+            const sl = allSlots[si];
+            const startTi = (si === lastScannedSlotIdx) ? (lastScannedStepIdx + 1) : 0;
+            for (let ti = startTi; ti < sl.scanSteps.length; ti++) {
+              const st = sl.scanSteps[ti];
+              if (!(sl.scannedMap && sl.scannedMap[st.key])) {
+                return {
+                  isPrior: sl.isPrior,
+                  slotId: sl.slotId,
+                  slotLabel: sl.slotLabel,
+                  orderNo: sl.orderNo,
+                  step: st,
+                  scanSteps: sl.scanSteps,
+                  scannedMap: sl.scannedMap
+                };
+              }
+            }
+          }
+        }
+
+        // 2) 당일 스캔 이력이 전혀 없거나 최종 스캔 이후가 모두 완료된 경우 → 현재 오더 미스캔 우선
+        const curSlot = allSlots[allSlots.length - 1];
+        const nextCurOnly = curSlot.scanSteps.find(st => !(curSlot.scannedMap && curSlot.scannedMap[st.key]));
+        if (nextCurOnly) {
+          return {
+            isPrior: false,
+            slotId: curSlot.slotId,
+            slotLabel: curSlot.slotLabel,
+            orderNo: curSlot.orderNo,
+            step: nextCurOnly,
+            scanSteps: curSlot.scanSteps,
+            scannedMap: curSlot.scannedMap
+          };
+        }
+        return null;
       }
       const nextCur = (scanSteps || []).find(st => !(scannedMap && scannedMap[st.key])) || null;
       if (!nextCur) return null;
