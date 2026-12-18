@@ -8583,7 +8583,7 @@
 
             const nextPlt = collapsedPallets[pIdx + 1];
             const pltDiv = nextPlt
-              ? `<tr class="hr-pallet-divider"><td colspan="${colSpan}" style="background:transparent !important;border:none !important;border-bottom:3px double #000 !important;height:${hrSpacerH}mm;padding:0 !important;"></td><td style="border:none !important;background:transparent !important;padding:0 !important;"></td></tr>`
+              ? `<tr class="hr-pallet-divider"><td colspan="${colSpan + 1}" style="background:transparent !important;border:none !important;border-bottom:3px double #000 !important;height:${hrSpacerH}mm;padding:0 !important;"></td></tr>`
               : '';
             return pltHtml + pltDiv;
           }).join('') + `
@@ -11527,7 +11527,7 @@
               const pDivRowIdx = curExRow++;
               const pDivRow = ws.getRow(pDivRowIdx);
               pDivRow.height = 12;
-              for (let c = 1; c <= colKeys.length; c++) {
+              for (let c = 1; c <= exWmCol; c++) {
                 pDivRow.getCell(c).border = {
                   bottom: { style: 'double', color: { argb: 'FF000000' } }
                 };
