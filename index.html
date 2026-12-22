@@ -6524,9 +6524,13 @@
     }
 
     function getPadPackMultiplier(lineName, itemName, carName) {
-      if (lineName === '12라인' && String(carName || '').toUpperCase().includes('NEN')) {
+      const carU = String(carName || '').toUpperCase();
+      if (lineName === '12라인' && carU.includes('NEN')) {
         if (itemName === 'F/C') return 1.5;
         if (itemName === 'R/C') return 0.9;
+      }
+      if (lineName === '22-3라인' && carU.includes('LX3')) {
+        if (itemName === '3/C') return 1.3;
       }
       return 1;
     }
@@ -6546,7 +6550,7 @@
       return isEmpty(lhSpec) && isEmpty(rhSpec) && isEmpty(lhPart) && isEmpty(rhPart);
     }
 
-    // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5, R/C x0.9 및 12라인 NEN·31/32라인 CN7 F/B 무사양 제외 반영)
+    // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5·R/C x0.9, 22-3라인 LX3 3/C x1.3 및 12라인 NEN·31/32라인 CN7 F/B 무사양 제외 반영)
     function buildPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
       const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
       const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
