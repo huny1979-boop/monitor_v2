@@ -1013,6 +1013,9 @@
           <button type="button" onclick="openExcelDownloadModal()" id="head-order-excel-btn" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>2시간 오더 엑셀</span>
           </button>
+          <button type="button" onclick="printKrPadSeqSheetsBulk()" id="head-kr-pad-bulk-print" class="hidden px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>시트패드 서열지 일괄출력</span>
+          </button>
           <button type="button" onclick="exportHrSeqWorkbook()" id="head-hr-seq-excel" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>헤드레스트 서열지 엑셀</span>
           </button>
@@ -2657,6 +2660,7 @@
       { key: 'canScanExcel', label: '스캔엑셀' },
       { key: 'canOrderExcel', label: '2시간엑셀' },
       { key: 'canHrExcel', label: 'HR서열지' },
+      { key: 'canPadBulkPrint', label: 'PAD일괄출력' },
       { key: 'canHrConfig', label: 'HR규칙설정' },
       { key: 'canExtUpload', label: '타사오더' }
     ];
@@ -2668,12 +2672,12 @@
       {
         id: 'ADMIN', name: '관리자', role: 'ADMIN', forceChange: false,
         scope: { lines: 'ALL', category: 'ALL' },
-        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: true, canCalendar: true, canLineConfig: true, canAckAlert: true, canSeqProgram: true, canLookupAlc: true, canDownloadAlc: true, canUploadAlc: true, canScanExcel: true, canOrderExcel: true, canHrExcel: true, canHrConfig: true, canExtUpload: true, canPadBulkPrint: true }
       },
       {
         id: 'KR01', name: '케이알오토', role: 'USER', forceChange: false,
         scope: { lines: ['11라인', '12라인', '22라인', '22-3라인'], category: 'PAD' },
-        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true }
+        perms: { canSeqControl: true, canSeq: true, canShip: true, canUndo: false, canCalendar: false, canLineConfig: false, canAckAlert: true, canSeqProgram: true, canLookupAlc: false, canDownloadAlc: false, canUploadAlc: false, canScanExcel: false, canOrderExcel: true, canHrExcel: false, canHrConfig: false, canExtUpload: true, canPadBulkPrint: true }
       },
       {
         id: 'J001', name: '제이산업', role: 'USER', forceChange: false,
@@ -3230,6 +3234,12 @@
 
       const headOrderExcelBtn = document.getElementById('head-order-excel-btn');
       if (headOrderExcelBtn) headOrderExcelBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canOrderExcel')));
+      const headKrPadBulkBtn = document.getElementById('head-kr-pad-bulk-print');
+      if (headKrPadBulkBtn) {
+        const curU = getCurrentUser();
+        const allowKrBulk = !!(isAdmin || hasPerm('canPadBulkPrint') || (curU && (curU.id === 'KR01' || String(curU.name || '').includes('케이알오토'))));
+        headKrPadBulkBtn.classList.toggle('hidden', !allowKrBulk);
+      }
       const headHrSeqExcelBtn = document.getElementById('head-hr-seq-excel');
       if (headHrSeqExcelBtn) headHrSeqExcelBtn.classList.toggle('hidden', !(isAdmin || hasPerm('canHrExcel')));
       const headHrRuleConfigBtn = document.getElementById('head-hr-rule-config');
@@ -3660,6 +3670,7 @@
         if (typeof perms.canScanExcel === 'undefined') perms.canScanExcel = (u.role === 'ADMIN');
         if (typeof perms.canOrderExcel === 'undefined') perms.canOrderExcel = (u.role === 'ADMIN' || ['KR01', 'J001', 'MY01'].includes(u.id));
         if (typeof perms.canHrExcel === 'undefined') perms.canHrExcel = (u.role === 'ADMIN' || u.id === 'J001');
+        if (typeof perms.canPadBulkPrint === 'undefined') perms.canPadBulkPrint = (u.role === 'ADMIN' || u.id === 'KR01' || String(u.name || '').includes('케이알오토'));
         if (typeof perms.canHrConfig === 'undefined') perms.canHrConfig = (u.role === 'ADMIN' || u.id === 'J001');
         if (typeof perms.canExtUpload === 'undefined') perms.canExtUpload = (u.role === 'ADMIN' || ['KR01', 'J001', 'MY01'].includes(u.id));
         return { ...u, perms };
@@ -8758,6 +8769,248 @@
 
       closeSeqActionModal();
       setTimeout(() => window.print(), 180);
+    }
+
+    // 케이알오토 전용: 11/12/22/22-3라인 시트패드 서열지 일괄 출력
+    async function printKrPadSeqSheetsBulk() {
+      const curU = getCurrentUser();
+      const isAllowed = !!(
+        (curU && curU.role === 'ADMIN')
+        || hasPerm('canPadBulkPrint')
+        || (curU && (curU.id === 'KR01' || String(curU.name || '').includes('케이알오토')))
+      );
+      if (!isAllowed) {
+        return alert('케이알오토(또는 관리자) 권한이 있는 계정만 시트패드 서열지 일괄 출력을 사용할 수 있습니다.');
+      }
+
+      const KR_BULK_LINES = ['11라인', '12라인', '22라인', '22-3라인'];
+      const KR_PAD_ITEMS = ['F/C', 'F/B', 'R/C', 'R/B', '3/C', '3/B'];
+      const matrixRows = (typeof getActiveMatrixRows === 'function' ? getActiveMatrixRows() : []) || [];
+      const targetEntries = [];
+
+      KR_BULK_LINES.forEach(targetLine => {
+        const row = matrixRows.find(r => String(r.line || '').trim() === targetLine);
+        if (!row || !Array.isArray(row.items)) return;
+        const dateStr = row.srcDate || TODAY_STR;
+        const slotStr = row.srcSlot || activeSlot;
+        row.items.forEach(it => {
+          const itemKeyUpper = String(it.name || '').trim().toUpperCase();
+          if (it.type !== 'PAD' || !KR_PAD_ITEMS.includes(itemKeyUpper)) return;
+          if (!it.qty || it.qty <= 0 || it.status === 'NONE' || it.status === 'SEQ_DISABLED') return;
+          targetEntries.push({ row, it, dateStr, slotStr });
+        });
+      });
+
+      if (targetEntries.length === 0) {
+        return alert('현재 회차에 일괄 출력할 11/12/22/22-3라인 시트패드 오더가 없습니다.');
+      }
+
+      const btn = document.getElementById('head-kr-pad-bulk-print');
+      const prevBtnHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>서열지 준비 중...</span>';
+      }
+
+      try {
+        // 1) 대상 라인별 order_rows 병렬 조회
+        const lineCache = {};
+        const uniqueLineKeys = [];
+        targetEntries.forEach(e => {
+          const lk = `${e.dateStr}|${e.slotStr}|${e.row.line}`;
+          if (!lineCache[lk]) {
+            lineCache[lk] = null;
+            uniqueLineKeys.push({ lk, dateStr: e.dateStr, slotStr: e.slotStr, line: e.row.line });
+          }
+        });
+
+        if (window.fbRootRef) {
+          await Promise.all(uniqueLineKeys.map(async u => {
+            try {
+              const snap = await window.fbRootRef.child(`order_rows/${u.dateStr}/${u.slotStr}/${u.line}`).once('value');
+              const rawVal = snap.val();
+              const rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+              const maxVerByOrder = {};
+              rawList.forEach(r => {
+                const ono = String(r.o || '').trim();
+                const v = Number(r.v || 1);
+                if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+              });
+              lineCache[u.lk] = rawList.filter(r => {
+                const ono = String(r.o || '').trim();
+                const v = Number(r.v || 1);
+                return v >= (maxVerByOrder[ono] || 1);
+              }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+            } catch (_) {
+              lineCache[u.lk] = [];
+            }
+          }));
+        }
+
+        // 2) 전체 고유 ALC 기준정보 1회 병렬 조회
+        const alcSet = new Set();
+        Object.values(lineCache).forEach(list => {
+          (list || []).forEach(r => {
+            const alc = String(r.a || '').trim().toUpperCase();
+            if (alc) alcSet.add(alc);
+          });
+        });
+        const masterMap = {};
+        if (window.fbRootRef && alcSet.size > 0) {
+          await Promise.all([...alcSet].map(async alc => {
+            try {
+              const mSnap = await window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value');
+              if (mSnap.exists()) masterMap[alc] = mSnap.val() || {};
+            } catch (_) {}
+          }));
+        }
+
+        // 3) 각 라인·품목별 파렛트 분할 계획 생성
+        const jobs = [];
+        const lineCounts = {};
+        let totalPages = 0;
+        let has12LineFrame = false;
+
+        targetEntries.forEach(e => {
+          const lk = `${e.dateStr}|${e.slotStr}|${e.row.line}`;
+          const latestRows = lineCache[lk] || [];
+          if (latestRows.length === 0) return;
+          const plan = buildPalletPlan(e.row.line, e.it.name, latestRows, masterMap, e.row.car);
+          if (!plan || !plan.pallets || plan.pallets.length === 0) return;
+          const is12Frame = String(e.row.line || '').trim() === '12라인'
+            && ['F/C', 'F/B', 'R/C', 'R/B'].includes(String(e.it.name || '').trim().toUpperCase());
+          if (is12Frame) has12LineFrame = true;
+          jobs.push({ ...e, plan, is12Frame });
+          lineCounts[e.row.line] = (lineCounts[e.row.line] || 0) + 1;
+          totalPages += plan.pallets.length;
+        });
+
+        if (jobs.length === 0 || totalPages === 0) {
+          return alert('출력 가능한 상세 오더 데이터가 없습니다.');
+        }
+
+        const summaryLines = KR_BULK_LINES
+          .filter(ln => lineCounts[ln])
+          .map(ln => `${ln}(${lineCounts[ln]}품목)`)
+          .join(', ');
+        const firstDate = jobs[0].dateStr;
+        const firstSlot = jobs[0].slotStr;
+        const ok = confirm(
+          `[${firstDate} ${firstSlot} 회차] 시트패드 서열지 일괄 출력\n\n` +
+          `대상: ${summaryLines}\n` +
+          `총 출력 매수: ${totalPages}페이지\n\n` +
+          `일괄 인쇄를 진행하시겠습니까?`
+        );
+        if (!ok) return;
+
+        // 4) 인쇄 영역 렌더링 (12라인은 검정 테두리 유지, 타 라인은 기존 양식 유지)
+        const area = document.getElementById('seq-print-area');
+        const pageStyleEl = document.getElementById('seq-page-size-style');
+        if (pageStyleEl) {
+          pageStyleEl.textContent = has12LineFrame
+            ? '@page { size: A4 landscape; margin: 5mm; }'
+            : '@page { size: A4 landscape; margin: 10mm; }';
+        }
+
+        const dmQueue = [];
+        let pageGlobalIdx = 0;
+        const allPagesHtml = jobs.map(job => {
+          const { row, it, dateStr, slotStr, plan, is12Frame } = job;
+          const lNo = getLineNumberForPallet(row.line);
+          const slotHour = String(slotStr || '00:00').split(':')[0];
+          const fullItemName = PAD_ITEM_FULLNAME[it.name] || it.name;
+          const sheetHeaderTitle = `${row.line} SEAT PAD ${fullItemName}`;
+
+          return plan.pallets.map(plt => {
+            const canvasId = `seq-dm-canvas-bulk-${pageGlobalIdx++}`;
+            dmQueue.push({
+              canvasId,
+              text: buildPallet2DCode(row.line, it.name, plt.palletNo)
+            });
+            const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
+            const tableHeadHtml = `
+                <tr>
+                  <th style="width:10%;">순번</th>
+                  <th style="width:9%;">차종</th>
+                  <th style="width:10%;">ALC</th>
+                  <th style="width:7%;">수량</th>
+                  <th style="width:8%;">누계</th>
+                  <th style="width:28%;">LH 사양명</th>
+                  <th style="width:28%;">RH 사양명</th>
+                </tr>`;
+            const rowsHtml = plt.rows.map(r => `
+                <tr>
+                  <td style="font-family:monospace; font-weight:900; font-size:1.05em;">${r.seq}</td>
+                  <td style="font-weight:800;">${r.car}</td>
+                  <td style="font-weight:900; font-size:1.05em;">${r.alc}</td>
+                  <td style="font-weight:900; font-size:1.05em;">${r.qty}</td>
+                  <td style="font-weight:900; font-size:1.05em;">${r.cumQty}</td>
+                  <td style="text-align:left; padding-left:3mm; font-weight:800;">${r.lhSpec}</td>
+                  <td style="text-align:left; padding-left:3mm; font-weight:800;">${r.rhSpec}</td>
+                </tr>
+              `).join('');
+            const padStyleExtra = (!is12Frame && has12LineFrame) ? ' style="padding:5mm;"' : '';
+            return `
+              <div class="seq-sheet-page ${is12Frame ? 'seq-sheet-12pad-frame' : ''}"${padStyleExtra}>
+                <div class="seq-watermark">${wmText}</div>
+                <div class="seq-sheet-content">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                    <div style="flex:1; padding-top:0.5mm;">
+                      <div style="text-align:center; font-size:24pt; font-weight:900; color:#000000; letter-spacing:-0.01em;">${sheetHeaderTitle}</div>
+                      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2mm 8mm; margin-top:3.5mm; font-size:12pt; color:#000000; padding:0 1mm; align-items:baseline;">
+                        <div><span style="font-weight:800; color:#334155;">수주번호 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${it.orderNo}</span></div>
+                        <div><span style="font-weight:800; color:#334155;">서열일자 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${dateStr}</span></div>
+                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">납품라인 :</span> <span>${row.line}</span></div>
+                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">PLT 수량 :</span> <span>${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
+                        <div></div>
+                      </div>
+                    </div>
+                    <div style="margin-left:3mm; text-align:center;">
+                      <canvas id="${canvasId}" style="width:23mm; height:23mm;"></canvas>
+                    </div>
+                  </div>
+
+                  <table class="seq-sheet-table">
+                    <thead>${tableHeadHtml}</thead>
+                    <tbody>${rowsHtml}</tbody>
+                  </table>
+
+                  <div style="margin-top:auto; padding-top:4mm; text-align:right; font-size:10.5pt; font-weight:900; color:#000000;">
+                    Pages : ${plt.palletNo}/${plan.totalPallets}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }).join('');
+
+        area.innerHTML = allPagesHtml;
+
+        if (typeof bwipjs !== 'undefined') {
+          dmQueue.forEach(item => {
+            const canvas = document.getElementById(item.canvasId);
+            if (!canvas) return;
+            try {
+              bwipjs.toCanvas(canvas, {
+                bcid: 'datamatrix',
+                text: item.text,
+                scale: 3,
+                includetext: false
+              });
+            } catch (e) { console.warn('Bulk DataMatrix render error:', e); }
+          });
+        }
+
+        addAuditLog('서열지 일괄출력', `${firstDate} ${firstSlot} ${summaryLines} 총 ${totalPages}페이지 일괄 출력`);
+        setTimeout(() => window.print(), 220);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevBtnHtml;
+          if (window.lucide) lucide.createIcons();
+        }
+      }
     }
 
     let seqAudioCtx = null;
