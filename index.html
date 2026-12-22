@@ -6615,8 +6615,13 @@
     }
 
     // H/KMC 2D 바코드 파서 (제어문자 포함/생략 모두 대응) & 하이픈 제거 메인품번 추출
+    const CP437_CTRL_MAP = {
+      '\u25b2': '\x1e', '\u241e': '\x1e', // ▲ / ␞ -> RS (0x1E)
+      '\u2194': '\x1d', '\u241d': '\x1d', // ↔ / ␝ -> GS (0x1D)
+      '\u2666': '\x04', '\u2404': '\x04'  // ♦ / ␄ -> EOT (0x04)
+    };
     function normalizeScannerInput(raw) {
-      return String(raw || '').split('').map(c => SEQ_K2E[c] || c).join('').trim();
+      return String(raw || '').split('').map(c => CP437_CTRL_MAP[c] || SEQ_K2E[c] || c).join('').trim();
     }
 
     function parseHk2dBarcode(rawInput) {
