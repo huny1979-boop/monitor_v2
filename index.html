@@ -6631,7 +6631,7 @@
       }
       // 2) 제어문자 누락 시 정규식 추출 (예: VRFFYP89350GI110T261118..., 89D70-P9500, 898V1-P6300)
       if (!partNo) {
-        const m = cleaned.match(/P([0-9][A-Z0-9]{4}-?[A-Z0-9]{4,10})(?=T\d{6}|$)/);
+        const m = cleaned.match(/P([0-9][A-Z0-9]{4}-?[A-Z0-9]{4,10}?)(?=(?:SE|S|E)?T\d{6}|$)/);
         if (m) partNo = m[1];
       }
       if (!partNo) {
@@ -10698,6 +10698,8 @@
         car: nextStep.car,
         alc: nextStep.alc,
         side: nextStep.side,
+        unitIdx: Number(nextStep.unitIdx || 1),
+        unitTotal: Number(nextStep.unitTotal || 1),
         expectedPart: nextStep.expectedPart,
         scannedPart: use2dRule ? (nextStep.use2dRule ? scannedCode : (parsed.partNo || scannedCode)) : scannedCode,
         rawBarcode: parsed.raw,
