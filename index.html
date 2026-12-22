@@ -10975,6 +10975,37 @@
       }
     }
 
+    function recordSeqNgLog({ dateStr, targetSlot, row, it, nextStep, scannedCode, rawBarcode, ngReason }) {
+      if (!window.fbRootRef || !row || !it || !nextStep) return;
+      try {
+        const actor = getCurrentUser().name.split(' ')[0];
+        const tsId = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const ngKey = `NG_${tsId}_${safeFbKey(nextStep.key)}`;
+        const rec = {
+          key: ngKey,
+          stepKey: nextStep.key,
+          palletNo: nextStep.palletNo,
+          seqStr: nextStep.seqStr,
+          orderNo: nextStep.orderNo || it.orderNo || '-',
+          car: nextStep.car,
+          alc: nextStep.alc,
+          side: nextStep.side,
+          expectedPart: nextStep.expectedPart,
+          scannedPart: ngReason === '중복 LOT' ? `${scannedCode} (중복LOT)` : String(scannedCode || '-'),
+          rawBarcode: String(rawBarcode || ''),
+          ng: true,
+          status: 'NG',
+          ngReason: ngReason || 'NG',
+          scannedAt: nowFullStr(),
+          scannedBy: actor
+        };
+        window.fbRootRef
+          .child(`seq_scans/_ng_logs/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${ngKey}`)
+          .set(rec)
+          .catch(() => {});
+      } catch (_) {}
+    }
+
     async function _processSeqBarcodeInputInner() {
       if (!currentSeqContext || seqMismatchLocked) return;
       getSeqAudioCtx();
@@ -11023,6 +11054,7 @@
       if (scannedCode !== nextStep.expectedMain) {
         fb.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${nextStep.expectedMain} 확인 바랍니다.`;
         fb.className = 'text-xs font-black text-rose-600';
+        recordSeqNgLog({ dateStr, targetSlot, row, it, nextStep, scannedCode, rawBarcode: parsed.raw || raw, ngReason: '이종 불일치' });
         showSeqMismatchPopup(scannedCode, nextStep.expectedMain);
         return;
       }
@@ -11038,6 +11070,7 @@
           fb.textContent = `중복 LOT 차단! 기스캔: ${dupWhere} (${d.seqStr || '-'} ${d.side || ''}, ${d.scannedAt || '-'})`;
           fb.className = 'text-xs font-black text-rose-600';
           addAuditLog('중복 차단', `${row.line} ${it.name} ${nextStep.seqStr} ${nextStep.side} 중복 2D 바코드 차단 (기스캔: ${dupWhere} ${d.seqStr || '-'})`);
+          recordSeqNgLog({ dateStr, targetSlot, row, it, nextStep, scannedCode, rawBarcode: parsed.raw || raw, ngReason: '중복 LOT' });
           showSeqDuplicateLotPopup(d);
           return;
         }
@@ -12114,8 +12147,13 @@
       if (sumEl) sumEl.firstElementChild.textContent = `${dateStr} (${slotStr === 'ALL' ? '전체 시간' : slotStr}) 스캔 이력을 불러오는 중입니다...`;
       try {
         const subPath = slotStr === 'ALL' ? `seq_scans/${dateStr}` : `seq_scans/${dateStr}/${slotStr}`;
-        const snap = await window.fbRootRef.child(subPath).once('value');
+        const ngSubPath = slotStr === 'ALL' ? `seq_scans/_ng_logs/${dateStr}` : `seq_scans/_ng_logs/${dateStr}/${slotStr}`;
+        const [snap, ngSnap] = await Promise.all([
+          window.fbRootRef.child(subPath).once('value'),
+          window.fbRootRef.child(ngSubPath).once('value').catch(() => null)
+        ]);
         const raw = snap.val() || {};
+        const ngRaw = (ngSnap && ngSnap.val()) || {};
         const rows = [];
 
         const pushRecs = (sKey, lKey, iKey, recs) => {
@@ -12145,22 +12183,28 @@
               scannedAt: r.scannedAt || '-',
               scannedBy: r.scannedBy || '-',
               isPass,
-              isNg
+              isNg,
+              ngReason: r.ngReason || (isNg ? 'NG' : '')
             });
           });
         };
 
-        if (slotStr === 'ALL') {
-          Object.entries(raw).forEach(([sKey, lines]) => {
-            Object.entries(lines || {}).forEach(([lKey, items]) => {
-              Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(sKey, lKey, iKey, recs));
+        const ingestTree = (treeObj) => {
+          if (!treeObj || typeof treeObj !== 'object') return;
+          if (slotStr === 'ALL') {
+            Object.entries(treeObj).forEach(([sKey, lines]) => {
+              Object.entries(lines || {}).forEach(([lKey, items]) => {
+                Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(sKey, lKey, iKey, recs));
+              });
             });
-          });
-        } else {
-          Object.entries(raw).forEach(([lKey, items]) => {
-            Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(slotStr, lKey, iKey, recs));
-          });
-        }
+          } else {
+            Object.entries(treeObj).forEach(([lKey, items]) => {
+              Object.entries(items || {}).forEach(([iKey, recs]) => pushRecs(slotStr, lKey, iKey, recs));
+            });
+          }
+        };
+        ingestTree(raw);
+        ingestTree(ngRaw);
 
         rows.sort((a, b) => String(b.scannedAt).localeCompare(String(a.scannedAt)));
         SCAN_HIST_CACHE[cacheKey] = { ts: nowMs, rows };
@@ -12232,7 +12276,7 @@
         return;
       }
       tbody.innerHTML = filtered.slice(0, 500).map(r => `
-        <tr class="hover:bg-slate-50 border-b border-slate-100 ${r.isPass ? 'bg-amber-50/40' : ''}">
+        <tr class="hover:bg-slate-50 border-b border-slate-100 ${r.isNg ? 'bg-rose-50/70' : (r.isPass ? 'bg-amber-50/40' : '')}">
           <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.slot)}</td>
           <td class="px-3 py-2 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(r.line)}</td>
           <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.item)}</td>
@@ -12243,7 +12287,7 @@
           <td class="px-3 py-2 font-mono-code font-bold text-indigo-700">${escapeHtml(r.alc)}</td>
           <td class="px-3 py-2 text-center font-bold">${escapeHtml(r.side)}</td>
           <td class="px-3 py-2 font-mono-code text-slate-700 whitespace-nowrap">${escapeHtml(r.expectedPart)}</td>
-          <td class="px-3 py-2 font-mono-code font-bold whitespace-nowrap ${r.isPass ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(r.scannedPart)}</td>
+          <td class="px-3 py-2 font-mono-code font-bold whitespace-nowrap ${r.isNg ? 'text-rose-700' : (r.isPass ? 'text-amber-700' : 'text-emerald-700')}">${r.isNg ? `<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">NG${r.ngReason && r.ngReason !== 'NG' ? '·' + escapeHtml(r.ngReason) : ''}</span>` : ''}${escapeHtml(r.scannedPart)}</td>
           <td class="px-3 py-2 font-mono-code text-slate-500 whitespace-nowrap">${escapeHtml(r.scannedAt)}</td>
           <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.scannedBy)}</td>
         </tr>
