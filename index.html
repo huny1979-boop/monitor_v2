@@ -11,6 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.0.3/dist/iife/reader/index.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; }
@@ -623,7 +624,7 @@
 
       <!-- 카메라 스캔 프리뷰 -->
       <div id="seq-camera-wrap" class="hidden relative bg-slate-950 border-t-2 border-cyan-500 shadow-inner shrink-0">
-        <video id="seq-camera-video" autoplay playsinline muted class="w-full h-52 sm:h-64 object-cover"></video>
+        <video id="seq-camera-video" autoplay playsinline muted onclick="triggerSeqCameraRefocus()" class="w-full h-56 sm:h-64 object-cover cursor-pointer"></video>
         <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div class="w-44 h-44 sm:w-52 sm:h-52 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
             <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
@@ -632,13 +633,14 @@
         <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
           <span id="seq-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
           <div class="flex items-center gap-1.5">
+            <button id="seq-camera-zoom-btn" type="button" onclick="cycleSeqCameraZoom()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-emerald-300 text-[11px] font-extrabold">2.0x</button>
             <button id="seq-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
             <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
             <button type="button" onclick="stopSeqCameraScan()" class="px-2.5 py-1 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white text-[11px] font-extrabold">닫기</button>
           </div>
         </div>
         <div class="px-3 py-1 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
-          사각형 중앙에 2D DataMatrix를 가까이 맞추면 자동 인식됩니다 (HTTPS 환경 필수)
+          15~25cm 거리에서 사각형 중앙에 맞추세요 · 화면 터치 시 재초점 · 줌/플래시 지원
         </div>
       </div>
 
@@ -786,7 +788,7 @@
 
       <!-- 헤드레스트 카메라 스캔 프리뷰 -->
       <div id="hr-camera-wrap" class="hidden relative bg-slate-950 border-t-2 border-cyan-500 shadow-inner shrink-0">
-        <video id="hr-camera-video" autoplay playsinline muted class="w-full h-52 sm:h-64 object-cover"></video>
+        <video id="hr-camera-video" autoplay playsinline muted onclick="triggerSeqCameraRefocus()" class="w-full h-56 sm:h-64 object-cover cursor-pointer"></video>
         <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div class="w-44 h-44 sm:w-52 sm:h-52 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
             <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
@@ -795,13 +797,14 @@
         <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
           <span id="hr-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
           <div class="flex items-center gap-1.5">
+            <button id="hr-camera-zoom-btn" type="button" onclick="cycleSeqCameraZoom()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-emerald-300 text-[11px] font-extrabold">2.0x</button>
             <button id="hr-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
             <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
             <button type="button" onclick="stopSeqCameraScan()" class="px-2.5 py-1 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white text-[11px] font-extrabold">닫기</button>
           </div>
         </div>
         <div class="px-3 py-1 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
-          사각형 중앙에 2D DataMatrix를 가까이 맞추면 자동 인식됩니다 (HTTPS 환경 필수)
+          15~25cm 거리에서 사각형 중앙에 맞추세요 · 화면 터치 시 재초점 · 줌/플래시 지원
         </div>
       </div>
 
@@ -9041,6 +9044,9 @@
     let seqCameraStream = null;
     let seqCameraFacing = 'environment';
     let seqCameraTorchOn = false;
+    let seqCameraZoomLevel = 1.0;
+    let seqCameraZoomRange = null;
+    let seqCameraFrameTick = 0;
     let seqCameraLoopTimer = null;
     let seqCameraCanvas = null;
     let seqZxingReader = null;
@@ -9606,6 +9612,68 @@
       } catch (_) {}
     }
 
+    function updateSeqCameraStatusPill() {
+      const prefix = getCamPrefix();
+      const pill = document.getElementById(`${prefix}-status-pill`);
+      const track = seqCameraStream ? seqCameraStream.getVideoTracks()[0] : null;
+      const s = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
+      const resTag = (s.width && s.height) ? `${s.width}x${s.height}` : 'HD';
+      const zoomTag = seqCameraZoomRange ? ` · ${seqCameraZoomLevel.toFixed(1)}x` : '';
+      const hasWasm = !!(window.ZXingWASM && typeof window.ZXingWASM.readBarcodes === 'function');
+      const hasNativeBD = typeof window.BarcodeDetector === 'function';
+      const engineTag = hasWasm ? 'WASM 고정밀' : (hasNativeBD ? '하드웨어 인식' : 'ZXing 고감도');
+      if (pill) pill.textContent = `${resTag}${zoomTag} · ${engineTag}`;
+    }
+
+    async function applySeqCameraZoom(targetZoom) {
+      if (!seqCameraStream || !seqCameraZoomRange) return;
+      const track = seqCameraStream.getVideoTracks()[0];
+      if (!track || typeof track.applyConstraints !== 'function') return;
+      const clamped = Math.min(seqCameraZoomRange.max, Math.max(seqCameraZoomRange.min, targetZoom));
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+        seqCameraZoomLevel = clamped;
+        const zBtn = document.getElementById(`${getCamPrefix()}-zoom-btn`);
+        if (zBtn) zBtn.textContent = `${clamped.toFixed(1)}x`;
+        updateSeqCameraStatusPill();
+      } catch (_) {}
+    }
+
+    async function cycleSeqCameraZoom() {
+      if (!seqCameraZoomRange) return;
+      const presets = [1.0, 2.0, 3.0].filter(z => z >= seqCameraZoomRange.min - 0.05 && z <= seqCameraZoomRange.max + 0.05);
+      if (presets.length === 0) return;
+      let next = presets[0];
+      for (const p of presets) {
+        if (p > seqCameraZoomLevel + 0.2) {
+          next = p;
+          break;
+        }
+      }
+      await applySeqCameraZoom(next);
+    }
+
+    async function triggerSeqCameraRefocus() {
+      if (!seqCameraStream) return;
+      const track = seqCameraStream.getVideoTracks()[0];
+      if (!track || typeof track.getCapabilities !== 'function') return;
+      try {
+        const caps = track.getCapabilities();
+        if (caps && Array.isArray(caps.focusMode)) {
+          if (caps.focusMode.includes('single-shot')) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }).catch(() => {});
+            setTimeout(() => {
+              if (seqCameraActive && caps.focusMode.includes('continuous')) {
+                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+              }
+            }, 600);
+          } else if (caps.focusMode.includes('continuous')) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+    }
+
     async function startSeqCameraScan() {
       if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         alert('모바일/웹 카메라 스캔은 HTTPS 보안 접속(또는 localhost) 환경에서만 브라우저가 허용합니다.\n현재 주소가 file:// 또는 http:// 인 경우 HTTPS로 접속해 주세요.');
@@ -9615,9 +9683,9 @@
       const prefix = getCamPrefix();
       const wrap = document.getElementById(`${prefix}-wrap`);
       const video = document.getElementById(`${prefix}-video`);
-      const pill = document.getElementById(`${prefix}-status-pill`);
       const lbl = document.getElementById(`${prefix}-toggle-label`);
       const tBtn = document.getElementById(`${prefix}-torch-btn`);
+      const zBtn = document.getElementById(`${prefix}-zoom-btn`);
       if (!wrap || !video) return;
 
       try {
@@ -9634,11 +9702,30 @@
         video.srcObject = seqCameraStream;
         await video.play();
 
+        seqCameraZoomRange = null;
+        seqCameraZoomLevel = 1.0;
         const track = seqCameraStream.getVideoTracks()[0];
         if (track && typeof track.getCapabilities === 'function') {
           const caps = track.getCapabilities();
-          if (caps && caps.focusMode && caps.focusMode.includes('continuous')) {
+          if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
             track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+          // 스마트폰 근접 아웃포커싱 방지: 하드웨어 줌 지원 시 2.0x 자동 적용
+          if (caps && caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1.2) {
+            seqCameraZoomRange = { min: caps.zoom.min || 1.0, max: caps.zoom.max };
+            const initZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min || 1.0, 2.0));
+            try {
+              await track.applyConstraints({ advanced: [{ zoom: initZoom }] });
+              seqCameraZoomLevel = initZoom;
+            } catch (_) {
+              seqCameraZoomLevel = caps.zoom.min || 1.0;
+            }
+            if (zBtn) {
+              zBtn.classList.remove('hidden');
+              zBtn.textContent = `${seqCameraZoomLevel.toFixed(1)}x`;
+            }
+          } else if (zBtn) {
+            zBtn.classList.add('hidden');
           }
           if (caps && caps.torch && tBtn) {
             tBtn.classList.remove('hidden');
@@ -9650,14 +9737,11 @@
 
         seqCameraActive = true;
         seqCameraTorchOn = false;
+        seqCameraFrameTick = 0;
         wrap.classList.remove('hidden');
         if (lbl) lbl.textContent = '스캐너 전환';
 
-        const s = track ? track.getSettings() : {};
-        const resTag = (s.width && s.height) ? `${s.width}x${s.height}` : 'HD';
-        const hasNativeBD = typeof window.BarcodeDetector === 'function';
-        if (pill) pill.textContent = `고해상도 ${resTag} · ${hasNativeBD ? '하드웨어 인식' : 'ZXing 고감도'}`;
-
+        updateSeqCameraStatusPill();
         runSeqCameraDecodeLoop();
       } catch (e) {
         stopSeqCameraScan();
@@ -9668,6 +9752,8 @@
     function stopSeqCameraScan() {
       seqCameraActive = false;
       seqCameraTorchOn = false;
+      seqCameraZoomRange = null;
+      seqCameraZoomLevel = 1.0;
       if (seqCameraLoopTimer) {
         clearTimeout(seqCameraLoopTimer);
         seqCameraLoopTimer = null;
@@ -9705,53 +9791,121 @@
       return seqZxingReader;
     }
 
+    function enhanceCanvasContrastFor2D(ctx, width, height) {
+      // 어두운 그림자/저대비 라벨을 선명한 흑백 고대비로 자동 보정 (약 2ms 소요)
+      const imgData = ctx.getImageData(0, 0, width, height);
+      const d = imgData.data;
+      let minL = 255, maxL = 0;
+      for (let i = 0; i < d.length; i += 16) {
+        const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        if (l < minL) minL = l;
+        if (l > maxL) maxL = l;
+      }
+      const span = Math.max(24, maxL - minL);
+      const scale = 255 / span;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        let v = (l - minL) * scale;
+        // S-커브 대비 강화 (중간 회색 노이즈 억제, 흑/백 모듈 분리)
+        v = v < 128 ? (v * v) / 128 : 255 - ((255 - v) * (255 - v)) / 128;
+        const c = v < 0 ? 0 : (v > 255 ? 255 : (v | 0));
+        d[i] = d[i + 1] = d[i + 2] = c;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return imgData;
+    }
+
     async function runSeqCameraDecodeLoop() {
       if (!seqCameraActive) return;
       const video = document.getElementById(`${getCamPrefix()}-video`);
-      if (!video || video.readyState < 2 || seqMismatchLocked || !currentSeqContext) {
-        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 220);
+      if (!video || video.readyState < 2 || seqMismatchLocked || seqScanInFlight || !currentSeqContext) {
+        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 150);
         return;
       }
 
       try {
+        seqCameraFrameTick += 1;
         const vw = video.videoWidth || 1280;
         const vh = video.videoHeight || 720;
         if (!seqCameraCanvas) seqCameraCanvas = document.createElement('canvas');
 
-        // 중앙 정밀 ROI 크롭 (작은 DataMatrix 픽셀 밀도 확보)
-        const cropSide = Math.round(Math.min(vw, vh) * 0.65);
+        // 짝수/홀수 프레임 교대로 중앙 ROI 크기 조절 (가까운/먼 라벨 모두 커버)
+        const cropRatio = (seqCameraFrameTick % 2 === 0) ? 0.62 : 0.78;
+        const cropSide = Math.round(Math.min(vw, vh) * cropRatio);
         const sx = Math.max(0, Math.round((vw - cropSide) / 2));
         const sy = Math.max(0, Math.round((vh - cropSide) / 2));
-        const targetSide = Math.min(960, cropSide);
+        const targetSide = Math.min(840, cropSide);
         seqCameraCanvas.width = targetSide;
         seqCameraCanvas.height = targetSide;
         const ctx = seqCameraCanvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(video, sx, sy, cropSide, cropSide, 0, 0, targetSide, targetSide);
 
+        // 홀수 프레임은 그림자/저대비 자동 보정 적용
+        let roiImgData = null;
+        if (seqCameraFrameTick % 2 === 1) {
+          roiImgData = enhanceCanvasContrastFor2D(ctx, targetSide, targetSide);
+        } else {
+          roiImgData = ctx.getImageData(0, 0, targetSide, targetSide);
+        }
+
+        const isPadMode = !!(currentSeqContext && currentSeqContext.it && currentSeqContext.it.type === 'PAD');
         let decoded = '';
-        if (typeof window.BarcodeDetector === 'function') {
+
+        // 1순위: ZXing-C++ WebAssembly (고밀도 44x44 / 48x48 ECC200 DataMatrix 최강 인식률)
+        if (window.ZXingWASM && typeof window.ZXingWASM.readBarcodes === 'function') {
           try {
-            if (!window._seqNativeDetector) {
-              window._seqNativeDetector = new window.BarcodeDetector({
-                formats: ['data_matrix', 'qr_code', 'code_128', 'code_39']
-              });
-            }
-            const hits = await window._seqNativeDetector.detect(seqCameraCanvas);
-            if (hits && hits.length > 0 && hits[0].rawValue) {
-              decoded = hits[0].rawValue;
+            const wasmRes = await window.ZXingWASM.readBarcodes(roiImgData, {
+              formats: isPadMode ? ['DataMatrix', 'QRCode'] : ['DataMatrix', 'QRCode', 'Code128', 'Code39'],
+              tryHarder: true,
+              tryRotate: true,
+              tryInvert: true,
+              tryDownscale: true,
+              maxNumberOfSymbols: 1
+            });
+            if (Array.isArray(wasmRes) && wasmRes.length > 0 && wasmRes[0] && wasmRes[0].text) {
+              decoded = wasmRes[0].text;
             }
           } catch (_) {}
         }
 
+        // 2순위: 브라우저 네이티브 BarcodeDetector (풀프레임 video + 보정 ROI 캔버스 병행)
+        if (!decoded && typeof window.BarcodeDetector === 'function') {
+          try {
+            const bdKey = isPadMode ? '_seqNativeDetectorPad' : '_seqNativeDetectorAll';
+            if (!window[bdKey]) {
+              window[bdKey] = new window.BarcodeDetector({
+                formats: isPadMode ? ['data_matrix', 'qr_code'] : ['data_matrix', 'qr_code', 'code_128', 'code_39']
+              });
+            }
+            const hitsRoi = await window[bdKey].detect(seqCameraCanvas);
+            if (hitsRoi && hitsRoi.length > 0 && hitsRoi[0].rawValue) {
+              decoded = hitsRoi[0].rawValue;
+            } else if (seqCameraFrameTick % 2 === 0) {
+              const hitsFull = await window[bdKey].detect(video);
+              if (hitsFull && hitsFull.length > 0 && hitsFull[0].rawValue) {
+                decoded = hitsFull[0].rawValue;
+              }
+            }
+          } catch (_) {}
+        }
+
+        // 3순위: 기존 JS ZXing 폴백 (HybridBinarizer + GlobalHistogramBinarizer)
         if (!decoded) {
           const reader = getSeqZxingReader();
-          if (reader && window.ZXing.HTMLCanvasElementLuminanceSource) {
+          if (reader && window.ZXing && window.ZXing.HTMLCanvasElementLuminanceSource) {
             try {
               const lum = new window.ZXing.HTMLCanvasElementLuminanceSource(seqCameraCanvas);
               const bin = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
               const res = reader.decode(bin);
               if (res && res.getText) decoded = res.getText();
-            } catch (_) {}
+            } catch (_) {
+              try {
+                const lum2 = new window.ZXing.HTMLCanvasElementLuminanceSource(seqCameraCanvas);
+                const bin2 = new window.ZXing.BinaryBitmap(new window.ZXing.GlobalHistogramBinarizer(lum2));
+                const res2 = reader.decode(bin2);
+                if (res2 && res2.getText) decoded = res2.getText();
+              } catch (_) {}
+            }
           }
         }
 
@@ -9770,7 +9924,7 @@
       } catch (_) {}
 
       if (seqCameraActive) {
-        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 180);
+        seqCameraLoopTimer = setTimeout(runSeqCameraDecodeLoop, 100);
       }
     }
 
