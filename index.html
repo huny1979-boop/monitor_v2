@@ -89,6 +89,15 @@
         font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
       }
       .seq-sheet-page:last-child { page-break-after: auto; break-after: auto; }
+      /* 12라인 시트패드(F/C, F/B, R/C, R/B) 전용 외곽 검정 테두리 */
+      .seq-sheet-page.seq-sheet-12pad-frame {
+        min-height: 196mm;
+        border: 7.5mm solid #000000 !important;
+        padding: 4.5mm 6mm;
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
       .seq-watermark {
         position: absolute;
         inset: 0;
@@ -8359,11 +8368,16 @@
       const lNo = getLineNumberForPallet(row.line);
       const slotHour = String(slotStr || '00:00').split(':')[0];
       const useA4Portrait = isHrItem || ['31라인', '32라인'].includes(row.line);
+      const is12LinePadFrame = !isHrItem
+        && String(row.line || '').trim() === '12라인'
+        && ['F/C', 'F/B', 'R/C', 'R/B'].includes(String(it.name || '').trim().toUpperCase());
       const pageStyleEl = document.getElementById('seq-page-size-style');
       if (pageStyleEl) {
         pageStyleEl.textContent = useA4Portrait
           ? '@page { size: A4 portrait; margin: 6mm 8mm; }'
-          : '@page { size: A4 landscape; margin: 10mm; }';
+          : (is12LinePadFrame
+              ? '@page { size: A4 landscape; margin: 5mm; }'
+              : '@page { size: A4 landscape; margin: 10mm; }');
       }
       const isRrCtr = isHrItem && (String(it.name || '').toUpperCase().includes('RR+CTR') || (String(it.name || '').toUpperCase().includes('RR') && !String(it.name || '').toUpperCase().includes('3RD')));
       const fullItemName = isHrItem ? it.name : (PAD_ITEM_FULLNAME[it.name] || it.name);
@@ -8695,7 +8709,7 @@
                 </div>
               </div>`;
         return `
-          <div class="seq-sheet-page ${useA4Portrait ? 'seq-sheet-a4' : ''} ${denseCls}">
+          <div class="seq-sheet-page ${useA4Portrait ? 'seq-sheet-a4' : ''} ${is12LinePadFrame ? 'seq-sheet-12pad-frame' : ''} ${denseCls}">
             ${watermarkHtml}
             <div class="seq-sheet-content">
               ${topHeaderHtml}
