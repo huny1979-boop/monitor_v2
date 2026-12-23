@@ -1002,6 +1002,10 @@
           <span class="flex items-center gap-2.5"><i data-lucide="search" class="w-4 h-4 text-emerald-400"></i><span>스캔 이력 조회</span></span>
           <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black">전체</span>
         </button>
+        <button type="button" onclick="switchTab('calendar')" id="nav-overtime-view" class="w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="calendar-days" class="w-4 h-4 text-sky-400"></i><span>특근 · 휴무 현황</span></span>
+          <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-black">전체</span>
+        </button>
         <!-- ADMIN / 권한자: MASTER DATA TAB -->
         <button type="button" onclick="switchTab('master')" id="nav-master" class="hidden w-full px-3.5 py-2.5 rounded-xl text-cyan-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-cyan-500/30 bg-cyan-500/10">
           <span class="flex items-center gap-2.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>기준정보 관리 (ALC)</span></span>
@@ -1206,24 +1210,45 @@
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-xl font-extrabold text-slate-900">라인별 특근 · 명절 장기휴무 구간 설정</h2>
-            <p class="text-xs text-slate-500 mt-0.5">라인별 토요 특근 여부를 지정하거나, 명절/휴가 기간의 <b>[날짜+회차]</b> 미배포 구간을 다중 등록할 수 있습니다.</p>
+            <p class="text-xs text-slate-500 mt-0.5">전체 특근 현황은 누구나 조회할 수 있으며, 특근 ON/OFF 및 휴무 구간 수정은 <b>관리자(ADMIN) 또는 특근·휴무 권한자</b>만 가능합니다.</p>
           </div>
           <span id="calendar-perm-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold"></span>
         </div>
 
-        <!-- Line Saturday Overtime Table (Weekly / Date-Based) -->
+        <!-- Line Overtime Table (Date-Based: Weekday + Weekend) -->
         <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="text-xs font-extrabold">주말 특근 설정 (토요일 기본 가동/선택 OFF · 일요일 기본 휴무/특근 시 ON)</span>
-              <p class="text-[10px] text-slate-300 mt-0.5">생산일 D+1 00:10 오더는 익 영업일 00:10으로 등록됩니다. (예: 금요일 생산·토요 휴무 시 토요일 00:10분은 월요일 00:10에 등록)</p>
+              <span class="text-xs font-extrabold">날짜별 특근 설정 (토·일·평일 특정일자 전체 지원)</span>
+              <p class="text-[10px] text-slate-300 mt-0.5">토요일 기본 가동/선택 OFF · 일요일 기본 휴무/특근 시 ON · 평일 클릭 시 정상→특근 ON→휴무 순환 (수정: 관리자/권한자 전용)</p>
             </div>
             <div class="flex items-center gap-2">
-              <label class="text-[11px] text-cyan-300 font-bold">대상 주말(토/일):</label>
+              <label class="text-[11px] text-cyan-300 font-bold">대상 날짜:</label>
               <input id="overtime-sat-date" onchange="renderCalendarTab()" type="date" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono-code font-bold" />
             </div>
           </div>
           <div id="overtime-line-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 p-3 bg-slate-50"></div>
+        </div>
+
+        <!-- 전체 특근 현황 조회 (전체 사용자 조회 가능 / 수정 불가) -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
+          <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-4 h-4 text-sky-600"></i>
+              <span class="text-xs font-extrabold text-slate-900">전체 특근 설정 현황 (조회 전용)</span>
+              <span id="overtime-summary-count" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black">0일</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="ot-filter-all" onclick="setOvertimeSummaryFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white">전체</button>
+              <button type="button" id="ot-filter-on" onclick="setOvertimeSummaryFilter('ON')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">특근 ON만</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-64 overflow-y-auto">
+            <table class="w-full text-xs text-center border-collapse">
+              <thead id="overtime-summary-thead" class="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0"></thead>
+              <tbody id="overtime-summary-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Holiday Multi-Range Form (Calendar Date + Slot Buttons + Line Selector) -->
@@ -2824,7 +2849,7 @@
       const map = OVERTIME_BY_DATE[dateStr];
       if (day === 0) return !!(map && map[lineName] === true); // 일요일은 기본 휴무, 특근 ON일 때만 가동
       if (day === 6) return !(map && map[lineName] === false); // 토요일은 기본 특근 간주, OFF 설정 시 휴무
-      return true;
+      return !(map && map[lineName] === false); // 평일은 기본 가동, 명시적 휴무(false) 시 비가동
     }
     function getNextOperatingDay(lineName, prodDateStr) {
       for (let i = 1; i <= 14; i++) {
@@ -4456,21 +4481,49 @@
     function renderCalendarTab() {
       const satInput = document.getElementById('overtime-sat-date');
       if (satInput && !satInput.value) satInput.value = getUpcomingSaturdayStr();
+      const canEditCal = hasPerm('canCalendar');
       const grid = document.getElementById('overtime-line-grid');
       if (grid) {
         const satDate = getSelectedSaturday();
         const dayOfWeek = satDate ? new Date(satDate + 'T12:00:00').getDay() : -1;
         grid.innerHTML = OVERTIME_LINES.map((o, idx) => {
           const saved = OVERTIME_BY_DATE[satDate] ? OVERTIME_BY_DATE[satDate][o.line] : undefined;
-          const on = dayOfWeek === 0 ? saved === true : saved !== false;
-          const label = !isWeekendStr(satDate) ? '토/일을 선택' : (dayOfWeek === 0 ? (on ? '일요 특근 ON' : '일요 기본 휴무') : (saved === undefined ? '미설정 (특근 간주)' : (on ? '특근 ON' : '휴무')));
+          let label = '';
+          let cls = 'bg-white border-slate-200';
+          let txtCls = 'text-slate-500';
+          if (dayOfWeek === 0) {
+            const on = saved === true;
+            label = on ? '일요 특근 ON' : '일요 기본 휴무';
+            cls = on ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200';
+            txtCls = on ? 'text-blue-700' : 'text-slate-500';
+          } else if (dayOfWeek === 6) {
+            const on = saved !== false;
+            label = saved === undefined ? '미설정 (특근 간주)' : (on ? '토요 특근 ON' : '휴무');
+            cls = on ? 'bg-blue-50 border-blue-400' : 'bg-rose-50 border-rose-300';
+            txtCls = on ? 'text-blue-700' : 'text-rose-700';
+          } else {
+            if (saved === true) {
+              label = '평일 특근 ON';
+              cls = 'bg-emerald-50 border-emerald-400';
+              txtCls = 'text-emerald-700';
+            } else if (saved === false) {
+              label = '평일 휴무';
+              cls = 'bg-rose-50 border-rose-300';
+              txtCls = 'text-rose-700';
+            } else {
+              label = '평일 정상 (미설정)';
+              cls = 'bg-white border-slate-200';
+              txtCls = 'text-slate-500';
+            }
+          }
           return `
-          <button type="button" onclick="toggleOvertime(${idx})" class="p-2.5 rounded-xl border text-left transition ${on ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200'}">
+          <button type="button" ${canEditCal ? `onclick="toggleOvertime(${idx})"` : 'disabled'} class="p-2.5 rounded-xl border text-left transition ${cls} ${canEditCal ? 'hover:shadow-sm cursor-pointer' : 'opacity-80 cursor-not-allowed'}">
             <div class="text-xs font-extrabold text-slate-900">${o.line}</div>
-            <div class="text-[10px] font-bold mt-1 ${on ? 'text-blue-700' : 'text-slate-500'}">${label}</div>
+            <div class="text-[10px] font-bold mt-1 ${txtCls}">${label}</div>
           </button>`;
         }).join('');
       }
+      renderOvertimeSummaryTable();
 
       const startBtns = document.getElementById('hol-start-slot-btns');
       if (startBtns) {
@@ -4561,17 +4614,111 @@
       }
     }
 
+    let overtimeSummaryFilter = 'ALL';
+    function setOvertimeSummaryFilter(mode) {
+      overtimeSummaryFilter = mode === 'ON' ? 'ON' : 'ALL';
+      const allBtn = document.getElementById('ot-filter-all');
+      const onBtn = document.getElementById('ot-filter-on');
+      if (allBtn) {
+        allBtn.className = overtimeSummaryFilter === 'ALL'
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50';
+      }
+      if (onBtn) {
+        onBtn.className = overtimeSummaryFilter === 'ON'
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-600 text-white'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50';
+      }
+      renderOvertimeSummaryTable();
+    }
+
+    function jumpToOvertimeDate(dateStr) {
+      const inp = document.getElementById('overtime-sat-date');
+      if (inp) inp.value = dateStr;
+      renderCalendarTab();
+    }
+
+    function renderOvertimeSummaryTable() {
+      const thead = document.getElementById('overtime-summary-thead');
+      const tbody = document.getElementById('overtime-summary-tbody');
+      const cntEl = document.getElementById('overtime-summary-count');
+      if (!thead || !tbody) return;
+
+      thead.innerHTML = `<tr>
+        <th class="px-3 py-2 text-left font-extrabold whitespace-nowrap">날짜</th>
+        <th class="px-2 py-2 font-extrabold whitespace-nowrap">요일</th>
+        <th class="px-2 py-2 font-extrabold whitespace-nowrap">구분</th>
+        ${OVERTIME_LINES.map(o => `<th class="px-2 py-2 font-extrabold whitespace-nowrap">${o.line.replace('라인', '')}</th>`).join('')}
+      </tr>`;
+
+      const dowNames = ['일', '월', '화', '수', '목', '금', '토'];
+      const dates = Object.keys(OVERTIME_BY_DATE || {}).filter(d => {
+        const map = OVERTIME_BY_DATE[d];
+        if (!map || typeof map !== 'object') return false;
+        const vals = OVERTIME_LINES.map(o => map[o.line]);
+        if (overtimeSummaryFilter === 'ON') return vals.some(v => v === true);
+        return vals.some(v => v !== undefined);
+      }).sort();
+
+      if (cntEl) cntEl.textContent = `${dates.length}일`;
+
+      if (!dates.length) {
+        tbody.innerHTML = `<tr><td colspan="${3 + OVERTIME_LINES.length}" class="px-4 py-6 text-slate-400 font-bold">등록된 ${overtimeSummaryFilter === 'ON' ? '특근 ON ' : ''}날짜가 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = dates.map(dt => {
+        const map = OVERTIME_BY_DATE[dt] || {};
+        const dow = new Date(dt + 'T12:00:00').getDay();
+        const isWknd = dow === 0 || dow === 6;
+        const dowBadgeCls = dow === 0 ? 'text-rose-600' : (dow === 6 ? 'text-blue-600' : 'text-slate-700');
+        const cells = OVERTIME_LINES.map(o => {
+          const v = map[o.line];
+          if (v === true) return `<td class="px-2 py-2"><span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-black">특근ON</span></td>`;
+          if (v === false) return `<td class="px-2 py-2"><span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black">휴무</span></td>`;
+          return `<td class="px-2 py-2 text-slate-300 font-bold">-</td>`;
+        }).join('');
+        return `<tr onclick="jumpToOvertimeDate('${dt}')" class="hover:bg-sky-50/60 cursor-pointer transition">
+          <td class="px-3 py-2 text-left font-mono-code font-extrabold text-slate-800 whitespace-nowrap">${dt}</td>
+          <td class="px-2 py-2 font-black ${dowBadgeCls}">${dowNames[dow]}</td>
+          <td class="px-2 py-2"><span class="px-1.5 py-0.5 rounded ${isWknd ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'} text-[10px] font-extrabold">${isWknd ? '주말' : '평일'}</span></td>
+          ${cells}
+        </tr>`;
+      }).join('');
+    }
+
     function toggleOvertime(idx) {
       if (!hasPerm('canCalendar')) return alert('특근 · 장기휴무 수정 권한이 없습니다.');
       const dt = getSelectedSaturday();
-      if (!isWeekendStr(dt)) return alert('주말(토요일 또는 일요일) 날짜를 선택해 주세요.');
+      if (!dt) return alert('대상 날짜를 선택해 주세요.');
       const dayOfWeek = new Date(dt + 'T12:00:00').getDay();
       const line = OVERTIME_LINES[idx].line;
       if (!OVERTIME_BY_DATE[dt]) OVERTIME_BY_DATE[dt] = {};
-      const curOn = dayOfWeek === 0 ? OVERTIME_BY_DATE[dt][line] === true : OVERTIME_BY_DATE[dt][line] !== false;
-      const next = !curOn;
-      OVERTIME_BY_DATE[dt][line] = next;
-      addAuditLog('특근 변경', `[${dt}] ${line} ${dayOfWeek === 0 ? '일요' : '토요'} 특근 ${next ? 'ON' : 'OFF'}`);
+      const saved = OVERTIME_BY_DATE[dt][line];
+      let logLabel = '';
+      if (dayOfWeek === 0) {
+        const next = saved !== true;
+        OVERTIME_BY_DATE[dt][line] = next;
+        logLabel = `일요 특근 ${next ? 'ON' : 'OFF'}`;
+      } else if (dayOfWeek === 6) {
+        const curOn = saved !== false;
+        const next = !curOn;
+        OVERTIME_BY_DATE[dt][line] = next;
+        logLabel = `토요 특근 ${next ? 'ON' : 'OFF'}`;
+      } else {
+        if (saved === undefined) {
+          OVERTIME_BY_DATE[dt][line] = true;
+          logLabel = '평일 특근 ON';
+        } else if (saved === true) {
+          OVERTIME_BY_DATE[dt][line] = false;
+          logLabel = '평일 휴무';
+        } else {
+          delete OVERTIME_BY_DATE[dt][line];
+          if (!Object.keys(OVERTIME_BY_DATE[dt]).length) delete OVERTIME_BY_DATE[dt];
+          logLabel = '평일 정상(해제)';
+        }
+      }
+      addAuditLog('특근 변경', `[${dt}] ${line} ${logLabel}`);
       saveCalendarToFirebase();
       renderCalendarTab();
       renderMatrix();
@@ -4892,6 +5039,12 @@
             : 'w-full px-3.5 py-2.5 rounded-xl text-emerald-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-emerald-500/30 bg-emerald-500/10';
         }
       });
+      const otNavBtn = document.getElementById('nav-overtime-view');
+      if (otNavBtn) {
+        otNavBtn.className = t === 'calendar'
+          ? 'w-full px-3.5 py-2.5 rounded-xl bg-sky-400 text-slate-950 font-black text-sm flex items-center justify-between gap-2 shadow transition'
+          : 'w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition';
+      }
       if (t === 'scan-history') initScanHistoryTab();
     }
 
