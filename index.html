@@ -1566,22 +1566,43 @@
               <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">ADMIN 전용 설정</span>
               <h3 class="text-base font-extrabold">서열 스캔 통과처리 관리자 패스워드 (4자리)</h3>
             </div>
-            <p class="text-xs text-slate-300 mt-0.5">현장에서 서열 스캔 중 <b>통과처리</b> 버튼 클릭 시 요구되는 관리자 4자리 패스워드를 변경·적용합니다.</p>
+            <p class="text-xs text-slate-300 mt-0.5">현장에서 서열 스캔 중 <b>통과처리</b> 버튼 클릭 시 패스워드 입력 사용 여부(ON/OFF)와 4자리 패스워드를 관리합니다. (시트패드·헤드레스트 전체 적용)</p>
           </div>
-          <span id="cfg-admin-pass-pin-status" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black font-mono-code">설정됨 (기본 0000)</span>
+          <span id="cfg-admin-pass-pin-status" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black font-mono-code">패스워드 ON · **** (기본값)</span>
         </div>
-        <div class="p-5 flex flex-wrap items-center justify-between gap-3 bg-amber-50/40">
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="text-xs font-extrabold text-slate-700">새 패스워드(숫자 4자리):</label>
-            <input id="cfg-admin-pass-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"
-              placeholder="0000"
-              oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);"
-              class="w-32 px-3 py-2 rounded-xl border-2 border-slate-300 focus:border-amber-500 outline-none text-center font-mono-code text-sm font-black tracking-[0.35em] bg-white" />
-            <button type="button" onclick="toggleAdminPassPinVisibility()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">표시/숨김</button>
+        <div class="p-5 space-y-4 bg-amber-50/40">
+          <!-- 패스워드 입력 ON/OFF 토글 (시트패드/헤드레스트 전체 범위) -->
+          <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-amber-200 shadow-sm">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-black text-slate-900">통과 버튼 패스워드 입력 요구</span>
+                <span id="cfg-admin-pass-pin-req-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">ON · 입력 필수</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">적용 범위: <b>시트패드 / 헤드레스트 서열 스캔 전체</b> · OFF로 전환하면 통과 버튼 클릭 시 패스워드 입력 없이 즉시 통과처리됩니다.</p>
+            </div>
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
+              <span class="text-xs font-extrabold text-slate-600" id="cfg-admin-pass-pin-req-label">사용(ON)</span>
+              <div class="relative">
+                <input id="cfg-admin-pass-pin-required" type="checkbox" checked onchange="toggleAdminPassPinRequired(this.checked)" class="sr-only peer" />
+                <div class="w-12 h-7 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-amber-500 transition-colors"></div>
+                <div class="absolute left-1 top-1 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+              </div>
+            </label>
           </div>
-          <button type="button" onclick="saveAdminPassPin()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow flex items-center gap-1.5">
-            <i data-lucide="key-round" class="w-4 h-4"></i><span>패스워드 변경 및 적용</span>
-          </button>
+          <!-- 4자리 패스워드 변경 영역 -->
+          <div id="cfg-admin-pass-pin-row" class="flex flex-wrap items-center justify-between gap-3 transition-opacity">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs font-extrabold text-slate-700">새 패스워드(숫자 4자리):</label>
+              <input id="cfg-admin-pass-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"
+                placeholder="0000"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);"
+                class="w-32 px-3 py-2 rounded-xl border-2 border-slate-300 focus:border-amber-500 outline-none text-center font-mono-code text-sm font-black tracking-[0.35em] bg-white" />
+              <button type="button" onclick="toggleAdminPassPinVisibility()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">표시/숨김</button>
+            </div>
+            <button type="button" onclick="saveAdminPassPin()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow flex items-center gap-1.5">
+              <i data-lucide="key-round" class="w-4 h-4"></i><span>패스워드 변경 및 적용</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -6228,6 +6249,11 @@
               try { localStorage.setItem('seoyon_admin_pass_pin', adminPassPin); } catch (_) {}
               syncAdminPassPinUI();
             }
+            if (typeof s.adminPassPinRequired === 'boolean') {
+              adminPassPinRequired = s.adminPassPinRequired;
+              try { localStorage.setItem('seoyon_admin_pass_pin_required', String(adminPassPinRequired)); } catch (_) {}
+              syncAdminPassPinUI();
+            }
             if (s.operationMode === 'OFFICIAL' || s.operationMode === 'PILOT') {
               operationMode = s.operationMode;
               officialSwitchedAt = s.officialSwitchedAt || null;
@@ -9757,14 +9783,72 @@
       return '0000';
     })();
 
+    let adminPassPinRequired = (function() {
+      try {
+        const saved = localStorage.getItem('seoyon_admin_pass_pin_required');
+        if (saved === 'false') return false;
+        if (saved === 'true') return true;
+      } catch (_) {}
+      return true;
+    })();
+
     function getAdminPassPin() {
       return /^\d{4}$/.test(String(adminPassPin || '')) ? String(adminPassPin) : '0000';
     }
 
+    function isAdminPassPinRequired() {
+      return adminPassPinRequired !== false;
+    }
+
     function syncAdminPassPinUI() {
       const stEl = document.getElementById('cfg-admin-pass-pin-status');
+      const chkEl = document.getElementById('cfg-admin-pass-pin-required');
+      const badgeEl = document.getElementById('cfg-admin-pass-pin-req-badge');
+      const lblEl = document.getElementById('cfg-admin-pass-pin-req-label');
+      const rowEl = document.getElementById('cfg-admin-pass-pin-row');
       const pin = getAdminPassPin();
-      if (stEl) stEl.textContent = `현재 적용: ${'*'.repeat(4)} (${pin === '0000' ? '기본값' : '사용자 지정'})`;
+      const req = isAdminPassPinRequired();
+      if (chkEl) chkEl.checked = req;
+      if (badgeEl) {
+        if (req) {
+          badgeEl.textContent = 'ON · 입력 필수';
+          badgeEl.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black';
+        } else {
+          badgeEl.textContent = 'OFF · 즉시 통과';
+          badgeEl.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-black';
+        }
+      }
+      if (lblEl) lblEl.textContent = req ? '사용(ON)' : '해제(OFF)';
+      if (rowEl) rowEl.classList.toggle('opacity-55', !req);
+      if (stEl) {
+        if (req) {
+          stEl.textContent = `패스워드 ON · ${'*'.repeat(4)} (${pin === '0000' ? '기본값' : '사용자 지정'})`;
+          stEl.className = 'px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black font-mono-code';
+        } else {
+          stEl.textContent = '패스워드 OFF · 즉시 통과';
+          stEl.className = 'px-3 py-1.5 rounded-xl bg-rose-500 text-white text-xs font-black font-mono-code';
+        }
+      }
+    }
+
+    function toggleAdminPassPinRequired(enabled) {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('관리자(ADMIN) 계정만 통과처리 패스워드 사용 여부를 변경할 수 있습니다.');
+        syncAdminPassPinUI();
+        return;
+      }
+      const nextVal = !!enabled;
+      adminPassPinRequired = nextVal;
+      try { localStorage.setItem('seoyon_admin_pass_pin_required', String(nextVal)); } catch (_) {}
+      if (window.fbRootRef) {
+        window.fbRootRef.child('settings').update({
+          adminPassPinRequired: nextVal,
+          adminPassPinReqUpdatedBy: getCurrentUser().name,
+          adminPassPinReqUpdatedAt: new Date().toISOString()
+        });
+      }
+      syncAdminPassPinUI();
+      addAuditLog('설정변경', `ADMIN이 서열 통과처리 패스워드 입력 요구를 ${nextVal ? 'ON(입력 필수)' : 'OFF(즉시 통과)'}로 변경함 (시트패드/헤드레스트 전체)`);
     }
 
     function toggleAdminPassPinVisibility() {
@@ -9810,6 +9894,10 @@
           fb.textContent = '이미 모든 스캔이 완료되었습니다.';
           fb.className = 'text-xs font-black text-emerald-600';
         }
+        return;
+      }
+      if (!isAdminPassPinRequired()) {
+        executeSeqPassCurrentStep();
         return;
       }
       const targetEl = document.getElementById('seq-pass-auth-target');
