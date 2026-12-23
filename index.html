@@ -549,128 +549,192 @@
     </div>
   </div>
 
-  <!-- 서열 2D 매트릭스 스캔 모달 -->
-  <div id="seq-scan-modal" class="hidden fixed inset-0 z-[90] bg-[#cfd7e3] flex items-stretch justify-stretch p-0">
-    <div class="w-full h-[100dvh] bg-[#e8edf5] flex flex-col overflow-hidden">
-      <!-- 상단 MES 타이틀 바 -->
-      <div class="bg-gradient-to-r from-[#1d4e9e] via-[#2b66c2] to-[#1d4e9e] text-white px-4 py-2.5 flex items-center justify-between gap-3 border-b-2 border-blue-900 shrink-0">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-slate-900/80 border border-white/25 flex items-center justify-center font-black text-xs text-cyan-300">MES</div>
-          <div class="leading-tight">
-            <div class="text-[11px] font-black tracking-tight text-sky-200">SEOYONCNF MES</div>
-            <div class="text-[9px] font-bold text-white/75">자동 저장 · LH/RH 순차 스캔 완료 시 자동 서열완료</div>
+  <!-- 서열 2D 매트릭스 스캔 모달 (스플릿 커맨드 센터형 · 11/12/22/22-3 시트패드 전용) -->
+  <div id="seq-scan-modal" class="hidden fixed inset-0 z-[90] bg-slate-100 flex items-stretch justify-stretch p-0">
+    <div class="w-full h-[100dvh] bg-slate-100 flex flex-col overflow-hidden text-slate-900">
+      <!-- 상단 슬림 모던 헤더 -->
+      <div class="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white font-black text-xs flex items-center justify-center shadow-sm shrink-0">MES</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 id="seq-scan-title" class="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">PAD 서열 스캔</h3>
+              <span id="seq-scan-item" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">-</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] font-bold text-slate-500 mt-0.5 flex-wrap font-mono-code">
+              <span id="seq-scan-date">-</span>
+              <span id="seq-scan-slot" class="text-slate-700">-</span>
+              <span class="text-slate-300">·</span>
+              <span>오더 <span id="seq-scan-order" class="text-slate-700">-</span></span>
+              <span class="text-slate-300">·</span>
+              <span class="inline-flex items-center gap-1.5 text-slate-600">
+                <span id="seq-net-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="seq-net-text">네트워크: 정상</span>
+              </span>
+            </div>
           </div>
         </div>
-        <div class="text-center">
-          <h3 id="seq-scan-title" class="text-lg sm:text-xl font-black tracking-wide">PAD 서열 스캔</h3>
-        </div>
-        <div class="text-right font-mono-code text-[11px] font-bold leading-tight text-sky-100">
-          <div id="seq-scan-clock-date">2026-12-14</div>
-          <div id="seq-scan-clock-time">00:00:00</div>
+
+        <div class="flex items-center gap-3 flex-wrap">
+          <!-- 전체 진행률 바 -->
+          <div class="hidden md:flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+            <div class="text-right leading-tight">
+              <div class="text-[10px] font-bold text-slate-400">전체 진행률</div>
+              <div class="text-xs font-black text-slate-900 font-mono-code">
+                <span id="seq-scan-progress-text">(0/0)</span>
+                <span id="seq-scan-progress-pct" class="text-blue-600 ml-1">0%</span>
+              </div>
+            </div>
+            <div class="w-28 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="seq-scan-progress-bar" class="h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full transition-all duration-300" style="width:0%"></div>
+            </div>
+          </div>
+
+          <!-- 시계 -->
+          <div class="hidden sm:block text-right font-mono-code text-[11px] font-bold leading-tight text-slate-500 pr-1">
+            <div id="seq-scan-clock-date">2026-12-23</div>
+            <div id="seq-scan-clock-time" class="text-slate-800 font-black">00:00:00</div>
+          </div>
+
+          <!-- 기존 제어 버튼 (통과 / 닫기) -->
+          <div class="flex items-center gap-2">
+            <button id="seq-scan-pass-btn" type="button" onclick="passSeqCurrentStep()" class="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs sm:text-sm font-black shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed">
+              통과
+            </button>
+            <button type="button" onclick="closeSeqScanModal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-black shadow-xs transition">
+              닫기
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- 정보 및 제어 버튼 바 (서열일자 / 서열시각 / 구분 / 오더번호 / 잔여수량 / 통과 / 닫기) -->
-      <div class="bg-[#dce3ee] px-3 py-2 border-b border-slate-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1 min-w-[280px] max-w-[820px]">
-          <div class="flex border border-slate-400 rounded overflow-hidden bg-white">
-            <span class="bg-[#4b74c6] text-white text-xs font-extrabold px-2.5 py-1.5 flex items-center justify-center shrink-0 min-w-[66px]">서열일자</span>
-            <span id="seq-scan-date" class="px-2.5 py-1.5 text-xs sm:text-sm font-mono-code font-black text-slate-900 flex items-center truncate">-</span>
+      <!-- 중앙 스플릿 커맨드 센터 본문 (좌측 대형 포커스 패널 + 우측 실시간 서열 큐) -->
+      <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 p-3.5 overflow-hidden">
+        <!-- 좌측 포커스 패널 (현재 스캔 대상 + 파렛트 진행 + 카메라 + 피드백 + 2D 입력/모드 버튼) -->
+        <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 min-h-0 overflow-y-auto pr-0.5">
+          <!-- 현재 스캔 대상 대형 카드 -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col gap-3.5 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <span id="seq-focus-plt-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-900 text-white font-mono-code">#1 PLT · 0/0 EA</span>
+              <span id="seq-focus-side-badge" class="px-3 py-1 rounded-full text-xs font-black tracking-wide bg-blue-600 text-white">◀ 좌측 (LH) 스캔</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">순번 / ALC</div>
+                <div class="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                  <span id="seq-focus-seq" class="text-3xl sm:text-4xl font-black text-slate-900 font-mono-code leading-none">#-</span>
+                  <span id="seq-focus-alc" class="text-xl sm:text-2xl font-extrabold text-blue-700 tracking-tight">-</span>
+                  <span id="seq-focus-unit" class="text-xs sm:text-sm font-bold text-slate-400 font-mono-code">(-/-)</span>
+                </div>
+              </div>
+              <div id="seq-focus-seat-svg" class="shrink-0"></div>
+            </div>
+
+            <div id="seq-focus-spec-box" class="p-3.5 sm:p-4 rounded-xl bg-blue-50/80 border border-blue-200">
+              <div id="seq-focus-spec-label" class="text-[11px] font-bold uppercase tracking-wider text-blue-600">현재 스캔 사양명</div>
+              <div id="seq-focus-spec" class="text-xl sm:text-2xl font-black text-slate-900 mt-1 leading-tight break-words">-</div>
+              <div class="mt-2.5 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500 shrink-0">기준 품번</span>
+                <span id="seq-focus-part" class="text-base sm:text-lg font-mono-code font-black text-slate-900 truncate">-</span>
+              </div>
+            </div>
+
+            <!-- 현재 파렛트 진행률 바 -->
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1.5">
+                <span id="seq-focus-plt-label" class="text-slate-600">#1 파렛트 적재 진행</span>
+                <span id="seq-focus-plt-pct" class="text-blue-700 font-mono-code">0 / 0 스캔 (0%)</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+                <div id="seq-focus-plt-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:0%"></div>
+              </div>
+            </div>
           </div>
-          <div class="flex border border-slate-400 rounded overflow-hidden bg-white">
-            <span class="bg-[#4b74c6] text-white text-xs font-extrabold px-2.5 py-1.5 flex items-center justify-center shrink-0 min-w-[66px]">서열시각</span>
-            <span id="seq-scan-slot" class="px-2.5 py-1.5 text-xs sm:text-sm font-mono-code font-black text-slate-900 flex items-center truncate">-</span>
+
+          <!-- 카메라 스캔 프리뷰 (기존 기능·버튼 100% 유지) -->
+          <div id="seq-camera-wrap" class="hidden relative bg-slate-950 rounded-2xl overflow-hidden border-2 border-cyan-500 shadow-md shrink-0">
+            <video id="seq-camera-video" autoplay playsinline muted onclick="triggerSeqCameraRefocus()" class="w-full h-52 sm:h-56 object-cover cursor-pointer"></video>
+            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div class="w-40 h-40 sm:w-44 sm:h-44 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
+                <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
+              </div>
+            </div>
+            <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+              <span id="seq-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
+              <div class="flex items-center gap-1.5">
+                <button id="seq-camera-zoom-btn" type="button" onclick="cycleSeqCameraZoom()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-emerald-300 text-[11px] font-extrabold">2.0x</button>
+                <button id="seq-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
+                <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
+                <button type="button" onclick="stopSeqCameraScan()" class="px-2.5 py-1 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white text-[11px] font-extrabold">닫기</button>
+              </div>
+            </div>
+            <div class="px-3 py-1 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
+              15~25cm 거리에서 사각형 중앙에 맞추세요 · 화면 터치 시 재초점 · 줌/플래시 지원
+            </div>
           </div>
-          <div class="flex border border-slate-400 rounded overflow-hidden bg-white">
-            <span class="bg-[#4b74c6] text-white text-xs font-extrabold px-2.5 py-1.5 flex items-center justify-center shrink-0 min-w-[66px]">구분</span>
-            <span id="seq-scan-item" class="px-2.5 py-1.5 text-xs sm:text-sm font-black text-slate-900 flex items-center truncate">-</span>
+
+          <!-- 실시간 스캔 피드백 배너 (기존 #seq-scan-feedback 유지) -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 shrink-0">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-black text-[10px] tracking-wide">알림</span>
+              <span class="text-[11px] font-bold text-slate-400">자동 저장 · LH/RH 순차 검증</span>
+            </div>
+            <span id="seq-scan-feedback" class="text-xs sm:text-sm font-black text-slate-700 block break-words leading-snug">대기 중 (바코드 스캔 시 자동 저장)</span>
           </div>
-          <div class="flex border border-slate-400 rounded overflow-hidden bg-white">
-            <span class="bg-[#4b74c6] text-white text-xs font-extrabold px-2.5 py-1.5 flex items-center justify-center shrink-0 min-w-[66px]">오더번호</span>
-            <span id="seq-scan-order" class="px-2.5 py-1.5 text-xs sm:text-sm font-mono-code font-black text-slate-900 flex items-center truncate">-</span>
+
+          <!-- KPI 3열 요약 카드 -->
+          <div class="grid grid-cols-3 gap-2 shrink-0">
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center shadow-xs">
+              <div class="text-[11px] font-bold text-slate-500">잔여 스캔</div>
+              <div id="seq-scan-rem-count" class="text-2xl font-mono-code font-black text-slate-900 mt-0.5 leading-none">0</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center shadow-xs">
+              <div class="text-[11px] font-bold text-slate-500">완료 (OK)</div>
+              <div id="seq-scan-done-count" class="text-2xl font-mono-code font-black text-emerald-600 mt-0.5 leading-none">0</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center shadow-xs">
+              <div class="text-[11px] font-bold text-slate-500">통과/PASS</div>
+              <div id="seq-scan-pass-count" class="text-2xl font-mono-code font-black text-amber-600 mt-0.5 leading-none">0</div>
+            </div>
+          </div>
+
+          <!-- 2D 스캔 입력 바 + HID / 카메라 버튼 (기존 ID·핸들러 100% 유지) -->
+          <div class="bg-slate-900 rounded-2xl p-3 flex flex-col gap-2 shadow-sm shrink-0 mt-auto">
+            <div class="flex items-center gap-2">
+              <input id="seq-scan-input" type="text" autocomplete="off" spellcheck="false"
+                placeholder="2D 매트릭스 스캔 또는 입력 (자동 저장)"
+                onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }"
+                class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-800 text-white placeholder-slate-400 font-mono-code text-xs sm:text-sm font-bold border border-slate-700 focus:border-cyan-400 focus:outline-none" />
+              <button id="seq-scan-submit-btn" type="button" onclick="processSeqBarcodeInput()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">확인</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="seq-serial-toggle-btn" type="button" onclick="toggleSeqSerialMode()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-black flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="usb" class="w-3.5 h-3.5"></i><span id="seq-serial-toggle-label">HID 모드</span>
+              </button>
+              <button id="seq-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="seq-camera-toggle-label">카메라</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
-          <div class="bg-white border border-slate-400 rounded px-3 py-1 flex items-center gap-2 shadow-inner min-w-[110px] justify-center">
-            <span class="text-[11px] font-extrabold text-slate-500">잔여</span>
-            <span id="seq-scan-rem-count" class="text-xl sm:text-2xl font-mono-code font-black text-slate-900 leading-none">0</span>
-            <span id="seq-scan-progress-text" class="text-[11px] font-mono-code font-bold text-blue-700">(0/0)</span>
+        <!-- 우측 실시간 서열 큐 패널 -->
+        <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col min-h-0 overflow-hidden">
+          <div class="flex-1 overflow-auto">
+            <table class="w-full border-collapse text-xs sm:text-sm">
+              <thead class="sticky top-0 z-20 bg-slate-900 text-slate-200 shadow-xs">
+                <tr>
+                  <th class="px-2.5 py-2.5 text-center font-extrabold w-20 text-[11px]">순번</th>
+                  <th class="px-2 py-2.5 text-center font-extrabold w-20 text-[11px]">ALC</th>
+                  <th class="px-2 py-2.5 text-center font-extrabold w-14 text-[11px]">수량</th>
+                  <th class="px-3 py-2.5 text-left font-extrabold text-[11px]">좌측 (LH) 사양 · 품번 · 스캔결과</th>
+                  <th class="px-3 py-2.5 text-left font-extrabold text-[11px]">우측 (RH) 사양 · 품번 · 스캔결과</th>
+                </tr>
+              </thead>
+              <tbody id="seq-scan-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
           </div>
-          <button id="seq-scan-pass-btn" type="button" onclick="passSeqCurrentStep()" class="px-6 py-2.5 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 hover:from-amber-200 hover:to-amber-300 border border-slate-500 text-slate-900 text-sm font-black shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
-            통과
-          </button>
-          <button type="button" onclick="closeSeqScanModal()" class="px-6 py-2.5 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 hover:from-slate-200 hover:to-slate-400 border border-slate-500 text-slate-900 text-sm font-black shadow-sm">
-            닫기
-          </button>
-        </div>
-      </div>
-
-      <!-- 중앙 넓은 서열 스캔 테이블 (순번 / ALC / 수량 / 좌측(LH) / 우측(RH)) -->
-      <div class="flex-1 overflow-auto bg-[#f7f7f0] border-b border-slate-400">
-        <table class="w-full border-collapse text-xs sm:text-sm">
-          <thead class="sticky top-0 z-10 bg-[#555555] text-white shadow-sm">
-            <tr>
-              <th class="border border-slate-400 px-2 py-2 text-center font-extrabold w-16">순번</th>
-              <th class="border border-slate-400 px-2 py-2 text-center font-extrabold w-24">ALC</th>
-              <th class="border border-slate-400 px-2 py-2 text-center font-extrabold w-16">수량</th>
-              <th class="border border-slate-400 px-3 py-2 text-center font-extrabold">좌측 (LH) 사양 · 품번 · 스캔결과</th>
-              <th class="border border-slate-400 px-3 py-2 text-center font-extrabold">우측 (RH) 사양 · 품번 · 스캔결과</th>
-            </tr>
-          </thead>
-          <tbody id="seq-scan-table-body" class="divide-y divide-slate-300"></tbody>
-        </table>
-      </div>
-
-      <!-- 카메라 스캔 프리뷰 -->
-      <div id="seq-camera-wrap" class="hidden relative bg-slate-950 border-t-2 border-cyan-500 shadow-inner shrink-0">
-        <video id="seq-camera-video" autoplay playsinline muted onclick="triggerSeqCameraRefocus()" class="w-full h-56 sm:h-64 object-cover cursor-pointer"></video>
-        <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div class="w-44 h-44 sm:w-52 sm:h-52 border-2 border-cyan-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] relative">
-            <span class="absolute left-2 right-2 top-1/2 h-0.5 bg-cyan-400/80 animate-pulse"></span>
-          </div>
-        </div>
-        <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
-          <span id="seq-camera-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-cyan-300 text-[11px] font-black">고해상도 카메라 준비중...</span>
-          <div class="flex items-center gap-1.5">
-            <button id="seq-camera-zoom-btn" type="button" onclick="cycleSeqCameraZoom()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-emerald-300 text-[11px] font-extrabold">2.0x</button>
-            <button id="seq-camera-torch-btn" type="button" onclick="toggleSeqCameraTorch()" class="hidden px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-extrabold">플래시</button>
-            <button type="button" onclick="switchSeqCameraFacing()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-extrabold">전/후면 전환</button>
-            <button type="button" onclick="stopSeqCameraScan()" class="px-2.5 py-1 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white text-[11px] font-extrabold">닫기</button>
-          </div>
-        </div>
-        <div class="px-3 py-1 bg-slate-900 text-[11px] text-slate-300 font-bold text-center">
-          15~25cm 거리에서 사각형 중앙에 맞추세요 · 화면 터치 시 재초점 · 줌/플래시 지원
-        </div>
-      </div>
-
-      <!-- 스캔 입력 바 -->
-      <div class="bg-slate-900 px-3 py-2 flex flex-wrap items-center gap-2 border-t border-slate-700 shrink-0">
-        <span class="text-[11px] font-extrabold text-cyan-300 shrink-0">2D 스캔 입력:</span>
-        <input id="seq-scan-input" type="text" autocomplete="off" spellcheck="false"
-          placeholder="스캐너로 2D 매트릭스를 스캔하세요 (자동 저장)"
-          onkeydown="if(event.key==='Enter'){ event.preventDefault(); processSeqBarcodeInput(); }"
-          class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-white text-slate-900 font-mono-code text-xs sm:text-sm font-bold border-2 border-cyan-400 focus:outline-none" />
-        <button id="seq-scan-submit-btn" type="button" onclick="processSeqBarcodeInput()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold disabled:opacity-40 disabled:cursor-not-allowed">확인</button>
-        <button id="seq-serial-toggle-btn" type="button" onclick="toggleSeqSerialMode()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-500 text-xs font-black flex items-center gap-1.5 transition">
-          <i data-lucide="usb" class="w-3.5 h-3.5"></i><span id="seq-serial-toggle-label">HID 모드</span>
-        </button>
-        <button id="seq-camera-toggle-btn" type="button" onclick="toggleSeqCameraScan()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold flex items-center gap-1">
-          <i data-lucide="camera" class="w-3.5 h-3.5"></i><span id="seq-camera-toggle-label">카메라</span>
-        </button>
-      </div>
-
-      <!-- 하단 MES 알림 바 + 네트워크 상태 -->
-      <div class="bg-[#d7dfeb] px-2.5 py-1.5 border-t border-slate-400 flex items-center justify-between gap-2 text-xs shrink-0">
-        <div class="flex items-center gap-2 flex-1 min-w-0">
-          <span class="px-2.5 py-1 rounded bg-[#0f2954] text-white font-black text-[11px] shrink-0">⚠ 알림</span>
-          <div class="px-3 py-1 rounded bg-white border border-slate-400 flex-1 min-w-0">
-            <span id="seq-scan-feedback" class="text-xs font-black text-slate-700 block truncate">대기 중 (바코드 스캔 시 자동 저장)</span>
-          </div>
-        </div>
-        <div class="px-3 py-1 rounded bg-[#3a68b8] text-white text-[11px] font-extrabold shrink-0 flex items-center gap-1.5">
-          <span id="seq-net-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="seq-net-text">네트워크: 정상</span>
         </div>
       </div>
     </div>
@@ -11086,6 +11150,24 @@
       gridEl.innerHTML = cellsHtml.join('');
     }
 
+    function buildSeqSeatPairSvg(activeSide, isDone) {
+      const lhActive = !isDone && activeSide === 'LH';
+      const rhActive = !isDone && activeSide === 'RH';
+      const lhFill = isDone ? '#10b981' : (lhActive ? '#2563eb' : (rhActive ? '#10b981' : '#f1f5f9'));
+      const lhStroke = isDone ? '#34d399' : (lhActive ? '#60a5fa' : (rhActive ? '#34d399' : '#cbd5e1'));
+      const rhFill = isDone ? '#10b981' : (rhActive ? '#0d9488' : '#f1f5f9');
+      const rhStroke = isDone ? '#34d399' : (rhActive ? '#2dd4bf' : '#cbd5e1');
+      const lhText = (isDone || lhActive || rhActive) ? '#ffffff' : '#64748b';
+      const rhText = (isDone || rhActive) ? '#ffffff' : '#64748b';
+      return `<svg viewBox="0 0 112 52" class="w-24 h-11" aria-hidden="true">
+        <rect x="4" y="6" width="44" height="40" rx="10" fill="${lhFill}" stroke="${lhStroke}" stroke-width="2.5"/>
+        <text x="26" y="31" text-anchor="middle" font-size="13" font-weight="800" fill="${lhText}">LH</text>
+        <path d="M53 26 L59 26" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+        <rect x="64" y="6" width="44" height="40" rx="10" fill="${rhFill}" stroke="${rhStroke}" stroke-width="2.5"/>
+        <text x="86" y="31" text-anchor="middle" font-size="13" font-weight="800" fill="${rhText}">RH</text>
+      </svg>`;
+    }
+
     function renderSeqScanModal() {
       if (isHrScanMode()) {
         renderHrGridScanModal();
@@ -11106,13 +11188,24 @@
       if (orderEl) orderEl.textContent = it.orderNo || '-';
 
       const doneSteps = scanSteps.filter(st => !!scannedMap[st.key]);
+      const passSteps = doneSteps.filter(st => !!(scannedMap[st.key] && scannedMap[st.key].pass));
+      const okOnlyCount = Math.max(0, doneSteps.length - passSteps.length);
       const remCount = Math.max(0, scanSteps.length - doneSteps.length);
+      const totalPct = scanSteps.length ? Math.round((doneSteps.length / scanSteps.length) * 100) : 0;
       const nextStep = scanSteps.find(st => !scannedMap[st.key]) || null;
 
       const remEl = document.getElementById('seq-scan-rem-count');
       if (remEl) remEl.textContent = String(remCount);
+      const doneCntEl = document.getElementById('seq-scan-done-count');
+      if (doneCntEl) doneCntEl.textContent = String(okOnlyCount);
+      const passCntEl = document.getElementById('seq-scan-pass-count');
+      if (passCntEl) passCntEl.textContent = String(passSteps.length);
       const progEl = document.getElementById('seq-scan-progress-text');
       if (progEl) progEl.textContent = `(${doneSteps.length}/${scanSteps.length})`;
+      const pctEl = document.getElementById('seq-scan-progress-pct');
+      if (pctEl) pctEl.textContent = `${totalPct}%`;
+      const barEl = document.getElementById('seq-scan-progress-bar');
+      if (barEl) barEl.style.width = `${totalPct}%`;
 
       const passBtn = document.getElementById('seq-scan-pass-btn');
       if (passBtn) passBtn.disabled = !nextStep || seqMismatchLocked;
@@ -11125,11 +11218,22 @@
         netText.textContent = online ? '네트워크: 정상' : '네트워크: 로컬';
       }
 
-      // 순번 + 단위(unitIdx)별로 LH(좌측) / RH(우측) 페어링
+      // 순번 + 단위(unitIdx)별로 LH(좌측) / RH(우측) 페어링 + 파렛트별 진행률 집계
       const unitRows = [];
       const unitMap = new Map();
+      const pltStats = new Map();
       scanSteps.forEach(st => {
+        const pKey = String(st.palletNo || 1);
+        let pStat = pltStats.get(pKey);
+        if (!pStat) {
+          pStat = { totalScans: 0, doneScans: 0, units: new Set(), doneUnits: 0 };
+          pltStats.set(pKey, pStat);
+        }
+        pStat.totalScans++;
+        if (scannedMap[st.key]) pStat.doneScans++;
+
         const uKey = `${st.palletNo}_${st.seqStr}_${st.unitIdx}`;
+        pStat.units.add(uKey);
         let entry = unitMap.get(uKey);
         if (!entry) {
           entry = {
@@ -11152,43 +11256,126 @@
         else if (!entry.lh) entry.lh = st;
         else entry.rh = st;
       });
+      unitRows.forEach(u => {
+        const pStat = pltStats.get(String(u.palletNo || 1));
+        if (!pStat) return;
+        const lhOk = !u.lh || !!scannedMap[u.lh.key];
+        const rhOk = !u.rh || !!scannedMap[u.rh.key];
+        if (lhOk && rhOk) pStat.doneUnits++;
+      });
 
-      const renderSideCell = (st) => {
+      // 좌측 대형 포커스 카드 갱신
+      const focusStep = nextStep || scanSteps[scanSteps.length - 1] || null;
+      const isAllDone = !nextStep && scanSteps.length > 0;
+      const activePltKey = String((focusStep && focusStep.palletNo) || 1);
+      const activePltStat = pltStats.get(activePltKey) || { totalScans: 0, doneScans: 0, units: new Set(), doneUnits: 0 };
+      const activePltPct = activePltStat.totalScans ? Math.round((activePltStat.doneScans / activePltStat.totalScans) * 100) : 0;
+      const activeSide = isAllDone ? 'DONE' : ((focusStep && focusStep.side) || 'LH');
+      const isLhTarget = !isAllDone && activeSide !== 'RH';
+
+      const pltBadgeEl = document.getElementById('seq-focus-plt-badge');
+      if (pltBadgeEl) pltBadgeEl.textContent = `#${activePltKey} PLT · ${activePltStat.doneUnits}/${activePltStat.units.size} EA`;
+
+      const sideBadgeEl = document.getElementById('seq-focus-side-badge');
+      if (sideBadgeEl) {
+        if (isAllDone) {
+          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-emerald-600 text-white';
+          sideBadgeEl.textContent = '✓ 전체 스캔 완료';
+        } else if (activeSide === 'RH') {
+          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-teal-600 text-white animate-pulse';
+          sideBadgeEl.textContent = '우측 (RH) 스캔 ▶';
+        } else {
+          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-blue-600 text-white animate-pulse';
+          sideBadgeEl.textContent = '◀ 좌측 (LH) 스캔';
+        }
+      }
+
+      const seqEl = document.getElementById('seq-focus-seq');
+      if (seqEl) seqEl.textContent = focusStep ? `#${Number(focusStep.seqStr) || focusStep.seqStr}` : '#-';
+      const alcEl = document.getElementById('seq-focus-alc');
+      if (alcEl) alcEl.textContent = (focusStep && focusStep.alc) || '-';
+      const unitEl = document.getElementById('seq-focus-unit');
+      if (unitEl) unitEl.textContent = focusStep ? `(${focusStep.unitIdx}/${focusStep.unitTotal})` : '';
+      const svgEl = document.getElementById('seq-focus-seat-svg');
+      if (svgEl) svgEl.innerHTML = buildSeqSeatPairSvg(activeSide, isAllDone);
+
+      const specBoxEl = document.getElementById('seq-focus-spec-box');
+      const specLabelEl = document.getElementById('seq-focus-spec-label');
+      const specEl = document.getElementById('seq-focus-spec');
+      const partEl = document.getElementById('seq-focus-part');
+      if (specBoxEl && specLabelEl) {
+        if (isAllDone) {
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-emerald-50 border border-emerald-200';
+          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-emerald-700';
+          specLabelEl.textContent = '서열 스캔 완료';
+        } else if (isLhTarget) {
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-blue-50/80 border border-blue-200';
+          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-blue-600';
+          specLabelEl.textContent = '현재 스캔 사양명 (LH)';
+        } else {
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-teal-50/80 border border-teal-200';
+          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-teal-700';
+          specLabelEl.textContent = '현재 스캔 사양명 (RH)';
+        }
+      }
+      if (specEl) specEl.textContent = isAllDone ? '전체 서열 스캔 완료' : ((focusStep && focusStep.specName) || '-');
+      if (partEl) partEl.textContent = isAllDone ? `${doneSteps.length}/${scanSteps.length} 스캔` : ((focusStep && focusStep.expectedPart) || '-');
+
+      const pltLabelEl = document.getElementById('seq-focus-plt-label');
+      if (pltLabelEl) pltLabelEl.textContent = `#${activePltKey} 파렛트 적재 진행`;
+      const pltPctEl = document.getElementById('seq-focus-plt-pct');
+      if (pltPctEl) pltPctEl.textContent = `${activePltStat.doneScans} / ${activePltStat.totalScans} 스캔 (${activePltPct}%)`;
+      const pltBarEl = document.getElementById('seq-focus-plt-bar');
+      if (pltBarEl) {
+        pltBarEl.style.width = `${activePltPct}%`;
+        pltBarEl.className = `h-full rounded-full transition-all duration-300 ${activePltPct === 100 ? 'bg-emerald-500' : 'bg-blue-600'}`;
+      }
+
+      // 우측 실시간 서열 큐 셀 렌더러
+      const renderSideCell = (st, sideKind) => {
         if (!st) {
-          return '<td class="border border-slate-300 px-3 py-2 bg-slate-100 text-center text-slate-400 font-bold">-</td>';
+          return '<td class="px-2 py-1.5 align-middle"><div class="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center text-slate-300 font-bold text-xs">-</div></td>';
         }
         const rec = scannedMap[st.key];
         const isNext = nextStep && nextStep.key === st.key;
-        let cellBg = '';
-        let statusHtml = '';
+        let boxClass = 'bg-slate-50/80 border-slate-200/80 text-slate-700';
+        let specClass = 'text-slate-900';
+        let partClass = 'text-blue-600';
+        let statusHtml = `<span class="text-[10px] font-bold text-slate-400">스캔 대기</span>`;
+
         if (rec) {
           if (rec.pass) {
-            cellBg = 'bg-amber-50';
+            boxClass = 'bg-amber-50 border-amber-300 text-amber-950';
+            partClass = 'text-amber-800';
             const passLabel = rec.autoPass ? (rec.scannedBy === '자동PASS(모품목외)' ? '자동 PASS (모품목 외)' : '자동 PASS (LX3)') : `PASS · ${rec.scannedAt || ''}`;
-            statusHtml = `<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[11px] font-black">${escapeHtml(passLabel)}</span>`;
+            statusHtml = `<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black">${escapeHtml(passLabel)}</span>`;
           } else {
-            cellBg = 'bg-emerald-50';
+            boxClass = 'bg-emerald-50 border-emerald-200 text-emerald-950';
+            partClass = 'text-emerald-700';
             statusHtml = `
-              <span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-black shrink-0">스캔완료</span>
-              <span class="font-mono-code text-[11px] text-emerald-900 font-bold truncate" title="${escapeHtml(rec.rawBarcode || rec.scannedPart || '')}">${escapeHtml(rec.rawBarcode || rec.scannedPart || '')}</span>
-              <span class="text-[11px] font-mono-code text-slate-500 ml-auto shrink-0">${escapeHtml(rec.scannedAt || '')}</span>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black shrink-0">OK</span>
+              <span class="font-mono-code text-[10px] text-emerald-900 font-bold truncate" title="${escapeHtml(rec.rawBarcode || rec.scannedPart || '')}">${escapeHtml(rec.rawBarcode || rec.scannedPart || '')}</span>
+              <span class="text-[10px] font-mono-code text-emerald-700/80 ml-auto shrink-0">${escapeHtml(rec.scannedAt || '')}</span>
             `;
           }
         } else if (isNext) {
-          cellBg = 'bg-blue-50 ring-2 ring-inset ring-blue-600';
-          statusHtml = `<span class="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-black animate-pulse">▶ 현재 스캔 대상</span>`;
-        } else {
-          statusHtml = `<span class="text-[11px] font-bold text-slate-400">스캔 대기</span>`;
+          const activeColor = sideKind === 'RH' ? 'bg-teal-600 border-teal-600' : 'bg-blue-600 border-blue-600';
+          boxClass = `${activeColor} text-white shadow-sm`;
+          specClass = 'text-white';
+          partClass = sideKind === 'RH' ? 'text-teal-100' : 'text-blue-100';
+          statusHtml = `<span class="text-[10px] font-black text-white/95 animate-pulse">▶ 현재 스캔 대상</span>`;
         }
 
         return `
-          <td ${isNext ? 'id="seq-active-cell"' : ''} class="border border-slate-300 px-3 py-2 align-middle ${cellBg}">
-            <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <span class="font-extrabold text-slate-900 text-xs sm:text-sm">${escapeHtml(st.specName || '-')}</span>
-              <span class="font-mono-code font-black text-xs text-indigo-700">${escapeHtml(st.expectedPart || '-')}</span>
-            </div>
-            <div class="mt-1 flex items-center gap-1.5 min-w-0">
-              ${statusHtml}
+          <td ${isNext ? 'id="seq-active-cell"' : ''} class="px-2 py-1.5 align-middle">
+            <div class="px-2.5 py-1.5 rounded-xl border transition ${boxClass}">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="font-extrabold text-xs sm:text-[13px] ${specClass}">${escapeHtml(st.specName || '-')}</span>
+                <span class="font-mono-code font-bold text-[11px] ${partClass}">${escapeHtml(st.expectedPart || '-')}</span>
+              </div>
+              <div class="mt-1 flex items-center gap-1.5 min-w-0">
+                ${statusHtml}
+              </div>
             </div>
           </td>
         `;
@@ -11196,22 +11383,48 @@
 
       const tbody = document.getElementById('seq-scan-table-body');
       if (tbody) {
-        tbody.innerHTML = unitRows.map((u, idx) => {
-          const rowBg = idx % 2 === 0 ? 'bg-white' : 'bg-[#fbfaf2]';
+        let lastPlt = null;
+        const rowsHtml = [];
+        unitRows.forEach((u) => {
+          const pKey = String(u.palletNo || 1);
+          if (pKey !== lastPlt) {
+            lastPlt = pKey;
+            const ps = pltStats.get(pKey) || { totalScans: 0, doneScans: 0, units: new Set() };
+            const pPct = ps.totalScans ? Math.round((ps.doneScans / ps.totalScans) * 100) : 0;
+            const dotColor = pPct === 100 ? 'bg-emerald-500' : (pKey === activePltKey ? 'bg-blue-600' : 'bg-slate-400');
+            rowsHtml.push(`
+              <tr class="bg-slate-100/95 border-y border-slate-200">
+                <td colspan="5" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-600">
+                  <div class="flex items-center justify-between">
+                    <span class="inline-flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+                      #${escapeHtml(pKey)} PLT (${ps.units.size} EA)
+                    </span>
+                    <span class="font-mono-code ${pPct === 100 ? 'text-emerald-600' : 'text-slate-500'}">${ps.doneScans}/${ps.totalScans} 스캔 (${pPct}%)</span>
+                  </div>
+                </td>
+              </tr>
+            `);
+          }
           const isRowActive = (u.lh && nextStep && nextStep.key === u.lh.key) || (u.rh && nextStep && nextStep.key === u.rh.key);
-          return `
+          const rowDone = (!u.lh || !!scannedMap[u.lh.key]) && (!u.rh || !!scannedMap[u.rh.key]);
+          const rowBg = isRowActive ? 'bg-blue-50/80' : (rowDone ? 'bg-slate-50/50 opacity-70' : 'bg-white');
+          rowsHtml.push(`
             <tr ${isRowActive ? 'id="seq-active-row"' : ''} class="${rowBg}">
-              <td class="border border-slate-300 px-2 py-2 text-center font-mono-code font-black text-slate-900">
+              <td class="px-2 py-1.5 text-center font-mono-code font-black ${isRowActive ? 'text-blue-700' : 'text-slate-800'}">
                 <div>${escapeHtml(u.seqNum)}</div>
                 <div class="text-[10px] font-bold text-slate-400">#${escapeHtml(u.palletNo)}PLT</div>
               </td>
-              <td class="border border-slate-300 px-2 py-2 text-center font-mono-code font-black text-slate-900">${escapeHtml(u.alc)}</td>
-              <td class="border border-slate-300 px-2 py-2 text-center font-mono-code font-bold text-slate-700">${escapeHtml(u.unitIdx)}/${escapeHtml(u.unitTotal)}</td>
-              ${renderSideCell(u.lh)}
-              ${renderSideCell(u.rh)}
+              <td class="px-2 py-1.5 text-center">
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono-code font-black text-xs">${escapeHtml(u.alc)}</span>
+              </td>
+              <td class="px-2 py-1.5 text-center font-mono-code font-bold text-slate-500 text-xs">${escapeHtml(u.unitIdx)}/${escapeHtml(u.unitTotal)}</td>
+              ${renderSideCell(u.lh, 'LH')}
+              ${renderSideCell(u.rh, 'RH')}
             </tr>
-          `;
-        }).join('');
+          `);
+        });
+        tbody.innerHTML = rowsHtml.join('');
 
         const activeRow = document.getElementById('seq-active-row');
         if (activeRow) {
