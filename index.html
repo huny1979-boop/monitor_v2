@@ -394,20 +394,21 @@
       }
       .pad3f-table-wrap {
         position: relative;
+        z-index: 2;
         width: 100%;
         border-top: 2px solid #000000;
         border-bottom: 2px solid #000000;
         border-left: 1px solid #000000;
         border-right: 1px solid #000000;
         box-sizing: border-box;
-        background: #ffffff;
+        background: transparent;
       }
       .pad3f-wm {
         position: absolute;
-        top: 12mm;
+        top: 46mm;
         left: 0;
         right: 0;
-        bottom: 0;
+        bottom: 12mm;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -415,12 +416,12 @@
         pointer-events: none;
         z-index: 1;
         user-select: none;
-        overflow: hidden;
+        overflow: visible;
       }
       .pad3f-wm-line {
         font-size: 146pt;
         font-weight: 700;
-        line-height: 0.94;
+        line-height: 1.0;
         color: rgba(110, 110, 110, 0.42);
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
@@ -9345,11 +9346,12 @@
                   </div>
                 </div>
 
+                <div class="pad3f-wm">
+                  <div class="pad3f-wm-line">#${lNo}</div>
+                  <div class="pad3f-wm-line">${serial2d}</div>
+                </div>
+
                 <div class="pad3f-table-wrap">
-                  <div class="pad3f-wm">
-                    <div class="pad3f-wm-line">#${lNo}</div>
-                    <div class="pad3f-wm-line">${serial2d}</div>
-                  </div>
                   <table class="pad3f-table">
                     <thead>${headHtml}</thead>
                     <tbody>${bodyHtml}</tbody>
