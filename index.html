@@ -5460,6 +5460,32 @@
       return null;
     }
 
+    function classifyPadSlotLabel(label) {
+      const s = String(label || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      if (!s) return null;
+      if (s === 'F/C LH' || s === 'FC LH' || s === 'FC_L') return 'fc_l';
+      if (s === 'F/C RH' || s === 'FC RH' || s === 'FC_R') return 'fc_r';
+      if (s === 'F/B LH' || s === 'FB LH' || s === 'FB_L') return 'fb_l';
+      if (s === 'F/B RH' || s === 'FB RH' || s === 'FB_R') return 'fb_r';
+      if (s === 'R/C' || s === 'R/C LH' || s === 'RC' || s === 'RC LH' || s === 'RC_L') return 'rc_l';
+      if (s === 'R/C RH' || s === 'RC RH' || s === 'RC_R') return 'rc_r';
+      if (s === 'R/B LH' || s === 'RB LH' || s === 'RB_L') return 'rb_l';
+      if (s === 'R/B RH' || s === 'RB RH' || s === 'RB_R') return 'rb_r';
+      if (s === '3/C LH' || s === '3C LH' || s === '3C_L') return '3c_l';
+      if (s === '3/C RH' || s === '3C RH' || s === '3C_R') return '3c_r';
+      if (s === '3/B LH' || s === '3B LH' || s === '3B_L') return '3b_l';
+      if (s === '3/B RH' || s === '3B RH' || s === '3B_R') return '3b_r';
+      return null;
+    }
+
+    // 이종확인(스캔값)이 품번 형태인지 판별 (품번이 아닌 품명이면 false -> AUTO PASS 대상)
+    function isPadScanValuePartCode(val) {
+      const s = String(val || '').trim().toUpperCase();
+      if (!s || s === '-' || s === 'AUTO PASS' || s === 'AUTO_PASS') return false;
+      if (/\s/.test(s) || /[가-힣]/.test(s)) return false;
+      return /^(?:HSD)?\d{3}[A-Z0-9]{2}-?[A-Z0-9]{4,}(?:_[A-Z0-9]+)?$/.test(s);
+    }
+
     function downloadMasterTemplateXlsx() {
       if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리 로딩 중입니다.'); return; }
       const wb = XLSX.utils.book_new();
@@ -5545,13 +5571,22 @@
           const padHdr = rows[hdrIdx] || [];
           let padFactCol = padHdr.findIndex(c => String(c || '').includes('공장'));
           if (padFactCol < 0) padFactCol = 5;
+          const padSlotCol = padHdr.findIndex(c => {
+            const t = String(c || '').trim();
+            return t === '품목구분' || t === '품목' || t === '위치구분';
+          });
+          const padScanCol = padHdr.findIndex(c => {
+            const t = String(c || '').trim();
+            return t.includes('이종확인') || t.includes('스캔값') || t.includes('스캔코드');
+          });
           for (let i = hdrIdx + 1; i < rows.length; i++) {
             const r = rows[i];
             const alc = String(r[0] || '').trim().toUpperCase();
             const part = String(r[3] || '').trim();
             const spec = String(r[4] || '').trim();
-            if (!alc || !part || !spec) continue;
-            const key = classifyPadPartPrefix(part);
+            if (!alc || !part || part === '-' || !spec || spec === '-') continue;
+            const explicitSlot = padSlotCol >= 0 ? classifyPadSlotLabel(r[padSlotCol]) : null;
+            const key = explicitSlot || classifyPadPartPrefix(part);
             if (!key) continue;
             const car = String(r[1] || '').trim().toUpperCase();
             const factRaw = String(r[padFactCol] || '').trim();
@@ -5563,8 +5598,26 @@
               padMap[alc][key + 'f'] = factVal;
               if (!padMap[alc].factory) padMap[alc].factory = factVal;
             }
+            const partU = String(part).toUpperCase();
             padMap[alc][key] = spec;
-            padMap[alc][key + 'p'] = String(part).toUpperCase();
+            padMap[alc][key + 'p'] = partU;
+            if (padScanCol >= 0) {
+              const scanRaw = String(r[padScanCol] || '').trim();
+              if (scanRaw && scanRaw !== '-') {
+                const scanU = scanRaw.toUpperCase();
+                if (scanU === 'AUTO PASS' || scanU === 'AUTO_PASS' || !isPadScanValuePartCode(scanRaw)) {
+                  padMap[alc][key + 's'] = 'AUTO PASS';
+                } else {
+                  const pNorm = partU.replace(/-/g, '');
+                  const sNorm = scanU.replace(/-/g, '');
+                  if (sNorm !== pNorm) {
+                    padMap[alc][key + 's'] = scanU;
+                  } else {
+                    delete padMap[alc][key + 's'];
+                  }
+                }
+              }
+            }
           }
         }
 
@@ -5914,6 +5967,7 @@
             const factory = String(rec[fk] || rec.factory || '').trim();
             if (factory) hasAnyFactoryInfo = true;
             if (factQ && factQ !== 'ALL' && factory !== factQ) return;
+            const scanVal = String(rec[sk + 's'] || '').trim() || (part ? part.replace(/-/g, '') : '-');
             rows.push({
               ALC: alc,
               공장구분: factory || '-',
@@ -5922,6 +5976,7 @@
               품목: itemName,
               위치: side,
               품번: part || '-',
+              이종확인: scanVal,
               사양명: spec || '-'
             });
           });
@@ -6529,7 +6584,9 @@
       '11라인': { 'F/B': 13, 'F/C': 15, 'R/B': 12, 'R/C': 8 },
       '12라인': { 'F/B': 13, 'F/C': 14, 'R/B': 12, 'R/C': 9 },
       '22라인': { 'F/B': 11, 'F/C': 14, 'R/B': 11, 'R/C': 14 },
-      '22-3라인': { '3/B': 14, '3/C': 24 }
+      '22-3라인': { '3/B': 14, '3/C': 24 },
+      '31라인': { 'F/C': 20, 'F/B': 12, 'R/C': 9, 'R/B': 8 },
+      '32라인': { 'F/C': 20, 'F/B': 12, 'R/C': 9, 'R/B': 8 }
     };
     const HR_PACK_LIMITS = {
       '11라인': { 'FRT H/R': 42, 'RR+CTR H/R': 28 },
@@ -6767,7 +6824,7 @@
       return `${lNo}|${mid}|${palletNo}`;
     }
 
-    function getPadPackMultiplier(lineName, itemName, carName) {
+    function getPadPackMultiplier(lineName, itemName, carName, lhPart, rhPart, lhSpec, rhSpec) {
       const carU = String(carName || '').toUpperCase();
       if (lineName === '12라인') {
         if (itemName === 'F/C' && carU.includes('NEN')) return 1.5;
@@ -6775,6 +6832,16 @@
       }
       if (lineName === '22-3라인' && carU.includes('LX3')) {
         if (itemName === '3/C') return 1.3;
+      }
+      if ((lineName === '31라인' || lineName === '32라인') && itemName === 'R/B') {
+        const hasRh = (String(rhPart || '').trim() && String(rhPart || '').trim() !== '-')
+          || (String(rhSpec || '').trim() && String(rhSpec || '').trim() !== '-');
+        if (hasRh) {
+          if (carU.includes('CN8')) return 1;
+          if (carU.includes('CN7') || carU.includes('SX2') || carU.includes('QX') || carU.includes('SX3')) {
+            return 0.5;
+          }
+        }
       }
       return 1;
     }
@@ -6826,11 +6893,13 @@
         const rhSpec = String(m[rk] || '').trim();
         const lhPart = String(m[lpk] || '').trim();
         const rhPart = String(m[rpk] || '').trim();
+        const lhScan = String(m[lk + 's'] || '').trim();
+        const rhScan = String(m[rk + 's'] || '').trim();
         if (shouldExcludePadNoSpecRow(lineName, itemName, car, lhSpec, rhSpec, lhPart, rhPart)) {
           excludedNoSpecQty += qty;
           return;
         }
-        const mult = getPadPackMultiplier(lineName, itemName, car);
+        const mult = getPadPackMultiplier(lineName, itemName, car, lhPart, rhPart, lhSpec, rhSpec);
 
         // 1개씩 또는 분할 적입 (수량이 남은 공간 초과 시 자동 분할)
         let remQty = qty;
@@ -6861,6 +6930,8 @@
             rhSpec: rhSpec || '-',
             lhPart,
             rhPart,
+            lhScan,
+            rhScan,
             mult
           });
           remQty -= takeQty;
@@ -8330,6 +8401,19 @@
             autoPassReason: 'NO_BOM'
           };
         }
+        const rawScan = String(side === 'LH' ? (pr.lhScan || '') : (pr.rhScan || '')).trim();
+        const scanU = rawScan.toUpperCase();
+        const isScanNameAutoPass = !!rawScan && (
+          scanU === 'AUTO PASS' || scanU === 'AUTO_PASS' || !isPadScanValuePartCode(rawScan)
+        );
+        const hasAltScanPart = !!rawScan && !isScanNameAutoPass && isPadScanValuePartCode(rawScan);
+        const effExpectedPart = hasAltScanPart
+          ? `${rawPart} → ${scanU}`
+          : (isScanNameAutoPass ? `${rawPart || '-'} (AUTO PASS)` : rawPart);
+        const effExpectedMain = hasAltScanPart
+          ? scanU.replace(/-/g, '').toUpperCase()
+          : parentMain;
+        const isLx3 = is22PadLx3AutoPass(pr.car);
         return {
           key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_${side}`,
           palletNo: plt.palletNo,
@@ -8341,10 +8425,10 @@
           unitTotal: pr.qty,
           side,
           specName,
-          expectedPart: rawPart,
-          expectedMain: parentMain,
-          autoPass: is22PadLx3AutoPass(pr.car),
-          autoPassReason: 'LX3'
+          expectedPart: effExpectedPart,
+          expectedMain: effExpectedMain,
+          autoPass: isScanNameAutoPass || isLx3,
+          autoPassReason: isScanNameAutoPass ? 'SCAN_NAME' : 'LX3'
         };
       };
 
@@ -8395,6 +8479,7 @@
       scanSteps.forEach(st => {
         if (st.autoPass && !scannedMap[st.key]) {
           const isNoBom = st.autoPassReason === 'NO_BOM';
+          const isScanName = st.autoPassReason === 'SCAN_NAME';
           const rec = {
             key: st.key,
             palletNo: st.palletNo,
@@ -8404,12 +8489,12 @@
             alc: st.alc,
             side: st.side,
             expectedPart: st.expectedPart,
-            scannedPart: isNoBom ? 'AUTO_PASS(모품목외)' : 'AUTO_PASS(LX3)',
-            rawBarcode: isNoBom ? 'AUTO_PASS_NO_BOM' : 'AUTO_PASS_LX3',
+            scannedPart: isNoBom ? 'AUTO_PASS(모품목외)' : (isScanName ? 'AUTO_PASS(품명)' : 'AUTO_PASS(LX3)'),
+            rawBarcode: isNoBom ? 'AUTO_PASS_NO_BOM' : (isScanName ? 'AUTO_PASS_NAME' : 'AUTO_PASS_LX3'),
             pass: true,
             autoPass: true,
             scannedAt: nowTimeStr(),
-            scannedBy: isNoBom ? '자동PASS(모품목외)' : '자동PASS(LX3)'
+            scannedBy: isNoBom ? '자동PASS(모품목외)' : (isScanName ? '자동PASS(품명)' : '자동PASS(LX3)')
           };
           scannedMap[st.key] = rec;
           autoPatch[safeFbKey(st.key)] = rec;
@@ -11589,7 +11674,7 @@
           if (rec.pass) {
             boxClass = 'bg-amber-50 border-amber-300 text-amber-950';
             partClass = 'text-amber-800';
-            const passLabel = rec.autoPass ? (rec.scannedBy === '자동PASS(모품목외)' ? '자동 PASS (모품목 외)' : '자동 PASS (LX3)') : `PASS · ${rec.scannedAt || ''}`;
+            const passLabel = rec.autoPass ? (rec.scannedBy === '자동PASS(모품목외)' ? '자동 PASS (모품목 외)' : (rec.scannedBy === '자동PASS(품명)' ? '자동 PASS (품명)' : '자동 PASS (LX3)')) : `PASS · ${rec.scannedAt || ''}`;
             statusHtml = `<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black">${escapeHtml(passLabel)}</span>`;
           } else {
             boxClass = 'bg-emerald-50 border-emerald-200 text-emerald-950';
