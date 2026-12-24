@@ -9783,6 +9783,7 @@
 
     function setSeqScanInputLocked(locked) {
       seqMismatchLocked = !!locked;
+      if (seqMismatchLocked && Array.isArray(seqScanQueue)) seqScanQueue.length = 0;
       const inp = getSeqScanInputEl();
       const btn = document.getElementById('seq-scan-submit-btn');
       if (inp) {
@@ -9808,6 +9809,7 @@
     const seqPadLotDupCache = {};
     const seqPadDateIndexed = {};
     let seqScanInFlight = false;
+    let seqScanQueue = [];
 
     function normalizePadBarcodeForDup(rawStr) {
       return normalizeScannerInput(rawStr)
@@ -9940,11 +9942,14 @@
         return { dup: seqPadLotDupCache[barHash], hash: barHash, norm };
       }
 
-      // 3) Firebase 전체 회차/일자 글로벌 인덱스(seq_scans/_lot_index/{hash}) O(1) 조회
+      // 3) Firebase 전체 회차/일자 글로벌 인덱스(seq_scans/_lot_index/{hash}) O(1) 조회 (700ms 타임아웃 보호)
       if (window.fbRootRef) {
         try {
-          const snap = await window.fbRootRef.child(`seq_scans/_lot_index/${barHash}`).once('value');
-          if (snap.exists()) {
+          const snap = await Promise.race([
+            window.fbRootRef.child(`seq_scans/_lot_index/${barHash}`).once('value'),
+            new Promise((resolve) => setTimeout(() => resolve(null), 700))
+          ]);
+          if (snap && snap.exists()) {
             const val = snap.val();
             if (val && typeof val === 'object') {
               seqPadLotDupCache[barHash] = val;
@@ -10327,6 +10332,7 @@
     }
 
     function closeSeqScanModal() {
+      if (Array.isArray(seqScanQueue)) seqScanQueue.length = 0;
       stopSeqCameraScan();
       stopSeqSerialPort();
       dismissSeqMismatchModal();
@@ -12109,20 +12115,34 @@
 
         const activeRow = document.getElementById('seq-active-row');
         if (activeRow) {
-          setTimeout(() => {
-            try { activeRow.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
-          }, 30);
+          try { activeRow.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch (_) {}
         }
       }
     }
 
-    async function processSeqBarcodeInput() {
-      if (!currentSeqContext || seqMismatchLocked || seqScanInFlight) return;
+    async function processSeqBarcodeInput(explicitRaw = null) {
+      if (!currentSeqContext || seqMismatchLocked) return;
+      const inp = getSeqScanInputEl();
+      const raw = (explicitRaw !== null && explicitRaw !== undefined)
+        ? String(explicitRaw)
+        : (inp ? inp.value : '');
+      if (explicitRaw === null && inp) {
+        inp.value = '';
+        if (!seqCameraActive) inp.focus();
+      }
+      if (!raw.trim()) return;
+      if (seqScanQueue.length < 50) seqScanQueue.push(raw);
+
+      if (seqScanInFlight) return;
       seqScanInFlight = true;
       try {
-        await _processSeqBarcodeInputInner();
+        while (seqScanQueue.length > 0 && currentSeqContext && !seqMismatchLocked) {
+          const nextRaw = seqScanQueue.shift();
+          await _processSeqBarcodeInputInner(nextRaw);
+        }
       } finally {
         seqScanInFlight = false;
+        if (seqMismatchLocked) seqScanQueue.length = 0;
       }
     }
 
@@ -12157,15 +12177,12 @@
       } catch (_) {}
     }
 
-    async function _processSeqBarcodeInputInner() {
+    async function _processSeqBarcodeInputInner(rawInput) {
       if (!currentSeqContext || seqMismatchLocked) return;
       getSeqAudioCtx();
-      const inp = getSeqScanInputEl();
       const fb = getSeqScanFeedbackEl();
-      const raw = inp ? inp.value : '';
+      const raw = String(rawInput || '');
       if (!raw.trim()) return;
-      inp.value = '';
-      if (!seqCameraActive) inp.focus();
 
       const { rIdx, iIdx, row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
       const target = getActiveScanTarget(currentSeqContext);
