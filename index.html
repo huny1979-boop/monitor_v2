@@ -302,6 +302,171 @@
         background: transparent !important;
         white-space: nowrap;
       }
+      /* 31/32라인 시트패드 협력사 서열지 전용 스타일 (타 라인 무영향) */
+      .seq-sheet-3f-pad {
+        font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif !important;
+        color: #000000 !important;
+        background: #ffffff !important;
+        padding: 2mm 1mm !important;
+      }
+      .pad3f-hdr {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 3mm;
+        margin-bottom: 1.5mm;
+      }
+      .pad3f-left {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .pad3f-title {
+        font-size: 20pt;
+        font-weight: 900;
+        color: #000000;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+      .pad3f-seq-row {
+        display: flex;
+        align-items: center;
+        gap: 1.8mm;
+        margin-top: 1.2mm;
+      }
+      .pad3f-seq-box {
+        display: inline-block;
+        border: 1.4px solid #000000;
+        padding: 0.4mm 1.8mm;
+        font-size: 15.5pt;
+        font-weight: 900;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        color: #000000;
+        background: #ffffff;
+      }
+      .pad3f-tilde {
+        font-size: 15pt;
+        font-weight: 900;
+        color: #000000;
+      }
+      .pad3f-plt-box {
+        display: inline-block;
+        border: 1.6px solid #000000;
+        padding: 1mm 2.8mm;
+        font-size: 18pt;
+        font-weight: 900;
+        line-height: 1.05;
+        margin-left: 1mm;
+        color: #000000;
+        background: #ffffff;
+      }
+      .pad3f-recv {
+        margin-top: 1.2mm;
+        font-size: 10.5pt;
+        font-weight: 600;
+        color: #000000;
+      }
+      .pad3f-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+      .pad3f-qr-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 1.2mm;
+      }
+      .pad3f-qr-label {
+        font-size: 9pt;
+        font-weight: 800;
+        color: #000000;
+        margin-top: 0.5mm;
+        letter-spacing: 0.02em;
+      }
+      .pad3f-order-no {
+        font-size: 11pt;
+        font-weight: 900;
+        color: #000000;
+        white-space: nowrap;
+      }
+      .pad3f-table-wrap {
+        position: relative;
+        width: 100%;
+        border-top: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        border-left: 1px solid #000000;
+        border-right: 1px solid #000000;
+        box-sizing: border-box;
+        background: #ffffff;
+      }
+      .pad3f-wm {
+        position: absolute;
+        top: 12mm;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 1;
+        user-select: none;
+        overflow: hidden;
+      }
+      .pad3f-wm-line {
+        font-size: 146pt;
+        font-weight: 700;
+        line-height: 0.94;
+        color: rgba(110, 110, 110, 0.42);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .pad3f-table {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        background: transparent;
+      }
+      .pad3f-table th {
+        background: #d9d9d9 !important;
+        color: #000000 !important;
+        font-size: 9.5pt;
+        font-weight: 800;
+        height: 11.5mm;
+        border-bottom: 1.8px solid #000000;
+        text-align: center;
+        vertical-align: middle;
+        padding: 0 1mm;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .pad3f-table td {
+        background: transparent !important;
+        color: #000000;
+        text-align: center;
+        vertical-align: middle;
+        border-bottom: 1.2px dotted #333333;
+        padding: 0 1mm;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 600;
+      }
+      .pad3f-table tr.pad3f-row-5 td {
+        border-bottom: 1.4px solid #000000 !important;
+      }
+      .pad3f-table tr:last-child td {
+        border-bottom: none !important;
+      }
+      .pad3f-spec-cell {
+        font-weight: 900 !important;
+      }
     }
   </style>
   <style id="seq-page-size-style">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -6814,14 +6979,79 @@
       return String(lineName || '').replace('라인', '').trim();
     }
 
-    function buildPallet2DCode(lineName, itemName, palletNo) {
+    function buildPallet2DCode(lineName, itemName, palletNo, serialOverride = null) {
       const lNo = getLineNumberForPallet(lineName);
       if (lNo === '31' || lNo === '32') {
         const itemClean = String(itemName || '').replace('/', '');
-        return `${lNo}${itemClean}${String(Math.max(0, palletNo - 1)).padStart(2, '0')}`;
+        const seqNum = (serialOverride !== null && serialOverride !== undefined && Number.isFinite(Number(serialOverride)))
+          ? ((Number(serialOverride) % 100) + 100) % 100
+          : ((Math.max(0, Number(palletNo || 1) - 1) % 100) + 100) % 100;
+        return `${lNo}${itemClean}${String(seqNum).padStart(2, '0')}`;
       }
       const mid = PAD_2D_CODES[itemName] || PAD_2D_CODES['F/C'];
       return `${lNo}|${mid}|${palletNo}`;
+    }
+
+    // 31/32라인 시트패드 파렛트 연번(00~99 연속 순환, 동일 오더 재출력 시 기존 번호 유지)
+    async function resolve3fPadPalletSerials(lineName, itemName, dateStr, slotStr, orderNo, palletCount) {
+      const count = Math.max(0, Number(palletCount || 0));
+      if (count <= 0) return [];
+      const lNo = getLineNumberForPallet(lineName);
+      const itemClean = String(itemName || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const seriesKey = `${lNo}_${itemClean}`;
+      const orderKey = `${String(dateStr || '').replace(/[^0-9]/g, '')}_${safeFbKey(slotStr || '0000')}_${safeFbKey(orderNo || 'NOORD')}`;
+      const lsKey = `seoyon_3f_plt_seq_${seriesKey}`;
+
+      const allocateOnState = (stateObj) => {
+        const cur = (stateObj && typeof stateObj === 'object') ? stateObj : {};
+        let nextSeq = Number.isFinite(Number(cur.nextSeq)) ? ((Number(cur.nextSeq) % 100) + 100) % 100 : 0;
+        const orders = (cur.orders && typeof cur.orders === 'object') ? { ...cur.orders } : {};
+        let assigned = Array.isArray(orders[orderKey]) ? orders[orderKey].map(v => ((Number(v) % 100) + 100) % 100) : [];
+        if (assigned.length < count) {
+          const need = count - assigned.length;
+          for (let i = 0; i < need; i++) {
+            assigned.push(nextSeq);
+            nextSeq = (nextSeq + 1) % 100;
+          }
+          orders[orderKey] = assigned;
+          const keys = Object.keys(orders);
+          if (keys.length > 120) {
+            keys.sort().slice(0, keys.length - 120).forEach(k => { delete orders[k]; });
+          }
+        }
+        return { nextSeq, orders, assigned: assigned.slice(0, count) };
+      };
+
+      if (window.fbRootRef) {
+        try {
+          const ref = window.fbRootRef.child(`pad_3f_plt_seq/${seriesKey}`);
+          let resultAssigned = null;
+          await ref.transaction((currentData) => {
+            const res = allocateOnState(currentData);
+            resultAssigned = res.assigned;
+            return { nextSeq: res.nextSeq, orders: res.orders, updatedAt: nowTimeStr() };
+          });
+          if (Array.isArray(resultAssigned) && resultAssigned.length === count) {
+            try {
+              const snap = await ref.once('value');
+              if (snap.exists()) localStorage.setItem(lsKey, JSON.stringify(snap.val()));
+            } catch (_) {}
+            return resultAssigned;
+          }
+        } catch (e) {
+          console.warn('3F PLT seq Firebase transaction fallback:', e);
+        }
+      }
+
+      try {
+        const raw = localStorage.getItem(lsKey);
+        const parsed = raw ? JSON.parse(raw) : {};
+        const res = allocateOnState(parsed);
+        localStorage.setItem(lsKey, JSON.stringify({ nextSeq: res.nextSeq, orders: res.orders }));
+        return res.assigned;
+      } catch (_) {
+        return Array.from({ length: count }, (_, i) => i % 100);
+      }
     }
 
     function getPadPackMultiplier(lineName, itemName, carName, lhPart, rhPart, lhSpec, rhSpec) {
@@ -9011,6 +9241,128 @@
             </div>
           `;
         }
+      } else if (['31라인', '32라인'].includes(String(row.line || '').trim())) {
+        // 31/32라인 협력사(민유종합물류) 시트패드 서열지 전용 양식
+        // - 00~99 연속 파렛트 연번, 상단 PLT 2D코드(하단->상단 이동), 상/하단 불필요 바코드 삭제
+        const serials3f = await resolve3fPadPalletSerials(row.line, it.name, dateStr, slotStr, it.orderNo, plan.pallets.length);
+        const isSingleSide = String(it.name || '').trim().toUpperCase() === 'R/C';
+        const titleText = `#${lNo} ${it.name} 패드${isSingleSide ? '' : ' LH/RH'}`;
+        const nowD = new Date();
+        const pad2 = n => String(n).padStart(2, '0');
+        const receivedStr = `${dateStr || `${nowD.getFullYear()}-${pad2(nowD.getMonth()+1)}-${pad2(nowD.getDate())}`} ${pad2(nowD.getHours())}:${pad2(nowD.getMinutes())}:${pad2(nowD.getSeconds())}`;
+        const seqUnitCounter = {};
+
+        area.innerHTML = plan.pallets.map((plt, idx) => {
+          const serialNum = serials3f[idx] !== undefined ? serials3f[idx] : (idx % 100);
+          const serial2d = String(serialNum).padStart(2, '0');
+          const pltCode = buildPallet2DCode(row.line, it.name, plt.palletNo, serialNum);
+          plt._serial3f = serialNum;
+
+          // 대수 단위(1대 = 1행) 전개 및 SEQ-001..NNN 부여
+          const unitRows = [];
+          (plt.rows || []).forEach(r => {
+            const cnt = Math.max(1, Number(r.qty || 1));
+            const sKey = r.seqStr || String(r.seq || 0).padStart(4, '0');
+            if (!seqUnitCounter[sKey]) seqUnitCounter[sKey] = 0;
+            for (let u = 0; u < cnt; u++) {
+              seqUnitCounter[sKey] += 1;
+              unitRows.push({
+                no: unitRows.length + 1,
+                alc: r.alc || '-',
+                seqDisp: `${sKey}-${String(seqUnitCounter[sKey]).padStart(3, '0')}`,
+                car: r.car || '-',
+                lhSpec: r.lhSpec && r.lhSpec !== '-' ? r.lhSpec : '',
+                rhSpec: r.rhSpec && r.rhSpec !== '-' ? r.rhSpec : ''
+              });
+            }
+          });
+
+          const firstSeq = unitRows.length ? unitRows[0].seqDisp : '-';
+          const lastSeq = unitRows.length ? unitRows[unitRows.length - 1].seqDisp : '-';
+          const rowH = Math.min(17.8, Math.max(9.6, Number((218 / Math.max(1, unitRows.length)).toFixed(2))));
+          const bodyFs = rowH >= 15 ? '11.5pt' : (rowH >= 12 ? '10.5pt' : '9.5pt');
+
+          const headHtml = isSingleSide
+            ? `<tr>
+                <th style="width:9%;">NO</th>
+                <th style="width:16%;">ALC CODE</th>
+                <th style="width:20%;">SEQ</th>
+                <th style="width:12%;">차종</th>
+                <th style="width:43%;">#${lNo} ${it.name} 패드</th>
+              </tr>`
+            : `<tr>
+                <th style="width:8%;">NO</th>
+                <th style="width:14%;">ALC CODE</th>
+                <th style="width:18%;">SEQ</th>
+                <th style="width:11%;">차종</th>
+                <th style="width:24.5%;">#${lNo} ${it.name} 패드 LH</th>
+                <th style="width:24.5%;">#${lNo} ${it.name} 패드 RH</th>
+              </tr>`;
+
+          const bodyHtml = unitRows.map((u, uIdx) => {
+            const isEvery5 = (uIdx + 1) % 5 === 0 && uIdx !== unitRows.length - 1;
+            const trCls = isEvery5 ? ' class="pad3f-row-5"' : '';
+            const tdStyle = `height:${rowH}mm; font-size:${bodyFs};`;
+            if (isSingleSide) {
+              return `<tr${trCls}>
+                <td style="${tdStyle}">${u.no}</td>
+                <td style="${tdStyle}">${u.alc}</td>
+                <td style="${tdStyle}">${u.seqDisp}</td>
+                <td style="${tdStyle}">${u.car}</td>
+                <td class="pad3f-spec-cell" style="${tdStyle}">${u.lhSpec || '-'}</td>
+              </tr>`;
+            }
+            return `<tr${trCls}>
+              <td style="${tdStyle}">${u.no}</td>
+              <td style="${tdStyle}">${u.alc}</td>
+              <td style="${tdStyle}">${u.seqDisp}</td>
+              <td style="${tdStyle}">${u.car}</td>
+              <td class="pad3f-spec-cell" style="${tdStyle}">${u.lhSpec || '-'}</td>
+              <td class="pad3f-spec-cell" style="${tdStyle}">${u.rhSpec || '-'}</td>
+            </tr>`;
+          }).join('');
+
+          return `
+            <div class="seq-sheet-page seq-sheet-a4 seq-sheet-3f-pad">
+              <div class="seq-sheet-content">
+                <div class="pad3f-hdr">
+                  <div class="pad3f-left">
+                    <div class="pad3f-title">${titleText}</div>
+                    <div class="pad3f-seq-row">
+                      <span class="pad3f-seq-box">${firstSeq}</span>
+                      <span class="pad3f-tilde">~</span>
+                      <span class="pad3f-seq-box">${lastSeq}</span>
+                      <span class="pad3f-plt-box">#${lNo}-${serial2d}</span>
+                    </div>
+                    <div class="pad3f-recv">Received : ${receivedStr}</div>
+                  </div>
+                  <div class="pad3f-right">
+                    <div class="pad3f-qr-wrap">
+                      <canvas id="seq-dm-canvas-${idx}" style="width:17mm; height:17mm;"></canvas>
+                      <div class="pad3f-qr-label">${pltCode}</div>
+                    </div>
+                    <div class="pad3f-order-no">작업지시번호 : ${it.orderNo || '-'}</div>
+                  </div>
+                </div>
+
+                <div class="pad3f-table-wrap">
+                  <div class="pad3f-wm">
+                    <div class="pad3f-wm-line">#${lNo}</div>
+                    <div class="pad3f-wm-line">${serial2d}</div>
+                  </div>
+                  <table class="pad3f-table">
+                    <thead>${headHtml}</thead>
+                    <tbody>${bodyHtml}</tbody>
+                  </table>
+                </div>
+
+                <div style="margin-top:auto; padding-top:2mm; text-align:right; font-size:9pt; font-weight:700; color:#475569;">
+                  Pages : ${plt.palletNo}/${plan.totalPallets} (${plt.qtySum}대 · 누계 ${plt.cumQtyEnd ?? plt.qtySum}/${plan.totalOrderQty})
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
       } else {
       area.innerHTML = plan.pallets.map((plt, idx) => {
         const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
@@ -9088,7 +9440,7 @@
           if (!canvas) return;
           const dmText = isHrItem
             ? `${lNo}|HR|${safeFbKey(it.name)}|${plt.palletNo}`
-            : buildPallet2DCode(row.line, it.name, plt.palletNo);
+            : buildPallet2DCode(row.line, it.name, plt.palletNo, plt._serial3f !== undefined ? plt._serial3f : null);
           try {
             bwipjs.toCanvas(canvas, {
               bcid: 'datamatrix',
