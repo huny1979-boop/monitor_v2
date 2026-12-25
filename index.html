@@ -10676,6 +10676,8 @@
     const seqPadDateIndexed = {};
     let seqScanInFlight = false;
     let seqScanQueue = [];
+    let lastSeqOkAt = 0;
+    let lastSeqOkCode = '';
 
     function normalizePadBarcodeForDup(rawStr) {
       return normalizeScannerInput(rawStr)
@@ -11035,24 +11037,9 @@
             const { value, done } = await seqSerialReader.read();
             if (done) break;
             if (value && value.length > 0) {
+              // 2D 바코드 내부에 메인품번 + 줄바꿈(\r/\n/\x04) + 하위자재(서브품)가 함께 들어있는 경우
+              // 즉시 분할하지 않고 90ms 수신 종료 대기 후 1건으로 묶어 메인품번만 추출
               buffer += decoder.decode(value, { stream: true });
-              if (/[\r\n\x04]/.test(buffer)) {
-                const parts = buffer.split(/[\r\n\x04]+/);
-                buffer = parts.pop() || '';
-                parts.forEach(p => {
-                  const trimmed = p.trim();
-                  if (!trimmed) return;
-                  const modalOpen = currentSeqContext &&
-                    (!document.getElementById('seq-scan-modal').classList.contains('hidden') ||
-                     !document.getElementById('hr-scan-modal').classList.contains('hidden'));
-                  if (!modalOpen) return;
-                  if (seqMismatchLocked) { tryHandleSeqUnlockBarcode(trimmed); return; }
-                  flashSerialReceiveButton();
-                  const inp = getSeqScanInputEl();
-                  if (inp) inp.value = trimmed;
-                  processSeqBarcodeInput();
-                });
-              }
               if (flushTimer) clearTimeout(flushTimer);
               if (buffer.trim()) {
                 flushTimer = setTimeout(emitBufferedBarcode, 90);
@@ -11253,6 +11240,8 @@
 
     function closeSeqScanModal() {
       if (Array.isArray(seqScanQueue)) seqScanQueue.length = 0;
+      lastSeqOkAt = 0;
+      lastSeqOkCode = '';
       stopSeqCameraScan();
       stopSeqSerialPort();
       dismissSeqMismatchModal();
@@ -11742,6 +11731,8 @@
         scannedAt: nowFullStr(),
         scannedBy: actor
       };
+      lastSeqOkAt = Date.now();
+      lastSeqOkCode = scannedCode;
       targetScannedMap[nextStep.key] = rec;
       if (window.fbRootRef) {
         window.fbRootRef.child(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
@@ -13394,7 +13385,11 @@
         scannedCode = nextStep.expectedMain;
       }
 
+      const msSinceLastOk = Date.now() - (lastSeqOkAt || 0);
+      const isTrailingSubPartWindow = (!isHrItem && lastSeqOkAt > 0 && msSinceLastOk >= 0 && msSinceLastOk <= 500);
+
       if (!scannedCode) {
+        if (isTrailingSubPartWindow) return; // 직전 정상 2D 스캔 직후 유입된 하위자재/꼬리 문자열 무시
         fb.textContent = use2dRule
           ? `인식 오류: 품번 추출 실패 (${raw.slice(0, 24)})`
           : `인식 오류: 헤드레스트 9자리 코드 추출 실패 (${raw.slice(0, 24)})`;
@@ -13409,6 +13404,10 @@
       }
 
       if (scannedCode !== nextStep.expectedMain) {
+        if (isTrailingSubPartWindow && scannedCode !== lastSeqOkCode) {
+          // HID 스캐너에서 2D 바코드 2번째 줄(하위자재/서브품)이 Enter로 분리 입력된 경우 NG 없이 자동 무시
+          return;
+        }
         fb.textContent = `이종 불일치! 스캔:${scannedCode} ≠ 기준:${nextStep.expectedMain} 확인 바랍니다.`;
         fb.className = 'text-xs font-black text-rose-600';
         recordSeqNgLog({ dateStr, targetSlot, row, it, nextStep, scannedCode, rawBarcode: parsed.raw || raw, ngReason: '이종 불일치' });
