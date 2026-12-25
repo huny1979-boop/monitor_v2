@@ -883,6 +883,25 @@
         box-shadow: 0 0 0 1.5px rgba(220, 38, 38, 0.35) !important;
       }
     }
+
+    /* ===== 헤드레스트 스캔 1안+2안 하이브리드: 좌측 패널 열림 시 열 수별 카드 품번 자동 맞춤 ===== */
+    @media screen {
+      #hr-scan-modal[data-hr-side-density="8"] [data-hr-part-text="1"] {
+        font-size: clamp(13px, 1.02vw, 18px) !important;
+      }
+      #hr-scan-modal[data-hr-side-density="8"] [data-hr-seq-text="1"] {
+        font-size: 13px !important;
+      }
+      #hr-scan-modal[data-hr-side-density="8"] [data-hr-alc-text="1"] {
+        font-size: 14px !important;
+      }
+      #hr-scan-modal[data-hr-side-density="8"] [data-hr-plt-text="1"] {
+        font-size: 11px !important;
+      }
+      #hr-scan-modal[data-hr-side-density="4"] [data-hr-part-text="1"] {
+        font-size: clamp(19px, 1.65vw, 24px) !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
@@ -1413,6 +1432,12 @@
               연결 오더
             </button>
           </div>
+          <!-- 1안+2안 하이브리드 레이아웃 전환 (자동 / 좌측패널 / 상단바) -->
+          <div id="hr-layout-mode-group" class="inline-flex items-center bg-slate-950/70 p-1 rounded-xl border border-cyan-400/40 shadow-inner" role="group" aria-label="헤드레스트 스캔 화면 배치">
+            <button id="hr-lay-auto-btn" type="button" onclick="setHrHybridLayout('auto')" class="px-2.5 py-1 rounded-lg text-xs font-black bg-cyan-400 text-slate-950 transition">자동</button>
+            <button id="hr-lay-side-btn" type="button" onclick="setHrHybridLayout('side')" class="px-2.5 py-1 rounded-lg text-xs font-black text-slate-200 hover:bg-white/15 transition">좌측패널(1안)</button>
+            <button id="hr-lay-top-btn" type="button" onclick="setHrHybridLayout('top')" class="px-2.5 py-1 rounded-lg text-xs font-black text-slate-200 hover:bg-white/15 transition">상단바(2안)</button>
+          </div>
         </div>
         <div id="hr-work-sheet-btn-wrap" class="hidden flex items-center justify-center gap-1.5">
           <button id="hr-work-sheet-print-btn" type="button" onclick="printHrWorkSheetManual()"
@@ -1447,7 +1472,14 @@
             <span id="hr-scan-item" class="px-2.5 py-2 text-sm font-black text-slate-900 flex items-center truncate">-</span>
           </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="hr-quick-layout-btn" type="button" onclick="toggleHrQuickLayout()" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 text-xs font-black transition">
+            ◀ 좌측 접고 상단바로
+          </button>
+          <div id="hr-right-view-toggle" class="inline-flex items-center bg-slate-200 p-0.5 rounded-xl border border-slate-300">
+            <button id="hr-view-grid-btn" type="button" onclick="setHrRightViewKind('grid')" class="px-2.5 py-1.5 rounded-lg text-xs font-black bg-slate-900 text-white transition">격자</button>
+            <button id="hr-view-list-btn" type="button" onclick="setHrRightViewKind('list')" class="px-2.5 py-1.5 rounded-lg text-xs font-black text-slate-700 hover:bg-white/70 transition">리스트</button>
+          </div>
           <div class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-blue-50 border-2 border-blue-300 text-blue-950">
             <span id="hr-scan-page-info" class="text-xs sm:text-sm font-mono-code font-black">1 / 1 화면 (0/0)</span>
             <div class="w-24 h-2.5 rounded-full bg-blue-200 overflow-hidden">
@@ -1463,9 +1495,125 @@
         </div>
       </div>
 
-      <!-- 중앙 배열 그리드 영역 -->
-      <div id="hr-scan-grid-wrap" class="p-2.5 sm:p-3.5 overflow-hidden flex-1 bg-[#e8eef5] flex flex-col">
-        <div id="hr-scan-grid" class="grid gap-2 flex-1 h-full"></div>
+      <!-- 2안(상단 바 모드) 고시인성 1줄 포커스 바 (8열 라인 자동 활성화) -->
+      <div id="hr-top-focus-bar" class="hidden bg-white border-b-2 border-slate-300 px-3.5 py-2 shrink-0">
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-2 items-stretch">
+          <div id="hr-top-focus-box" class="xl:col-span-6 rounded-xl bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-800 text-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm border border-blue-900">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="hr-top-st-pill" class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] font-black shrink-0">▶ 현재 스캔</span>
+              <span id="hr-top-seq" class="font-mono-code text-2xl font-black leading-none">#-</span>
+              <span id="hr-top-alc" class="px-2 py-0.5 rounded-md bg-white/15 border border-white/25 font-mono-code text-base font-black">-</span>
+              <span id="hr-top-car" class="text-xs font-bold text-blue-100">-</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="hr-top-part" class="font-mono-code text-2xl font-black text-amber-300 tracking-tight">-</span>
+              <span id="hr-top-plt" class="px-2 py-0.5 rounded bg-slate-950/40 text-blue-100 font-mono-code text-xs font-bold">-</span>
+            </div>
+          </div>
+          <div class="xl:col-span-4 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-black text-amber-900">다음 품번 변경 예고</span>
+                <span id="hr-top-same-pill" class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-950 font-mono-code text-[10px] font-black">-</span>
+              </div>
+              <div id="hr-top-next-txt" class="text-xs font-black text-slate-900 font-mono-code truncate mt-0.5">-</div>
+            </div>
+            <span id="hr-top-next-tag" class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black shrink-0">예정</span>
+          </div>
+          <div class="xl:col-span-2 rounded-xl bg-slate-100 border border-slate-300 px-2.5 py-1.5 flex flex-col justify-center">
+            <div class="flex items-center justify-between text-[11px] font-black text-slate-700">
+              <span id="hr-top-plt-lbl" class="font-mono-code truncate">-</span>
+              <span id="hr-top-plt-pct" class="font-mono-code text-blue-700 shrink-0">0%</span>
+            </div>
+            <div class="mt-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div id="hr-top-plt-bar" class="h-full bg-blue-600 rounded-full transition-all" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙 하이브리드 본문 (1안: 좌측 345px 포커스 패널 + 우측 그리드 / 2안: 풀폭 그리드) -->
+      <div id="hr-hybrid-body" class="flex-1 min-h-0 flex overflow-hidden bg-[#e8eef5]">
+        <!-- 1안 좌측 345px 슬림 포커스 패널 (4~6열 라인 자동 활성화) -->
+        <aside id="hr-side-focus-panel" class="hidden w-[345px] shrink-0 p-2.5 pr-1 flex flex-col gap-2 min-h-0 overflow-y-auto border-r border-slate-300/80 bg-[#e8eef5]">
+          <!-- 고시인성 현재 스캔 대상 대형 카드 -->
+          <div id="hr-side-focus-card" class="bg-white rounded-2xl border-2 border-blue-500 border-t-[6px] border-t-blue-600 shadow-sm p-3 flex flex-col gap-2 shrink-0">
+            <div class="flex items-center justify-between gap-1.5">
+              <span id="hr-side-plt-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-slate-900 text-white font-mono-code">-</span>
+              <span id="hr-side-st-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-600 text-white animate-pulse">▶ 현재 스캔</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span id="hr-side-seq" class="text-3xl font-black text-slate-950 font-mono-code leading-none">#-</span>
+                <span id="hr-side-alc" class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 border border-blue-300 text-xl font-black font-mono-code leading-none">-</span>
+                <span id="hr-side-car" class="text-xs font-black text-slate-700">-</span>
+              </div>
+              <span id="hr-side-sheet-plt" class="font-mono-code text-xs font-black text-slate-600 shrink-0">-</span>
+            </div>
+            <div id="hr-side-spec-box" class="p-3 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white border border-blue-900 shadow-inner">
+              <div id="hr-side-spec-lbl" class="text-[10px] font-black text-amber-300 uppercase tracking-wider">▶ 현재 스캔 기준 품번</div>
+              <div id="hr-side-part" class="text-[26px] font-mono-code font-black text-amber-300 leading-tight tracking-tight break-all mt-0.5">-</div>
+              <div id="hr-side-spec-sub" class="text-[11px] text-blue-100 font-bold mt-1 truncate">-</div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-extrabold mb-1">
+                <span id="hr-side-plt-lbl" class="text-slate-700">파렛트 적재 진행</span>
+                <span id="hr-side-plt-pct" class="text-blue-700 font-mono-code font-black">0/0 (0%)</span>
+              </div>
+              <div class="h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div id="hr-side-plt-bar" class="h-full bg-blue-600 rounded-full transition-all" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI 3열 -->
+          <div class="grid grid-cols-3 gap-1.5 shrink-0">
+            <div class="bg-white rounded-xl border border-slate-200 p-2 text-center shadow-2xs">
+              <div class="text-[10px] font-bold text-slate-500">잔여</div>
+              <div id="hr-side-rem" class="text-xl font-mono-code font-black text-slate-900 leading-none mt-0.5">0</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-2 text-center shadow-2xs">
+              <div class="text-[10px] font-bold text-slate-500">완료(OK)</div>
+              <div id="hr-side-ok" class="text-xl font-mono-code font-black text-emerald-600 leading-none mt-0.5">0</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-2 text-center shadow-2xs">
+              <div class="text-[10px] font-bold text-slate-500">PASS</div>
+              <div id="hr-side-pass" class="text-xl font-mono-code font-black text-amber-600 leading-none mt-0.5">0</div>
+            </div>
+          </div>
+
+          <!-- 다음 품번 전환 예고 -->
+          <div class="bg-white rounded-xl border border-slate-200 p-2.5 shrink-0 shadow-2xs">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <span class="text-[11px] font-black text-slate-700">다음 품번 전환 예고</span>
+              <span id="hr-side-same-pill" class="px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono-code bg-blue-50 text-blue-700 border border-blue-200">연속 0건</span>
+            </div>
+            <div id="hr-side-next-body" class="text-[11px] text-slate-600 font-bold">-</div>
+          </div>
+
+          <!-- 파렛트별 진행 현황 보드 -->
+          <div class="bg-white rounded-xl border border-slate-200 p-2.5 shrink-0 shadow-2xs">
+            <div class="flex items-center justify-between text-[11px] font-black text-slate-700 mb-1.5">
+              <span>파렛트별 진행 현황</span>
+              <span id="hr-side-plt-sum" class="font-mono-code text-[10px] text-slate-500">0 PLT · 0%</span>
+            </div>
+            <div id="hr-side-plt-grid" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
+
+          <!-- 최근 스캔 이력 (직전 3건) -->
+          <div class="bg-white rounded-xl border border-slate-200 p-2.5 shrink-0 shadow-2xs">
+            <div class="flex items-center justify-between text-[11px] font-black text-slate-700 mb-1">
+              <span>최근 스캔 이력</span>
+              <span id="hr-side-recent-sub" class="text-[10px] font-bold text-slate-400">직전 3건</span>
+            </div>
+            <div id="hr-side-recent-list" class="space-y-1"></div>
+          </div>
+        </aside>
+
+        <!-- 중앙/우측 배열 그리드 영역 -->
+        <div id="hr-scan-grid-wrap" class="p-2.5 sm:p-3.5 overflow-hidden flex-1 min-w-0 bg-[#e8eef5] flex flex-col">
+          <div id="hr-scan-grid" class="grid gap-2 flex-1 h-full"></div>
+        </div>
       </div>
 
       <!-- 헤드레스트 카메라 스캔 프리뷰 -->
@@ -13403,10 +13551,10 @@
       return `
         <div${idAttr} class="relative ${heightCls} rounded-xl px-1.5 py-1.5 flex flex-col items-center justify-center text-center leading-tight select-none transition ${cardCls}">
           ${stateChip}
-          <div class="${seqCls}">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
-          <div class="${alcCls}">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-          <div class="${partCls}">${escapeHtml(shortPart)}</div>
-          <div class="${pltCls}">${escapeHtml(sheetPltLabel)}</div>
+          <div data-hr-seq-text="1" class="${seqCls}">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
+          <div data-hr-alc-text="1" class="${alcCls}">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
+          <div data-hr-part-text="1" class="${partCls}">${escapeHtml(shortPart)}</div>
+          <div data-hr-plt-text="1" class="${pltCls}">${escapeHtml(sheetPltLabel)}</div>
         </div>
       `;
     }
@@ -13906,6 +14054,242 @@
       return true;
     }
 
+    // ===== 헤드레스트 스캔 1안+2안 하이브리드 + 격자/리스트 전환 상태 =====
+    const HR_HYBRID_LAYOUT_KEY = 'SEOYON_HR_HYBRID_LAYOUT_V1';
+    let hrHybridLayoutPref = (() => {
+      try {
+        const v = localStorage.getItem(HR_HYBRID_LAYOUT_KEY);
+        if (v === 'auto' || v === 'side' || v === 'top') return v;
+      } catch (_) {}
+      return 'auto';
+    })();
+    let hrRightViewKind = 'grid'; // 'grid' | 'list'
+
+    function getEffectiveHrHybridLayout(cols) {
+      if (hrHybridLayoutPref === 'side') return 'side';
+      if (hrHybridLayoutPref === 'top') return 'top';
+      return Number(cols || 4) >= 8 ? 'top' : 'side';
+    }
+
+    function setHrHybridLayout(pref) {
+      hrHybridLayoutPref = (pref === 'side' || pref === 'top') ? pref : 'auto';
+      try { localStorage.setItem(HR_HYBRID_LAYOUT_KEY, hrHybridLayoutPref); } catch (_) {}
+      renderHrGridScanModal(false);
+    }
+
+    function toggleHrQuickLayout() {
+      if (!currentSeqContext) return;
+      const cfg = getHrLayoutConfig(currentSeqContext.row.line, currentSeqContext.it.name);
+      const curEff = getEffectiveHrHybridLayout(cfg.cols);
+      setHrHybridLayout(curEff === 'side' ? 'top' : 'side');
+    }
+
+    function setHrRightViewKind(kind) {
+      hrRightViewKind = kind === 'list' ? 'list' : 'grid';
+      renderHrGridScanModal(true);
+    }
+
+    function updateHrHybridPanels(ctx, cfg, activeTarget) {
+      const { row, it, slotStr, scanSteps, scannedMap } = ctx;
+      const eff = getEffectiveHrHybridLayout(cfg.cols);
+      const isSide = eff === 'side';
+
+      const modalEl = document.getElementById('hr-scan-modal');
+      if (modalEl) {
+        if (isSide) {
+          modalEl.setAttribute('data-hr-side-density', Number(cfg.cols || 4) >= 8 ? '8' : '4');
+        } else {
+          modalEl.removeAttribute('data-hr-side-density');
+        }
+      }
+
+      // 레이아웃 버튼 스타일 동기화
+      ['auto', 'side', 'top'].forEach(k => {
+        const b = document.getElementById(`hr-lay-${k}-btn`);
+        if (!b) return;
+        b.className = hrHybridLayoutPref === k
+          ? 'px-2.5 py-1 rounded-lg text-xs font-black bg-cyan-400 text-slate-950 shadow transition'
+          : 'px-2.5 py-1 rounded-lg text-xs font-black text-slate-200 hover:bg-white/15 transition';
+      });
+      const quickBtn = document.getElementById('hr-quick-layout-btn');
+      if (quickBtn) quickBtn.textContent = isSide ? '◀ 좌측 접고 상단바로' : '▶ 좌측 포커스 열기';
+
+      const gBtn = document.getElementById('hr-view-grid-btn');
+      const lBtn = document.getElementById('hr-view-list-btn');
+      if (gBtn && lBtn) {
+        gBtn.className = hrRightViewKind === 'grid'
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-black bg-slate-900 text-white transition'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-black text-slate-700 hover:bg-white/70 transition';
+        lBtn.className = hrRightViewKind === 'list'
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-black bg-slate-900 text-white transition'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-black text-slate-700 hover:bg-white/70 transition';
+      }
+
+      const sidePanel = document.getElementById('hr-side-focus-panel');
+      const topBar = document.getElementById('hr-top-focus-bar');
+      if (sidePanel) sidePanel.classList.toggle('hidden', !isSide);
+      if (topBar) topBar.classList.toggle('hidden', isSide);
+
+      // 현재 포커스 대상 계산 (해당 오더 / 연결 오더 모두 지원)
+      const doneSteps = scanSteps.filter(st => !!scannedMap[st.key]);
+      const passSteps = doneSteps.filter(st => !!(scannedMap[st.key] && scannedMap[st.key].pass));
+      const okCnt = Math.max(0, doneSteps.length - passSteps.length);
+      const remCnt = Math.max(0, scanSteps.length - doneSteps.length);
+      const totPct = scanSteps.length ? Math.round((doneSteps.length / scanSteps.length) * 100) : 0;
+
+      const focusStep = (activeTarget && activeTarget.step) || scanSteps[scanSteps.length - 1] || null;
+      const focusSlotId = (activeTarget && activeTarget.slotId) || slotStr;
+      const isAllDone = !activeTarget && scanSteps.length > 0;
+      const focusPltLabel = focusStep ? formatHrSheetPalletLabel(row.line, focusSlotId, focusStep.palletNo) : '완료';
+      const focusSeqNum = focusStep ? (Number(focusStep.seqStr) || focusStep.seqStr) : '-';
+      const focusPart = focusStep ? (focusStep.expectedPart || focusStep.partNo || '-') : '-';
+
+      // 파렛트별 통계
+      const pltMap = new Map();
+      scanSteps.forEach(st => {
+        const pLbl = formatHrSheetPalletLabel(row.line, slotStr, st.palletNo);
+        let entry = pltMap.get(pLbl);
+        if (!entry) {
+          entry = { lbl: pLbl, total: 0, done: 0 };
+          pltMap.set(pLbl, entry);
+        }
+        entry.total++;
+        if (scannedMap[st.key]) entry.done++;
+      });
+      const actPltStat = pltMap.get(focusPltLabel) || { lbl: focusPltLabel, total: scanSteps.length, done: doneSteps.length };
+      const actPltPct = actPltStat.total ? Math.round((actPltStat.done / actPltStat.total) * 100) : 0;
+
+      // 다음 품번 전환 예고 계산
+      const remSteps = scanSteps.filter(st => !scannedMap[st.key]);
+      let sameRun = 0;
+      let nextDiff = null;
+      if (remSteps.length > 0) {
+        const c0 = remSteps[0];
+        const sig0 = `${c0.expectedPart || ''}|${c0.alc || ''}`;
+        for (let i = 0; i < remSteps.length; i++) {
+          const st = remSteps[i];
+          if (`${st.expectedPart || ''}|${st.alc || ''}` === sig0) sameRun++;
+          else { nextDiff = st; break; }
+        }
+      }
+      const isSoon = !!nextDiff && sameRun <= 2;
+
+      // 1안 좌측 패널 채우기
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('hr-side-plt-badge', `${actPltStat.lbl} · ${actPltStat.done}/${actPltStat.total} EA`);
+      setTxt('hr-side-st-badge', isAllDone ? '✓ 전체 완료' : '▶ 현재 스캔');
+      setTxt('hr-side-seq', focusStep ? `#${focusSeqNum}` : '#-');
+      setTxt('hr-side-alc', (focusStep && focusStep.alc) || '-');
+      setTxt('hr-side-car', focusStep ? `${focusStep.car || '-'} (${focusStep.unitIdx}/${focusStep.unitTotal})` : '-');
+      setTxt('hr-side-sheet-plt', focusPltLabel);
+      setTxt('hr-side-spec-lbl', `▶ 현재 스캔 기준 품번 (${row.line || ''} ${it.name || ''})`);
+      setTxt('hr-side-part', isAllDone ? '전체 스캔 완료' : focusPart);
+      setTxt('hr-side-spec-sub', focusStep ? `${focusStep.car || '-'} · ${focusStep.alc || '-'} · ${focusStep.specName || it.name || ''}` : '-');
+      setTxt('hr-side-plt-lbl', `${actPltStat.lbl} 파렛트 적재 진행`);
+      setTxt('hr-side-plt-pct', `${actPltStat.done}/${actPltStat.total} (${actPltPct}%)`);
+      const sBar = document.getElementById('hr-side-plt-bar');
+      if (sBar) sBar.style.width = `${actPltPct}%`;
+
+      setTxt('hr-side-rem', String(remCnt));
+      setTxt('hr-side-ok', String(okCnt));
+      setTxt('hr-side-pass', String(passSteps.length));
+
+      const sSame = document.getElementById('hr-side-same-pill');
+      const sNextBody = document.getElementById('hr-side-next-body');
+      if (sSame && sNextBody) {
+        if (isAllDone) {
+          sSame.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono-code bg-emerald-100 text-emerald-800 border border-emerald-300';
+          sSame.textContent = '완료';
+          sNextBody.innerHTML = '<div class="text-emerald-700 font-extrabold">✓ 모든 헤드레스트 스캔이 완료되었습니다.</div>';
+        } else {
+          sSame.className = isSoon
+            ? 'px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono-code bg-amber-100 text-amber-900 border border-amber-300 animate-pulse'
+            : 'px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono-code bg-blue-50 text-blue-700 border border-blue-200';
+          sSame.textContent = `동일 품번 ${sameRun}건 남음`;
+          if (nextDiff) {
+            const nSeq = Number(nextDiff.seqStr) || nextDiff.seqStr;
+            const nPlt = formatHrSheetPalletLabel(row.line, slotStr, nextDiff.palletNo);
+            sNextBody.innerHTML = `
+              <div class="flex items-center justify-between gap-1.5 ${isSoon ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} border rounded-lg px-2 py-1.5">
+                <div class="min-w-0">
+                  <div class="font-mono-code font-black text-slate-900 text-[11px] truncate">#${escapeHtml(nSeq)} <span class="text-blue-700">${escapeHtml(nextDiff.alc || '-')}</span> ${escapeHtml(nextDiff.car || '')} <span class="text-slate-400 font-normal">(${escapeHtml(nPlt)})</span></div>
+                  <div class="font-mono-code font-black text-slate-700 text-[11px] truncate">${escapeHtml(nextDiff.expectedPart || '-')}</div>
+                </div>
+                <span class="text-[10px] font-black shrink-0 ${isSoon ? 'text-amber-700' : 'text-slate-400'}">${isSoon ? '곧 변경' : '예정'}</span>
+              </div>
+            `;
+          } else {
+            sNextBody.innerHTML = `<div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-slate-600">마지막까지 동일 품번입니다.</div>`;
+          }
+        }
+      }
+
+      setTxt('hr-side-plt-sum', `총 ${pltMap.size} PLT · 전체 ${totPct}%`);
+      const sPltGrid = document.getElementById('hr-side-plt-grid');
+      if (sPltGrid) {
+        const chips = [];
+        pltMap.forEach((ps) => {
+          const pct = ps.total ? Math.round((ps.done / ps.total) * 100) : 0;
+          const isAct = ps.lbl === focusPltLabel && !isAllDone;
+          const isDone = pct === 100;
+          const cls = isAct
+            ? 'bg-blue-600 border-blue-600 text-white'
+            : (isDone ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-700');
+          chips.push(`
+            <div class="rounded-lg border px-2 py-1.5 ${cls}">
+              <div class="flex justify-between font-mono-code text-[11px] font-black"><span>${escapeHtml(ps.lbl)}</span><span>${isDone ? '✓' : pct + '%'}</span></div>
+              <div class="text-[10px] font-mono-code opacity-80">${ps.done}/${ps.total} EA</div>
+            </div>
+          `);
+        });
+        sPltGrid.innerHTML = chips.join('');
+      }
+
+      const sRecent = document.getElementById('hr-side-recent-list');
+      if (sRecent) {
+        const manualDone = doneSteps.filter(st => scannedMap[st.key] && !scannedMap[st.key].autoPass);
+        const src = manualDone.length > 0 ? manualDone : doneSteps;
+        const top3 = src.slice().sort((a, b) => {
+          const ta = String((scannedMap[a.key] || {}).scannedAt || '');
+          const tb = String((scannedMap[b.key] || {}).scannedAt || '');
+          if (ta !== tb) return tb.localeCompare(ta);
+          return scanSteps.indexOf(b) - scanSteps.indexOf(a);
+        }).slice(0, 3);
+        if (top3.length === 0) {
+          sRecent.innerHTML = '<div class="text-[10px] text-slate-400 text-center py-1 bg-slate-50 rounded-lg border border-dashed border-slate-200">스캔 대기 중</div>';
+        } else {
+          sRecent.innerHTML = top3.map(st => {
+            const rec = scannedMap[st.key] || {};
+            const seqN = Number(st.seqStr) || st.seqStr;
+            const bdg = rec.pass
+              ? `<span class="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-black shrink-0">${rec.autoPass ? '자동P' : 'PASS'}</span>`
+              : `<span class="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black shrink-0">OK</span>`;
+            return `
+              <div class="flex items-center justify-between gap-1 px-2 py-1 rounded bg-slate-50 border border-slate-100 text-[10px] font-mono-code">
+                <div class="flex items-center gap-1 min-w-0">${bdg}<span class="font-black text-slate-800">#${escapeHtml(seqN)}</span><span class="font-bold text-blue-700">${escapeHtml(st.alc || '-')}</span><span class="text-slate-600 truncate">${escapeHtml(st.expectedPart || '')}</span></div>
+                <span class="text-slate-400 shrink-0">${escapeHtml(rec.scannedAt ? String(rec.scannedAt).slice(0, 8) : '-')}</span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // 2안 상단 1줄 포커스 바 채우기
+      setTxt('hr-top-st-pill', isAllDone ? '✓ 완료' : '▶ 현재 스캔');
+      setTxt('hr-top-seq', focusStep ? `#${focusSeqNum}` : '#-');
+      setTxt('hr-top-alc', (focusStep && focusStep.alc) || '-');
+      setTxt('hr-top-car', focusStep ? `${focusStep.car || '-'} (${focusStep.unitIdx}/${focusStep.unitTotal})` : '-');
+      setTxt('hr-top-part', isAllDone ? '전체 스캔 완료' : focusPart);
+      setTxt('hr-top-plt', focusPltLabel);
+      setTxt('hr-top-same-pill', isAllDone ? '완료' : `동일 ${sameRun}건 남음`);
+      setTxt('hr-top-next-txt', nextDiff ? `#${Number(nextDiff.seqStr) || nextDiff.seqStr} ${nextDiff.alc || '-'} (${nextDiff.car || ''}) · ${nextDiff.expectedPart || '-'}` : (isAllDone ? '모든 서열 완료' : '마지막까지 동일 품번'));
+      setTxt('hr-top-next-tag', isAllDone ? '완료' : (isSoon ? '곧 변경' : '예정'));
+      setTxt('hr-top-plt-lbl', `${actPltStat.lbl} PLT`);
+      setTxt('hr-top-plt-pct', `${actPltStat.done}/${actPltStat.total} (${actPltPct}%)`);
+      const tBar = document.getElementById('hr-top-plt-bar');
+      if (tBar) tBar.style.width = `${actPltPct}%`;
+    }
+
     function renderHrGridScanModal(shouldAutoScroll = false) {
       if (!currentSeqContext) return;
       syncHrScanModeButtons();
@@ -13916,6 +14300,7 @@
       const activeTarget = getActiveScanTarget(currentSeqContext);
 
       const cfg = getHrLayoutConfig(row.line, it.name);
+      updateHrHybridPanels(currentSeqContext, cfg, activeTarget);
 
       document.getElementById('hr-scan-line').textContent = row.line || '-';
       document.getElementById('hr-scan-plt').textContent = activeTarget
@@ -14070,12 +14455,7 @@
         return;
       }
 
-      // 기본 모드: 해당 오더 (기존 페이지 단위 그리드 유지)
-      if (wrapEl) {
-        wrapEl.className = 'p-2.5 sm:p-3.5 overflow-hidden flex-1 bg-[#e8eef5] flex flex-col';
-      }
-      gridEl.className = 'grid gap-2 flex-1 h-full';
-
+      // 기본 모드: 해당 오더
       const { perPage, grid } = buildHrGridSlots(cfg);
       const totalPages = Math.max(1, Math.ceil(scanSteps.length / perPage));
       const curPage = Math.min(totalPages - 1, Math.floor(nextIdx / perPage));
@@ -14087,6 +14467,72 @@
         const pct = scanSteps.length > 0 ? Math.min(100, Math.round((doneSteps.length / scanSteps.length) * 100)) : 0;
         progFillCurEl.style.width = `${pct}%`;
       }
+
+      if (hrRightViewKind === 'list') {
+        if (wrapEl) {
+          wrapEl.className = 'p-2.5 sm:p-3.5 overflow-auto flex-1 min-w-0 bg-[#e8eef5] flex flex-col';
+        }
+        gridEl.className = 'bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden';
+        gridEl.style.gridTemplateColumns = '';
+        gridEl.style.gridTemplateRows = '';
+        let lastPltLbl = null;
+        const rowsHtml = [];
+        scanSteps.forEach(st => {
+          const pLbl = formatHrSheetPalletLabel(row.line, slotStr, st.palletNo);
+          if (pLbl !== lastPltLbl) {
+            lastPltLbl = pLbl;
+            rowsHtml.push(`
+              <tr class="bg-slate-100 border-y border-slate-200">
+                <td colspan="5" class="px-3 py-1.5 text-[11px] font-black text-slate-700 font-mono-code">● ${escapeHtml(pLbl)} 파렛트</td>
+              </tr>
+            `);
+          }
+          const rec = scannedMap[st.key];
+          const isNext = nextStep && nextStep.key === st.key;
+          const seqNum = Number(st.seqStr) || st.seqStr;
+          const rowCls = isNext ? 'bg-blue-600 text-white font-black' : (rec ? 'bg-slate-50/70 text-slate-600' : 'bg-white text-slate-800');
+          const statusCell = rec
+            ? (rec.pass
+              ? `<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">${rec.autoPass ? '자동 PASS' : 'PASS'}</span> <span class="font-mono-code text-[11px] ml-1">${escapeHtml(rec.scannedAt || '')}</span>`
+              : `<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">OK</span> <span class="font-mono-code text-[11px] ml-1">${escapeHtml(rec.scannedAt || '')}</span>`)
+            : (isNext ? '<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">▶ 현재 스캔 대상</span>' : '<span class="text-[11px] text-slate-400 font-bold">스캔 대기</span>');
+          rowsHtml.push(`
+            <tr ${isNext ? 'id="hr-active-scan-cell"' : ''} class="border-b border-slate-100 ${rowCls}">
+              <td class="px-2.5 py-2 text-center font-mono-code font-black text-sm">#${escapeHtml(seqNum)} <span class="text-[11px] opacity-75">(${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)})</span></td>
+              <td class="px-2 py-2 text-center font-mono-code text-xs">${escapeHtml(pLbl)}</td>
+              <td class="px-2.5 py-2 text-center"><span class="px-2 py-0.5 rounded font-mono-code font-black text-xs ${isNext ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-900'}">${escapeHtml(st.alc || '-')}</span> <span class="text-xs font-bold ml-1">${escapeHtml(st.car || '')}</span></td>
+              <td class="px-3 py-2 font-mono-code font-black text-sm ${isNext ? 'text-amber-300' : 'text-blue-700'}">${escapeHtml(st.expectedPart || '-')}</td>
+              <td class="px-3 py-2">${statusCell}</td>
+            </tr>
+          `);
+        });
+        gridEl.innerHTML = `
+          <table class="w-full border-collapse text-xs">
+            <thead class="sticky top-0 z-10 bg-slate-900 text-slate-200">
+              <tr>
+                <th class="px-2.5 py-2 text-center w-28">순번</th>
+                <th class="px-2 py-2 text-center w-24">파렛트</th>
+                <th class="px-2.5 py-2 text-center w-32">ALC · 차종</th>
+                <th class="px-3 py-2 text-left">기준 품번</th>
+                <th class="px-3 py-2 text-left">스캔 결과</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml.join('')}</tbody>
+          </table>
+        `;
+        requestAnimationFrame(() => {
+          const activeEl = document.getElementById('hr-active-scan-cell');
+          if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+            try { activeEl.scrollIntoView({ behavior: shouldAutoScroll ? 'smooth' : 'auto', block: 'center' }); } catch (_) {}
+          }
+        });
+        return;
+      }
+
+      if (wrapEl) {
+        wrapEl.className = 'p-2.5 sm:p-3.5 overflow-hidden flex-1 min-w-0 bg-[#e8eef5] flex flex-col';
+      }
+      gridEl.className = 'grid gap-2 flex-1 h-full';
 
       gridEl.style.gridTemplateColumns = `repeat(${cfg.cols}, minmax(0, 1fr))`;
       gridEl.style.gridTemplateRows = `repeat(${cfg.rows}, minmax(0, 1fr))`;
