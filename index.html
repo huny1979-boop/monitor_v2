@@ -8124,14 +8124,56 @@
       return Object.prototype.hasOwnProperty.call(HR_CARRY_OVERRIDES, k) ? HR_CARRY_OVERRIDES[k] : null;
     }
 
+    function getHrCarryFbPath(dateStr, slotStr, lineName, itemName) {
+      return `settings/hr_carry_overrides/${safeFbKey(dateStr)}/${safeFbKey(slotStr)}/${safeFbKey(lineName)}/${safeFbKey(itemName)}`;
+    }
+
     function setSavedHrCarryOverride(dateStr, slotStr, lineName, itemName, val) {
       const k = getHrCarryOverrideKey(dateStr, slotStr, lineName, itemName);
-      if (val === null || val === undefined || String(val).trim() === '') {
+      const isClear = (val === null || val === undefined || String(val).trim() === '');
+      if (isClear) {
         delete HR_CARRY_OVERRIDES[k];
       } else {
         HR_CARRY_OVERRIDES[k] = String(val).trim();
       }
       try { localStorage.setItem(HR_CARRY_STORAGE_KEY, JSON.stringify(HR_CARRY_OVERRIDES)); } catch (_) {}
+      if (window.fbRootRef && dateStr && slotStr && lineName && itemName) {
+        const ref = window.fbRootRef.child(getHrCarryFbPath(dateStr, slotStr, lineName, itemName));
+        if (isClear) {
+          ref.remove().catch(() => {});
+        } else {
+          ref.set({
+            date: String(dateStr).trim(),
+            slot: String(slotStr).trim(),
+            line: String(lineName).trim(),
+            item: String(itemName).trim(),
+            val: String(val).trim(),
+            updatedAt: (typeof nowTimeStr === 'function') ? nowTimeStr() : ''
+          }).catch(() => {});
+        }
+      }
+    }
+
+    async function syncHrCarryOverridesFromFirebase(dateStr) {
+      if (!window.fbRootRef || !dateStr) return;
+      try {
+        const snap = await window.fbRootRef.child(`settings/hr_carry_overrides/${safeFbKey(dateStr)}`).once('value');
+        const dateObj = snap.exists() ? (snap.val() || {}) : {};
+        Object.values(dateObj).forEach(slotObj => {
+          if (!slotObj || typeof slotObj !== 'object') return;
+          Object.values(slotObj).forEach(lineObj => {
+            if (!lineObj || typeof lineObj !== 'object') return;
+            Object.values(lineObj).forEach(entry => {
+              if (!entry || typeof entry !== 'object') return;
+              if (entry.date && entry.slot && entry.line && entry.item && entry.val !== undefined && String(entry.val).trim() !== '') {
+                const k = getHrCarryOverrideKey(entry.date, entry.slot, entry.line, entry.item);
+                HR_CARRY_OVERRIDES[k] = String(entry.val).trim();
+              }
+            });
+          });
+        });
+        try { localStorage.setItem(HR_CARRY_STORAGE_KEY, JSON.stringify(HR_CARRY_OVERRIDES)); } catch (_) {}
+      } catch (_) {}
     }
 
     function parseHrFixedCarryUnits(rawInput, baseCap) {
@@ -8236,6 +8278,7 @@
     async function openHrCarryOverForCurrentSeq() {
       if (!currentSeqContext || !currentSeqContext.plan || !currentSeqContext.plan.isHr) return;
       const { row, it, dateStr, slotStr, latestRows, masterMap } = currentSeqContext;
+      await syncHrCarryOverridesFromFirebase(dateStr);
       const autoCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
       const overrideVal = getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
       openHrCarryOverModal([{ dateStr, slotStr, line: row.line, item: it.name, autoCarry, overrideVal }], (resolvedMap) => {
@@ -8655,6 +8698,10 @@
         if (curIdx > 0) {
           for (let i = 0; i < curIdx; i++) {
             const prevSlot = slotList[i];
+            const prevOv12 = getSavedHrCarryOverride(dateStr, prevSlot, lineName, itemName);
+            if (prevOv12 !== null && prevOv12 !== undefined && String(prevOv12).trim() !== '') {
+              st12 = create12RrBinState(prevOv12);
+            }
             let fetchedRows = false;
             let slotLoaded = 0;
             if (window.fbRootRef) {
@@ -8724,6 +8771,10 @@
         if (curIdx > 0) {
           for (let i = 0; i < curIdx; i++) {
             const prevSlot = slotList[i];
+            const prevOv21 = getSavedHrCarryOverride(dateStr, prevSlot, lineName, itemName);
+            if (prevOv21 !== null && prevOv21 !== undefined && String(prevOv21).trim() !== '') {
+              st21 = create21RrBinState(prevOv21);
+            }
             let fetchedRows = false;
             let slotLoaded = 0;
             if (window.fbRootRef) {
@@ -8794,6 +8845,10 @@
 
       for (let i = 0; i < curIdx; i++) {
         const prevSlot = slotList[i];
+        const prevOv = getSavedHrCarryOverride(dateStr, prevSlot, lineName, itemName);
+        if (prevOv !== null && prevOv !== undefined && String(prevOv).trim() !== '') {
+          carry = parseHrFixedCarryUnits(prevOv, cap);
+        }
         let prevActual = 0;
         let fetchedRows = false;
         if (window.fbRootRef) {
@@ -9016,12 +9071,16 @@
 
       const hrScanCfg = (typeof getHrScanRuleConfig === 'function') ? getHrScanRuleConfig() : {};
       plan.pallets.forEach(plt => {
-        let orderedRows = [...(plt.rows || [])];
+        const collapsedRows = (typeof collapseHrDisplayRows === 'function')
+          ? collapseHrDisplayRows(plt.rows || [])
+          : [...(plt.rows || [])];
+        let orderedRows = [...collapsedRows];
         if (hrScanCfg.orderMode === 'reverse') orderedRows.reverse();
         else if (hrScanCfg.orderMode === 'carGroup') {
           orderedRows.sort((a, b) => String(a.car || '').localeCompare(String(b.car || '')) || (a.seq - b.seq));
         }
         orderedRows.forEach(pr => {
+          if (pr.isNonSeqBlank) return;
           const m = pr.master || {};
           const info = pr.info || {};
           const rowStyleMeta = (typeof evaluateHrRowStyle === 'function')
@@ -9186,6 +9245,7 @@
         }));
       }
 
+      if (isHrItem) await syncHrCarryOverridesFromFirebase(dateStr);
       const autoCarryIn = isHrItem
         ? await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap)
         : 0;
@@ -9564,6 +9624,7 @@
       const isHrItem = !!(currentSeqContext.plan && currentSeqContext.plan.isHr);
 
       if (isHrItem && !skipCarryPrompt && latestRows && masterMap) {
+        await syncHrCarryOverridesFromFirebase(dateStr);
         const autoCarry = await computeHrCarryOverQty(dateStr, slotStr, row.line, it.name, masterMap);
         const overrideVal = getSavedHrCarryOverride(dateStr, slotStr, row.line, it.name);
         return openHrCarryOverModal(
@@ -12242,6 +12303,7 @@
       const curIdx = slotObjs.findIndex(s => s.id === slotStr);
       const priorSlotObjs = curIdx > 0 ? slotObjs.slice(0, curIdx) : [];
 
+      await syncHrCarryOverridesFromFirebase(dateStr);
       const sharedMaster = Object.assign({}, masterMap || {});
       const priorSlots = [];
 
@@ -14024,6 +14086,7 @@
       for (const { row, it } of targets) {
         const dateStr = row.srcDate || TODAY_STR;
         const slotStr = row.srcSlot || activeSlot;
+        await syncHrCarryOverridesFromFirebase(dateStr);
         const cacheKey = `${dateStr}|${slotStr}|${row.line}`;
 
         if (!orderCache[cacheKey]) {
