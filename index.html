@@ -1827,6 +1827,117 @@
         </div>
       </div>
 
+      <!-- 31/32라인 시트패드 서열지 초기 연결 설정 (ADMIN ONLY) -->
+      <div class="bg-white rounded-2xl border-2 border-sky-300 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-sky-400 text-slate-950 text-[10px] font-black">31/32라인 전용 · 도입 전 1회 설정</span>
+              <h3 class="text-base font-extrabold">31/32라인 시트패드 서열지 초기 연결 설정</h3>
+            </div>
+            <p class="text-xs text-slate-300 mt-0.5">현장 첫 적용 전에 <b>이월 연결 시작 기준(일자·회차)</b>과 <b>라인·품목별 다음 파렛트 연번(00~99)</b>을 한 번 맞춰둘 수 있습니다.</p>
+          </div>
+          <span id="cfg-pad3f-init-status" class="px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-black font-mono-code">기준점: 미지정 (전일 자동 연결)</span>
+        </div>
+        <div class="p-5 space-y-4 bg-sky-50/40">
+          <!-- A. 이월 연결 시작 기준점 -->
+          <div class="p-4 rounded-xl bg-white border border-sky-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-black text-slate-900">1) 미달 파렛트 이월 연결 시작 기준점</div>
+                <p class="text-xs text-slate-500 mt-0.5">설정한 <b>일자·회차 이전</b> 오더의 잔여분은 무시하고, 해당 회차부터 다음 회차로 이월 연결을 시작합니다. (비워두면 전일 8회차부터 자동 연결)</p>
+              </div>
+              <button type="button" onclick="clearPad3fStartBaseline()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">기준점 비우기</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-2">
+                <label for="cfg-pad3f-start-date" class="text-xs font-extrabold text-slate-700 whitespace-nowrap">적용 시작 일자</label>
+                <input id="cfg-pad3f-start-date" type="date" class="px-3 py-2 rounded-xl border-2 border-slate-300 focus:border-sky-500 outline-none text-xs font-mono-code font-bold bg-white" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label for="cfg-pad3f-start-slot" class="text-xs font-extrabold text-slate-700 whitespace-nowrap">적용 시작 회차</label>
+                <select id="cfg-pad3f-start-slot" class="px-3 py-2 rounded-xl border-2 border-slate-300 focus:border-sky-500 outline-none text-xs font-mono-code font-bold bg-white">
+                  <option value="00:10">00:10</option>
+                  <option value="08:50">08:50</option>
+                  <option value="10:50">10:50</option>
+                  <option value="13:30">13:30</option>
+                  <option value="15:30">15:30</option>
+                  <option value="17:30">17:30</option>
+                  <option value="19:30">19:30</option>
+                  <option value="22:10">22:10</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. 라인·품목별 다음 파렛트 연번(00~99) -->
+          <div class="p-4 rounded-xl bg-white border border-sky-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-black text-slate-900">2) 라인·품목별 다음 파렛트 시작 연번 (00~99)</div>
+                <p class="text-xs text-slate-500 mt-0.5">기존 현장에서 마지막으로 출력한 번호의 <b>다음 번호</b>를 입력하세요. (예: 42번까지 출력했다면 <b>43</b> 입력 → 99번 출력 후 00번 자동 순환)</p>
+              </div>
+              <button type="button" onclick="loadPad3fInitSettingsUI(true)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>현재 DB 값 불러오기</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="text-xs font-black text-sky-800">31라인 시트패드</div>
+                <div class="grid grid-cols-4 gap-2">
+                  <div>
+                    <label for="cfg-pad3f-seq-31_FC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/C</label>
+                    <input id="cfg-pad3f-seq-31_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-31_FB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/B</label>
+                    <input id="cfg-pad3f-seq-31_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-31_RC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/C</label>
+                    <input id="cfg-pad3f-seq-31_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-31_RB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/B</label>
+                    <input id="cfg-pad3f-seq-31_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="text-xs font-black text-indigo-800">32라인 시트패드</div>
+                <div class="grid grid-cols-4 gap-2">
+                  <div>
+                    <label for="cfg-pad3f-seq-32_FC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/C</label>
+                    <input id="cfg-pad3f-seq-32_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-32_FB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/B</label>
+                    <input id="cfg-pad3f-seq-32_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-32_RC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/C</label>
+                    <input id="cfg-pad3f-seq-32_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                  <div>
+                    <label for="cfg-pad3f-seq-32_RB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/B</label>
+                    <input id="cfg-pad3f-seq-32_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input id="cfg-pad3f-reset-orders" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+                <span>기존 테스트 출력 연번 이력 초기화 <span class="text-[11px] font-normal text-slate-500">(정식 적용 전 리셋 시 체크)</span></span>
+              </label>
+              <button type="button" onclick="savePad3fInitSettings()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow flex items-center gap-1.5">
+                <i data-lucide="save" class="w-4 h-4"></i><span>31/32라인 초기 연결 설정 저장</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- User Management & Granular Permission Checkboxes -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
@@ -5251,6 +5362,7 @@
           : 'w-full px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-900 font-bold text-sm flex items-center justify-between gap-2 border border-slate-700 bg-slate-900/70 transition';
       }
       if (t === 'scan-history') initScanHistoryTab();
+      if (t === 'settings') loadPad3fInitSettingsUI();
     }
 
     function initAuthSession() {
@@ -6673,6 +6785,15 @@
               officialSwitchedAt = s.officialSwitchedAt || null;
               syncOperationModeUI();
             }
+            if (s.pad3fCarryConfig && typeof s.pad3fCarryConfig === 'object') {
+              pad3fCarryConfig = {
+                startDate: String(s.pad3fCarryConfig.startDate || '').trim(),
+                startSlot: String(s.pad3fCarryConfig.startSlot || '00:10').trim() || '00:10',
+                updatedAt: String(s.pad3fCarryConfig.updatedAt || '')
+              };
+              try { localStorage.setItem('seoyon_pad3f_carry_config', JSON.stringify(pad3fCarryConfig)); } catch (_) {}
+              syncPad3fInitSettingsUI();
+            }
             renderMatrix();
           }, onErr);
 
@@ -7392,17 +7513,39 @@
       const curIdx = slotList.indexOf(String(slotStr || '').trim());
       const prevDate = getPrevDateStrYmd(dateStr);
 
-      // 전일 8회차 + 금일 현재 회차까지 시간순 체인 구성
-      const timeline = [];
-      if (prevDate) {
-        slotList.forEach(s => timeline.push({ date: prevDate, slot: s, isTarget: false }));
-      }
-      const todayEnd = curIdx >= 0 ? curIdx : (slotList.length - 1);
-      for (let i = 0; i <= todayEnd; i++) {
-        timeline.push({ date: dateStr, slot: slotList[i], isTarget: (slotList[i] === slotStr) });
-      }
-      if (!timeline.some(t => t.isTarget)) {
-        timeline.push({ date: dateStr, slot: slotStr, isTarget: true });
+      // 전일 8회차 + 금일 현재 회차까지 시간순 체인 구성 (초기 연결 시작 기준점 반영)
+      const carryCfg = (typeof getPad3fCarryConfig === 'function') ? getPad3fCarryConfig() : { startDate: '', startSlot: '00:10' };
+      const baseDate = String(carryCfg.startDate || '').trim();
+      const baseSlot = String(carryCfg.startSlot || '00:10').trim() || '00:10';
+      const baseSlotIdx = Math.max(0, slotList.indexOf(baseSlot));
+      const isBeforeBaseline = (d, s) => {
+        if (!baseDate || !/^\d{4}-\d{2}-\d{2}$/.test(baseDate)) return false;
+        const dStr = String(d || '').trim();
+        if (dStr < baseDate) return true;
+        if (dStr > baseDate) return false;
+        const sIdx = slotList.indexOf(String(s || '').trim());
+        return sIdx >= 0 && sIdx < baseSlotIdx;
+      };
+
+      let timeline = [];
+      if (isBeforeBaseline(dateStr, slotStr)) {
+        timeline = [{ date: dateStr, slot: slotStr, isTarget: true }];
+      } else {
+        if (prevDate) {
+          slotList.forEach(s => {
+            if (!isBeforeBaseline(prevDate, s)) timeline.push({ date: prevDate, slot: s, isTarget: false });
+          });
+        }
+        const todayEnd = curIdx >= 0 ? curIdx : (slotList.length - 1);
+        for (let i = 0; i <= todayEnd; i++) {
+          const s = slotList[i];
+          if (!isBeforeBaseline(dateStr, s)) {
+            timeline.push({ date: dateStr, slot: s, isTarget: (s === slotStr) });
+          }
+        }
+        if (!timeline.some(t => t.isTarget)) {
+          timeline.push({ date: dateStr, slot: slotStr, isTarget: true });
+        }
       }
 
       const rowsByKey = sharedLineRowsCache || {};
@@ -11076,6 +11219,201 @@
       syncAdminPassPinUI();
       addAuditLog('설정변경', `ADMIN이 서열 통과처리 패스워드(4자리)를 변경 적용함`);
       alert('통과처리 관리자 패스워드(4자리)가 저장·적용되었습니다.');
+    }
+
+    const PAD3F_INIT_SERIES = [
+      { key: '31_FC', label: '31라인 F/C' },
+      { key: '31_FB', label: '31라인 F/B' },
+      { key: '31_RC', label: '31라인 R/C' },
+      { key: '31_RB', label: '31라인 R/B' },
+      { key: '32_FC', label: '32라인 F/C' },
+      { key: '32_FB', label: '32라인 F/B' },
+      { key: '32_RC', label: '32라인 R/C' },
+      { key: '32_RB', label: '32라인 R/B' }
+    ];
+    let pad3fCarryConfig = (() => {
+      try {
+        const raw = localStorage.getItem('seoyon_pad3f_carry_config');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              startDate: String(parsed.startDate || '').trim(),
+              startSlot: String(parsed.startSlot || '00:10').trim() || '00:10',
+              updatedAt: String(parsed.updatedAt || '')
+            };
+          }
+        }
+      } catch (_) {}
+      return { startDate: '', startSlot: '00:10', updatedAt: '' };
+    })();
+
+    function getPad3fCarryConfig() {
+      return pad3fCarryConfig || { startDate: '', startSlot: '00:10', updatedAt: '' };
+    }
+
+    function syncPad3fInitSettingsUI() {
+      const cfg = getPad3fCarryConfig();
+      const dateEl = document.getElementById('cfg-pad3f-start-date');
+      const slotEl = document.getElementById('cfg-pad3f-start-slot');
+      const statusEl = document.getElementById('cfg-pad3f-init-status');
+      if (dateEl) dateEl.value = cfg.startDate || '';
+      if (slotEl) slotEl.value = cfg.startSlot || '00:10';
+      if (statusEl) {
+        if (cfg.startDate) {
+          statusEl.textContent = `기준점: ${cfg.startDate} ${cfg.startSlot || '00:10'} ~`;
+          statusEl.className = 'px-3 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black font-mono-code';
+        } else {
+          statusEl.textContent = '기준점: 미지정 (전일 자동 연결)';
+          statusEl.className = 'px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-black font-mono-code';
+        }
+      }
+    }
+
+    function clearPad3fStartBaseline() {
+      const dateEl = document.getElementById('cfg-pad3f-start-date');
+      const slotEl = document.getElementById('cfg-pad3f-start-slot');
+      if (dateEl) dateEl.value = '';
+      if (slotEl) slotEl.value = '00:10';
+    }
+
+    async function loadPad3fInitSettingsUI(showToast = false) {
+      syncPad3fInitSettingsUI();
+      let seqMap = {};
+      if (window.fbRootRef) {
+        try {
+          const [cfgSnap, seqSnap] = await Promise.all([
+            window.fbRootRef.child('settings/pad3fCarryConfig').once('value'),
+            window.fbRootRef.child('pad_3f_plt_seq').once('value')
+          ]);
+          if (cfgSnap.exists() && cfgSnap.val()) {
+            const v = cfgSnap.val();
+            pad3fCarryConfig = {
+              startDate: String(v.startDate || '').trim(),
+              startSlot: String(v.startSlot || '00:10').trim() || '00:10',
+              updatedAt: String(v.updatedAt || '')
+            };
+            try { localStorage.setItem('seoyon_pad3f_carry_config', JSON.stringify(pad3fCarryConfig)); } catch (_) {}
+            syncPad3fInitSettingsUI();
+          }
+          if (seqSnap.exists() && seqSnap.val()) {
+            seqMap = seqSnap.val() || {};
+          }
+        } catch (e) {
+          console.warn('3F init settings load fallback:', e);
+        }
+      }
+      PAD3F_INIT_SERIES.forEach(s => {
+        const inp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+        if (!inp) return;
+        let nextVal = 0;
+        if (seqMap[s.key] && Number.isFinite(Number(seqMap[s.key].nextSeq))) {
+          nextVal = ((Number(seqMap[s.key].nextSeq) % 100) + 100) % 100;
+        } else {
+          try {
+            const raw = localStorage.getItem(`seoyon_3f_plt_seq_${s.key}`);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (parsed && Number.isFinite(Number(parsed.nextSeq))) {
+              nextVal = ((Number(parsed.nextSeq) % 100) + 100) % 100;
+            }
+          } catch (_) {}
+        }
+        inp.value = String(nextVal).padStart(2, '0');
+      });
+      if (showToast) alert('현재 DB에 저장된 31/32라인 초기 연결 설정과 파렛트 연번을 불러왔습니다.');
+    }
+
+    async function savePad3fInitSettings() {
+      if (getCurrentUser().role !== 'ADMIN') {
+        alert('관리자(ADMIN) 계정만 31/32라인 초기 연결 설정을 저장할 수 있습니다.');
+        return;
+      }
+      const dateEl = document.getElementById('cfg-pad3f-start-date');
+      const slotEl = document.getElementById('cfg-pad3f-start-slot');
+      const resetOrdersEl = document.getElementById('cfg-pad3f-reset-orders');
+      const startDate = String(dateEl ? dateEl.value : '').trim();
+      const startSlot = String(slotEl ? slotEl.value : '00:10').trim() || '00:10';
+      const resetOrders = !!(resetOrdersEl && resetOrdersEl.checked);
+
+      if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+        alert('적용 시작 일자 형식이 올바르지 않습니다.');
+        return;
+      }
+
+      const seqValues = {};
+      const summaryParts = [];
+      for (const s of PAD3F_INIT_SERIES) {
+        const inp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+        const raw = String(inp ? inp.value : '').trim();
+        const num = raw === '' ? 0 : Number(raw);
+        if (!Number.isInteger(num) || num < 0 || num > 99) {
+          alert(`${s.label} 시작 연번은 00~99 사이 숫자로 입력해 주세요.`);
+          if (inp) inp.focus();
+          return;
+        }
+        seqValues[s.key] = num;
+        summaryParts.push(`${s.label}:${String(num).padStart(2, '0')}`);
+      }
+
+      const baseSummary = startDate ? `${startDate} ${startSlot} 회차부터` : '미지정 (전일 8회차부터 자동 연결)';
+      const ok = confirm(
+        `31/32라인 시트패드 초기 연결 설정을 저장하시겠습니까?
+
+` +
+        `• 이월 연결 시작 기준점: ${baseSummary}
+` +
+        `• 다음 파렛트 연번:
+  ${summaryParts.slice(0, 4).join(' / ')}
+  ${summaryParts.slice(4).join(' / ')}` +
+        (resetOrders ? `
+• 기존 저장된 출력 연번 이력: 초기화함` : '')
+      );
+      if (!ok) return;
+
+      const updatedAt = nowTimeStr();
+      const newCfg = {
+        startDate,
+        startSlot: startDate ? startSlot : '00:10',
+        updatedAt,
+        updatedBy: getCurrentUser().name || 'ADMIN'
+      };
+      pad3fCarryConfig = newCfg;
+      try { localStorage.setItem('seoyon_pad3f_carry_config', JSON.stringify(newCfg)); } catch (_) {}
+
+      try {
+        if (window.fbRootRef) {
+          await window.fbRootRef.child('settings/pad3fCarryConfig').set(newCfg);
+          await Promise.all(PAD3F_INIT_SERIES.map(async s => {
+            const ref = window.fbRootRef.child(`pad_3f_plt_seq/${s.key}`);
+            const nextSeq = seqValues[s.key];
+            if (resetOrders) {
+              await ref.set({ nextSeq, orders: {}, updatedAt });
+            } else {
+              await ref.update({ nextSeq, updatedAt });
+            }
+          }));
+        }
+        PAD3F_INIT_SERIES.forEach(s => {
+          const lsKey = `seoyon_3f_plt_seq_${s.key}`;
+          let prevObj = {};
+          try {
+            const raw = localStorage.getItem(lsKey);
+            if (raw) prevObj = JSON.parse(raw) || {};
+          } catch (_) {}
+          const nextObj = resetOrders
+            ? { nextSeq: seqValues[s.key], orders: {}, updatedAt }
+            : { ...prevObj, nextSeq: seqValues[s.key], updatedAt };
+          try { localStorage.setItem(lsKey, JSON.stringify(nextObj)); } catch (_) {}
+          const inp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+          if (inp) inp.value = String(seqValues[s.key]).padStart(2, '0');
+        });
+        if (resetOrdersEl) resetOrdersEl.checked = false;
+        syncPad3fInitSettingsUI();
+        addAuditLog('설정변경', `ADMIN이 31/32라인 초기 연결 설정 저장 (기준점: ${baseSummary}${resetOrders ? ', 이력초기화' : ''})`);
+        alert('31/32라인 시트패드 초기 연결 설정이 저장·적용되었습니다.');
+      } catch (err) {
+        alert('설정 저장 중 오류가 발생했습니다: ' + (err.message || err));
+      }
     }
 
     function passSeqCurrentStep() {
