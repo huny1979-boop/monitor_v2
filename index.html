@@ -10271,6 +10271,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RR1`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RR (1/2)',
+                  fabric: stepFabric, seatCode: info.seatCode || '',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr1} -> ${rr1Code}`,
                   expectedMain: rr1Code, use2dRule: is22Lx32d
@@ -10279,6 +10280,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RR2`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RR (2/2)',
+                  fabric: stepFabric, seatCode: info.seatCode || '',
                   specName: info.rrSpec || '-',
                   expectedPart: `${rr2} -> ${rr2Code}`,
                   expectedMain: rr2Code, use2dRule: is22Lx32d
@@ -10291,6 +10293,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_CTR`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'CTR',
+                  fabric: stepFabric, seatCode: info.seatCode || '',
                   specName: info.ctrSpec || '-',
                   expectedPart: `${ctr1} -> ${ctrCode}`,
                   expectedMain: ctrCode, use2dRule: is22Lx32d
@@ -10310,7 +10313,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_LH`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'LH',
-                  fabric: stepFabric, fhr: stepFhr,
+                  fabric: stepFabric, seatCode: info.seatCode || '', fhr: stepFhr,
                   specName: rawSpec || '-',
                   expectedPart: `${parts[0]} -> ${lhCode}`,
                   expectedMain: lhCode, use2dRule: is22Lx32d
@@ -10319,7 +10322,7 @@
                   key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_RH`,
                   palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                   unitIdx, unitTotal: pr.qty, side: 'RH',
-                  fabric: stepFabric, fhr: stepFhr,
+                  fabric: stepFabric, seatCode: info.seatCode || '', fhr: stepFhr,
                   specName: rawSpec || '-',
                   expectedPart: `${parts[1]} -> ${rhCode}`,
                   expectedMain: rhCode, use2dRule: is22Lx32d
@@ -10331,7 +10334,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_1`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1EA)`,
-                    fabric: stepFabric, fhr: stepFhr,
+                    fabric: stepFabric, seatCode: info.seatCode || '', fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -10341,7 +10344,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_1`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (1/2)`,
-                    fabric: stepFabric, fhr: stepFhr,
+                    fabric: stepFabric, seatCode: info.seatCode || '', fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -10350,7 +10353,7 @@
                     key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_2`,
                     palletNo: plt.palletNo, seqStr: pr.seqStr, orderNo: pr.orderNo || '', car: pr.car, alc: pr.alc,
                     unitIdx, unitTotal: pr.qty, side: `${pos} (2/2)`,
-                    fabric: stepFabric, fhr: stepFhr,
+                    fabric: stepFabric, seatCode: info.seatCode || '', fhr: stepFhr,
                     specName: rawSpec || '-',
                     expectedPart: `${parts[0]} -> ${code}`,
                     expectedMain: code, use2dRule: is22Lx32d
@@ -14232,7 +14235,7 @@
         if (!st) return '-';
         const sp = String(st.specName || '').trim();
         const fhr = String(st.fhr || '').trim();
-        const fab = String(st.fabric || '').trim();
+        const fab = String(st.fabric || st.seatCode || '').trim();
         const parts = [];
         if (sp && sp !== '-') parts.push(sp);
         if (fhr && fhr !== '-' && !sp.includes(fhr)) parts.push(fhr);
