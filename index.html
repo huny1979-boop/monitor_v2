@@ -1835,7 +1835,7 @@
               <span class="px-2 py-0.5 rounded bg-sky-400 text-slate-950 text-[10px] font-black">31/32라인 전용 · 도입 전 1회 설정</span>
               <h3 class="text-base font-extrabold">31/32라인 시트패드 서열지 초기 연결 설정</h3>
             </div>
-            <p class="text-xs text-slate-300 mt-0.5">현장 첫 적용 전에 <b>이월 연결 시작 기준(일자·회차)</b>과 <b>라인·품목별 다음 파렛트 연번(00~99)</b>을 한 번 맞춰둘 수 있습니다.</p>
+            <p class="text-xs text-slate-300 mt-0.5">현장 적용 전에 <b>이월 시작 기준(일자·회차)</b>, <b>다음 파렛트 연번(00~99)</b>, <b>초기 이월수량(+N/0/-N)</b>을 맞추거나 한 번에 <b>초기화 후 적용 시작</b>할 수 있습니다.</p>
           </div>
           <span id="cfg-pad3f-init-status" class="px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-black font-mono-code">기준점: 미지정 (전일 자동 연결)</span>
         </div>
@@ -1844,8 +1844,8 @@
           <div class="p-4 rounded-xl bg-white border border-sky-200 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div class="text-sm font-black text-slate-900">1) 미달 파렛트 이월 연결 시작 기준점</div>
-                <p class="text-xs text-slate-500 mt-0.5">설정한 <b>일자·회차 이전</b> 오더의 잔여분은 무시하고, 해당 회차부터 다음 회차로 이월 연결을 시작합니다. (비워두면 전일 8회차부터 자동 연결)</p>
+                <div class="text-sm font-black text-slate-900">1) 적용 시작 기준점 (일자 · 회차)</div>
+                <p class="text-xs text-slate-500 mt-0.5">지정한 <b>일자·회차 이전</b> 오더는 자동 이월에서 제외하고, 해당 회차부터 아래 초기 이월수량을 반영해 연결을 시작합니다. (비워두면 전일 8회차부터 자동 연결)</p>
               </div>
               <button type="button" onclick="clearPad3fStartBaseline()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">기준점 비우기</button>
             </div>
@@ -1867,72 +1867,141 @@
                   <option value="22:10">22:10</option>
                 </select>
               </div>
+              <span id="cfg-pad3f-init-at-badge" class="text-[11px] font-bold text-slate-500"></span>
             </div>
           </div>
 
-          <!-- B. 라인·품목별 다음 파렛트 연번(00~99) -->
+          <!-- B. 라인·품목별 다음 파렛트 연번(00~99) & 초기 이월수량(+N/0/-N) -->
           <div class="p-4 rounded-xl bg-white border border-sky-200 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div class="text-sm font-black text-slate-900">2) 라인·품목별 다음 파렛트 시작 연번 (00~99)</div>
-                <p class="text-xs text-slate-500 mt-0.5">기존 현장에서 마지막으로 출력한 번호의 <b>다음 번호</b>를 입력하세요. (예: 42번까지 출력했다면 <b>43</b> 입력 → 99번 출력 후 00번 자동 순환)</p>
+                <div class="text-sm font-black text-slate-900">2) 라인·품목별 다음 파렛트 연번(00~99) 및 초기 이월수량(+N / 0 / -N)</div>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  <b>연번</b>: 기존 마지막 번호 다음 숫자(예: 42→<b>43</b>) ·
+                  <b>이월(+N)</b>: 직전 회차 끝 N대를 끌어와 첫 파렛트 앞에 연결 ·
+                  <b>이월(-N)</b>: 첫 회차 앞 N대를 기존 소진분으로 제외 ·
+                  <b>0</b>: 이월 없이 시작
+                </p>
               </div>
-              <button type="button" onclick="loadPad3fInitSettingsUI(true)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>현재 DB 값 불러오기</span>
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="fillPad3fInputsZero()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">전체 00 / 0 채우기</button>
+                <button type="button" onclick="loadPad3fInitSettingsUI(true)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>DB 불러오기</span>
+                </button>
+              </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div class="text-xs font-black text-sky-800">31라인 시트패드</div>
                 <div class="grid grid-cols-4 gap-2">
-                  <div>
-                    <label for="cfg-pad3f-seq-31_FC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/C</label>
-                    <input id="cfg-pad3f-seq-31_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">F/C</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-31_FC" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-31_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-31_FC" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-31_FC" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-31_FB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/B</label>
-                    <input id="cfg-pad3f-seq-31_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">F/B</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-31_FB" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-31_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-31_FB" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-31_FB" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-31_RC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/C</label>
-                    <input id="cfg-pad3f-seq-31_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">R/C</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-31_RC" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-31_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-31_RC" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-31_RC" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-31_RB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/B</label>
-                    <input id="cfg-pad3f-seq-31_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">R/B</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-31_RB" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-31_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-31_RB" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-31_RB" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-sky-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
                 </div>
               </div>
               <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div class="text-xs font-black text-indigo-800">32라인 시트패드</div>
                 <div class="grid grid-cols-4 gap-2">
-                  <div>
-                    <label for="cfg-pad3f-seq-32_FC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/C</label>
-                    <input id="cfg-pad3f-seq-32_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">F/C</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-32_FC" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-32_FC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-32_FC" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-32_FC" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-32_FB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">F/B</label>
-                    <input id="cfg-pad3f-seq-32_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">F/B</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-32_FB" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-32_FB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-32_FB" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-32_FB" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-32_RC" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/C</label>
-                    <input id="cfg-pad3f-seq-32_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">R/C</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-32_RC" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-32_RC" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-32_RC" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-32_RC" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cfg-pad3f-seq-32_RB" class="block text-[11px] font-extrabold text-slate-600 mb-1 text-center">R/B</label>
-                    <input id="cfg-pad3f-seq-32_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-2 py-2 rounded-lg border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-sm font-black bg-white" />
+                  <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div class="text-[11px] font-black text-slate-700 text-center">R/B</div>
+                    <div>
+                      <label for="cfg-pad3f-seq-32_RB" class="block text-[10px] font-bold text-slate-400 text-center">연번(00~99)</label>
+                      <input id="cfg-pad3f-seq-32_RB" type="text" inputmode="numeric" maxlength="2" placeholder="00" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,2);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-white" />
+                    </div>
+                    <div>
+                      <label for="cfg-pad3f-carry-32_RB" class="block text-[10px] font-bold text-slate-400 text-center">이월(+/-대)</label>
+                      <input id="cfg-pad3f-carry-32_RB" type="text" inputmode="numeric" maxlength="3" placeholder="0" oninput="this.value=this.value.replace(/(?!^-)[^0-9]/g,'').replace(/(?!^)-/g,'').slice(0,3);" class="w-full px-1.5 py-1 rounded border border-slate-300 focus:border-indigo-500 outline-none text-center font-mono-code text-xs font-black bg-slate-50" />
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
-                <input id="cfg-pad3f-reset-orders" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-                <span>기존 테스트 출력 연번 이력 초기화 <span class="text-[11px] font-normal text-slate-500">(정식 적용 전 리셋 시 체크)</span></span>
-              </label>
-              <button type="button" onclick="savePad3fInitSettings()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow flex items-center gap-1.5">
-                <i data-lucide="save" class="w-4 h-4"></i><span>31/32라인 초기 연결 설정 저장</span>
-              </button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <p class="text-[11px] font-bold text-slate-500">
+                * <b>초기화 후 적용 시작</b>: 기존 테스트 출력 연번 이력을 전부 지우고, 현재 입력값(일자 미입력 시 오늘·현재 회차 자동 지정)으로 지금부터 정식 적용합니다.
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="savePad3fInitSettings(false)" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow flex items-center gap-1.5">
+                  <i data-lucide="save" class="w-4 h-4"></i><span>설정값만 저장</span>
+                </button>
+                <button type="button" onclick="resetAndStartPad3fSettings()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow flex items-center gap-1.5">
+                  <i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>초기화 후 적용 시작</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -6789,6 +6858,8 @@
               pad3fCarryConfig = {
                 startDate: String(s.pad3fCarryConfig.startDate || '').trim(),
                 startSlot: String(s.pad3fCarryConfig.startSlot || '00:10').trim() || '00:10',
+                carryOffsets: (s.pad3fCarryConfig.carryOffsets && typeof s.pad3fCarryConfig.carryOffsets === 'object') ? { ...s.pad3fCarryConfig.carryOffsets } : {},
+                initializedAt: String(s.pad3fCarryConfig.initializedAt || ''),
                 updatedAt: String(s.pad3fCarryConfig.updatedAt || '')
               };
               try { localStorage.setItem('seoyon_pad3f_carry_config', JSON.stringify(pad3fCarryConfig)); } catch (_) {}
@@ -7366,7 +7437,7 @@
 
     // 31/32라인 시트패드 전용: 파렛트 적입수 미달 시 다음 회차 오더로 자동 이월·연결 계산 엔진
     // (서열지 단건/일괄 출력 및 서열 스캔 단계 생성이 100% 동일한 파렛트 구성을 공유)
-    function pack3fPadSlotWithCarry(lineName, itemName, slotRows, carryInRows, masterMap, defaultCar, srcDate, srcSlot) {
+    function pack3fPadSlotWithCarry(lineName, itemName, slotRows, carryInRows, masterMap, defaultCar, srcDate, srcSlot, skipInitialUnits = 0) {
       const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
       const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
       const lk = keys[0], rk = keys[1];
@@ -7385,22 +7456,36 @@
         }
       };
 
-      // 1) 직전 회차에서 이월된 잔여 행 선적재
+      // 1) 직전 회차에서 이월된 잔여 행 선적재 (초기 이월수량이 maxCap을 넘는 경우에도 안전 분할)
       let carryInQty = 0;
       (carryInRows || []).forEach(cr => {
-        const takeQty = Math.max(0, Number(cr.qty || 0));
-        if (takeQty <= 0) return;
+        let remC = Math.max(0, Number(cr.qty || 0));
+        if (remC <= 0) return;
         const mult = Number(cr.mult || 1);
-        const used = Math.round(takeQty * mult * 1000) / 1000;
-        carryInQty += takeQty;
-        curPlt.qtySum += takeQty;
-        runningCumQty += takeQty;
-        curPlt.cumQtyEnd = runningCumQty;
-        curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
-        curPlt.rows.push({ ...cr, cumQty: runningCumQty, isCarryIn: true });
+        let cUnitStart = Number(cr.unitStart || 1);
+        while (remC > 0) {
+          const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
+          const canFit = Math.floor((availSlots + 1e-9) / mult);
+          if (canFit <= 0 && curPlt.rows.length > 0) {
+            pushCurPallet();
+            continue;
+          }
+          const takeQty = (curPlt.rows.length === 0 && canFit <= 0) ? 1 : Math.min(remC, Math.max(1, canFit));
+          const used = Math.round(takeQty * mult * 1000) / 1000;
+          carryInQty += takeQty;
+          curPlt.qtySum += takeQty;
+          runningCumQty += takeQty;
+          curPlt.cumQtyEnd = runningCumQty;
+          curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
+          curPlt.rows.push({ ...cr, qty: takeQty, unitStart: cUnitStart, cumQty: runningCumQty, isCarryIn: true });
+          cUnitStart += takeQty;
+          remC -= takeQty;
+          if (remC > 0) pushCurPallet();
+        }
       });
 
-      // 2) 현재 회차 오더 적재
+      // 2) 현재 회차 오더 적재 (초기 이월 보정이 음수(-N)이면 첫 회차 앞 N대 스킵)
+      let skipRem = Math.max(0, Number(skipInitialUnits || 0));
       (slotRows || []).forEach(r => {
         const alc = String(r.a || '').trim().toUpperCase();
         const seqStr = String(r.s || 0).padStart(4, '0');
@@ -7423,6 +7508,13 @@
 
         let remQty = qty;
         let unitOffset = 0;
+        if (skipRem > 0) {
+          const skipNow = Math.min(skipRem, remQty);
+          unitOffset += skipNow;
+          remQty -= skipNow;
+          skipRem -= skipNow;
+          if (remQty <= 0) return;
+        }
         while (remQty > 0) {
           const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
           const canFit = Math.floor((availSlots + 1e-9) / mult);
@@ -7527,7 +7619,16 @@
         return sIdx >= 0 && sIdx < baseSlotIdx;
       };
 
+      const lNo = getLineNumberForPallet(lineName);
+      const itemClean = String(itemName || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const seriesKey = `${lNo}_${itemClean}`;
+      const rawOffset = (carryCfg.carryOffsets && Number.isFinite(Number(carryCfg.carryOffsets[seriesKey])))
+        ? Math.trunc(Number(carryCfg.carryOffsets[seriesKey]))
+        : 0;
+      const hasValidBase = !!(baseDate && /^\d{4}-\d{2}-\d{2}$/.test(baseDate));
+
       let timeline = [];
+      const preBaseSlots = [];
       if (isBeforeBaseline(dateStr, slotStr)) {
         timeline = [{ date: dateStr, slot: slotStr, isTarget: true }];
       } else {
@@ -7546,15 +7647,28 @@
         if (!timeline.some(t => t.isTarget)) {
           timeline.push({ date: dateStr, slot: slotStr, isTarget: true });
         }
+        // 기준점이 timeline에 포함되고 초기 이월(+N)이 양수이면, 기준점 직전 회차들(전일 8회차 + 기준일 이전 회차)에서 뒤 N대 추출 대상 수집
+        const hasBaseInTimeline = hasValidBase && timeline.some(t => t.date === baseDate && t.slot === baseSlot);
+        if (hasBaseInTimeline && rawOffset > 0) {
+          const basePrevDate = getPrevDateStrYmd(baseDate);
+          if (basePrevDate) {
+            slotList.forEach(s => preBaseSlots.push({ date: basePrevDate, slot: s }));
+          }
+          for (let i = 0; i < baseSlotIdx; i++) {
+            preBaseSlots.push({ date: baseDate, slot: slotList[i] });
+          }
+        }
       }
 
       const rowsByKey = sharedLineRowsCache || {};
       const needFetch = [];
-      timeline.forEach(t => {
+      const seenFetch = new Set();
+      [...preBaseSlots, ...timeline].forEach(t => {
         const k = `${t.date}|${t.slot}|${lineName}`;
         if (t.isTarget && Array.isArray(currentLatestRows)) {
           rowsByKey[k] = currentLatestRows;
-        } else if (!Object.prototype.hasOwnProperty.call(rowsByKey, k)) {
+        } else if (!Object.prototype.hasOwnProperty.call(rowsByKey, k) && !seenFetch.has(k)) {
+          seenFetch.add(k);
           rowsByKey[k] = null;
           needFetch.push({ k, date: t.date, slot: t.slot });
         }
@@ -7573,7 +7687,7 @@
 
       // 이전 회차에서 추가 발견된 ALC 기준정보 보완 조회
       const missingAlcs = new Set();
-      timeline.forEach(t => {
+      [...preBaseSlots, ...timeline].forEach(t => {
         const k = `${t.date}|${t.slot}|${lineName}`;
         (rowsByKey[k] || []).forEach(r => {
           const alc = String(r.a || '').trim().toUpperCase();
@@ -7591,14 +7705,82 @@
         }));
       }
 
+      // 초기 이월(+N) 추출: 기준점 직전 회차들의 맨 뒤 N대를 실제 ALC·서열번호 그대로 추출
+      const extractTailCarryRows = (slotsChrono, needQty) => {
+        if (!needQty || needQty <= 0) return [];
+        const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
+        const lk = keys[0], rk = keys[1];
+        const lpk = lk + 'p', rpk = rk + 'p';
+        const pickedRev = [];
+        let rem = needQty;
+        for (let si = slotsChrono.length - 1; si >= 0 && rem > 0; si--) {
+          const st = slotsChrono[si];
+          const k = `${st.date}|${st.slot}|${lineName}`;
+          const sRows = rowsByKey[k] || [];
+          for (let ri = sRows.length - 1; ri >= 0 && rem > 0; ri--) {
+            const r = sRows[ri];
+            const alc = String(r.a || '').trim().toUpperCase();
+            const seqStr = String(r.s || 0).padStart(4, '0');
+            const car = String(r.c || defaultCar || '').trim() || '-';
+            const qty = Math.max(0, Number(r.q || 0));
+            if (qty <= 0) continue;
+            const m = masterMap[alc] || {};
+            const lhSpec = String(m[lk] || '').trim();
+            const rhSpec = String(m[rk] || '').trim();
+            const lhPart = String(m[lpk] || '').trim();
+            const rhPart = String(m[rpk] || '').trim();
+            const lhScan = String(m[lk + 's'] || '').trim();
+            const rhScan = String(m[rk + 's'] || '').trim();
+            if (shouldExcludePadNoSpecRow(lineName, itemName, car, lhSpec, rhSpec, lhPart, rhPart)) continue;
+            const mult = getPadPackMultiplier(lineName, itemName, car, lhPart, rhPart, lhSpec, rhSpec);
+            const take = Math.min(rem, qty);
+            pickedRev.push({
+              seq: Number(r.s || 0),
+              seqStr,
+              orderNo: String(r.o || '').trim(),
+              car,
+              alc,
+              qty: take,
+              unitStart: qty - take + 1,
+              origSeqQty: qty,
+              cumQty: 0,
+              lhSpec: lhSpec || '-',
+              rhSpec: rhSpec || '-',
+              lhPart,
+              rhPart,
+              lhScan,
+              rhScan,
+              mult,
+              srcDate: st.date,
+              srcSlot: st.slot,
+              isCarryIn: true
+            });
+            rem -= take;
+          }
+        }
+        return pickedRev.reverse();
+      };
+
       // 시간순 이월 시뮬레이션
       let carryRows = [];
       let targetPlan = null;
       for (const t of timeline) {
+        const isBaseSlotNow = hasValidBase && t.date === baseDate && t.slot === baseSlot;
+        let skipUnitsNow = 0;
+        if (isBaseSlotNow) {
+          if (rawOffset > 0) {
+            carryRows = extractTailCarryRows(preBaseSlots, rawOffset);
+          } else if (rawOffset < 0) {
+            carryRows = [];
+            skipUnitsNow = Math.abs(rawOffset);
+          } else {
+            carryRows = [];
+          }
+        }
         const k = `${t.date}|${t.slot}|${lineName}`;
         const sRows = rowsByKey[k] || [];
         if (!t.isTarget && sRows.length === 0 && carryRows.length === 0) continue;
-        const res = pack3fPadSlotWithCarry(lineName, itemName, sRows, carryRows, masterMap, defaultCar, t.date, t.slot);
+        const res = pack3fPadSlotWithCarry(lineName, itemName, sRows, carryRows, masterMap, defaultCar, t.date, t.slot, skipUnitsNow);
         carryRows = res.nextCarryRows || [];
         if (t.isTarget) {
           targetPlan = res;
@@ -11240,16 +11422,32 @@
             return {
               startDate: String(parsed.startDate || '').trim(),
               startSlot: String(parsed.startSlot || '00:10').trim() || '00:10',
+              carryOffsets: (parsed.carryOffsets && typeof parsed.carryOffsets === 'object') ? { ...parsed.carryOffsets } : {},
+              initializedAt: String(parsed.initializedAt || ''),
               updatedAt: String(parsed.updatedAt || '')
             };
           }
         }
       } catch (_) {}
-      return { startDate: '', startSlot: '00:10', updatedAt: '' };
+      return { startDate: '', startSlot: '00:10', carryOffsets: {}, initializedAt: '', updatedAt: '' };
     })();
 
     function getPad3fCarryConfig() {
-      return pad3fCarryConfig || { startDate: '', startSlot: '00:10', updatedAt: '' };
+      return pad3fCarryConfig || { startDate: '', startSlot: '00:10', carryOffsets: {}, initializedAt: '', updatedAt: '' };
+    }
+
+    function getDefaultCurrentDateAndSlot() {
+      const now = new Date();
+      const p2 = n => String(n).padStart(2, '0');
+      const ymd = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+      const hm = now.getHours() * 60 + now.getMinutes();
+      const slots = ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
+      let chosen = slots[0];
+      for (const s of slots) {
+        const [hh, mm] = s.split(':').map(Number);
+        if (hm >= hh * 60 + mm) chosen = s;
+      }
+      return { ymd, slot: chosen };
     }
 
     function syncPad3fInitSettingsUI() {
@@ -11257,6 +11455,7 @@
       const dateEl = document.getElementById('cfg-pad3f-start-date');
       const slotEl = document.getElementById('cfg-pad3f-start-slot');
       const statusEl = document.getElementById('cfg-pad3f-init-status');
+      const initAtEl = document.getElementById('cfg-pad3f-init-at-badge');
       if (dateEl) dateEl.value = cfg.startDate || '';
       if (slotEl) slotEl.value = cfg.startSlot || '00:10';
       if (statusEl) {
@@ -11268,6 +11467,16 @@
           statusEl.className = 'px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-black font-mono-code';
         }
       }
+      if (initAtEl) {
+        initAtEl.textContent = cfg.initializedAt ? `최근 초기화 적용: ${cfg.initializedAt}` : '';
+      }
+      const offsets = cfg.carryOffsets || {};
+      PAD3F_INIT_SERIES.forEach(s => {
+        const cInp = document.getElementById(`cfg-pad3f-carry-${s.key}`);
+        if (!cInp) return;
+        const v = Number.isFinite(Number(offsets[s.key])) ? Math.trunc(Number(offsets[s.key])) : 0;
+        cInp.value = String(v);
+      });
     }
 
     function clearPad3fStartBaseline() {
@@ -11275,6 +11484,15 @@
       const slotEl = document.getElementById('cfg-pad3f-start-slot');
       if (dateEl) dateEl.value = '';
       if (slotEl) slotEl.value = '00:10';
+    }
+
+    function fillPad3fInputsZero() {
+      PAD3F_INIT_SERIES.forEach(s => {
+        const sInp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+        const cInp = document.getElementById(`cfg-pad3f-carry-${s.key}`);
+        if (sInp) sInp.value = '00';
+        if (cInp) cInp.value = '0';
+      });
     }
 
     async function loadPad3fInitSettingsUI(showToast = false) {
@@ -11291,6 +11509,8 @@
             pad3fCarryConfig = {
               startDate: String(v.startDate || '').trim(),
               startSlot: String(v.startSlot || '00:10').trim() || '00:10',
+              carryOffsets: (v.carryOffsets && typeof v.carryOffsets === 'object') ? { ...v.carryOffsets } : {},
+              initializedAt: String(v.initializedAt || ''),
               updatedAt: String(v.updatedAt || '')
             };
             try { localStorage.setItem('seoyon_pad3f_carry_config', JSON.stringify(pad3fCarryConfig)); } catch (_) {}
@@ -11320,20 +11540,26 @@
         }
         inp.value = String(nextVal).padStart(2, '0');
       });
-      if (showToast) alert('현재 DB에 저장된 31/32라인 초기 연결 설정과 파렛트 연번을 불러왔습니다.');
+      if (showToast) alert('현재 DB에 저장된 31/32라인 초기 연결 설정·연번·이월수량을 불러왔습니다.');
     }
 
-    async function savePad3fInitSettings() {
+    async function savePad3fInitSettings(isFullResetInit = false) {
       if (getCurrentUser().role !== 'ADMIN') {
-        alert('관리자(ADMIN) 계정만 31/32라인 초기 연결 설정을 저장할 수 있습니다.');
+        alert('관리자(ADMIN) 계정만 31/32라인 초기 연결 설정을 변경할 수 있습니다.');
         return;
       }
       const dateEl = document.getElementById('cfg-pad3f-start-date');
       const slotEl = document.getElementById('cfg-pad3f-start-slot');
-      const resetOrdersEl = document.getElementById('cfg-pad3f-reset-orders');
-      const startDate = String(dateEl ? dateEl.value : '').trim();
-      const startSlot = String(slotEl ? slotEl.value : '00:10').trim() || '00:10';
-      const resetOrders = !!(resetOrdersEl && resetOrdersEl.checked);
+      let startDate = String(dateEl ? dateEl.value : '').trim();
+      let startSlot = String(slotEl ? slotEl.value : '00:10').trim() || '00:10';
+
+      if (isFullResetInit && !startDate) {
+        const def = getDefaultCurrentDateAndSlot();
+        startDate = def.ymd;
+        startSlot = def.slot;
+        if (dateEl) dateEl.value = startDate;
+        if (slotEl) slotEl.value = startSlot;
+      }
 
       if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
         alert('적용 시작 일자 형식이 올바르지 않습니다.');
@@ -11341,39 +11567,49 @@
       }
 
       const seqValues = {};
+      const carryOffsets = {};
       const summaryParts = [];
       for (const s of PAD3F_INIT_SERIES) {
-        const inp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
-        const raw = String(inp ? inp.value : '').trim();
-        const num = raw === '' ? 0 : Number(raw);
-        if (!Number.isInteger(num) || num < 0 || num > 99) {
+        const sInp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+        const cInp = document.getElementById(`cfg-pad3f-carry-${s.key}`);
+        const sRaw = String(sInp ? sInp.value : '').trim();
+        const cRaw = String(cInp ? cInp.value : '').trim();
+        const sNum = sRaw === '' ? 0 : Number(sRaw);
+        const cNum = (cRaw === '' || cRaw === '-') ? 0 : Number(cRaw);
+        if (!Number.isInteger(sNum) || sNum < 0 || sNum > 99) {
           alert(`${s.label} 시작 연번은 00~99 사이 숫자로 입력해 주세요.`);
-          if (inp) inp.focus();
+          if (sInp) sInp.focus();
           return;
         }
-        seqValues[s.key] = num;
-        summaryParts.push(`${s.label}:${String(num).padStart(2, '0')}`);
+        if (!Number.isInteger(cNum) || cNum < -99 || cNum > 99) {
+          alert(`${s.label} 초기 이월수량은 -99 ~ +99 사이 정수로 입력해 주세요.`);
+          if (cInp) cInp.focus();
+          return;
+        }
+        seqValues[s.key] = sNum;
+        carryOffsets[s.key] = cNum;
+        const cTxt = cNum > 0 ? `+${cNum}` : String(cNum);
+        summaryParts.push(`${s.label}[${String(sNum).padStart(2, '0')}/${cTxt}대]`);
       }
 
       const baseSummary = startDate ? `${startDate} ${startSlot} 회차부터` : '미지정 (전일 8회차부터 자동 연결)';
+      const titleMsg = isFullResetInit
+        ? '31/32라인 시트패드 서열지를 초기화하고 아래 설정으로 정식 적용을 시작하시겠습니까?\n(기존 테스트 출력 연번 이력이 모두 초기화됩니다.)'
+        : '31/32라인 시트패드 초기 연결 설정을 저장하시겠습니까?';
       const ok = confirm(
-        `31/32라인 시트패드 초기 연결 설정을 저장하시겠습니까?
-
-` +
-        `• 이월 연결 시작 기준점: ${baseSummary}
-` +
-        `• 다음 파렛트 연번:
-  ${summaryParts.slice(0, 4).join(' / ')}
-  ${summaryParts.slice(4).join(' / ')}` +
-        (resetOrders ? `
-• 기존 저장된 출력 연번 이력: 초기화함` : '')
+        `${titleMsg}\n\n` +
+        `• 적용 시작 기준점: ${baseSummary}\n` +
+        `• 연번 / 초기 이월수량:\n  ${summaryParts.slice(0, 4).join('  ')}\n  ${summaryParts.slice(4).join('  ')}`
       );
       if (!ok) return;
 
       const updatedAt = nowTimeStr();
+      const prevInitAt = (pad3fCarryConfig && pad3fCarryConfig.initializedAt) ? pad3fCarryConfig.initializedAt : '';
       const newCfg = {
         startDate,
         startSlot: startDate ? startSlot : '00:10',
+        carryOffsets,
+        initializedAt: isFullResetInit ? nowFullStr() : prevInitAt,
         updatedAt,
         updatedBy: getCurrentUser().name || 'ADMIN'
       };
@@ -11386,7 +11622,7 @@
           await Promise.all(PAD3F_INIT_SERIES.map(async s => {
             const ref = window.fbRootRef.child(`pad_3f_plt_seq/${s.key}`);
             const nextSeq = seqValues[s.key];
-            if (resetOrders) {
+            if (isFullResetInit) {
               await ref.set({ nextSeq, orders: {}, updatedAt });
             } else {
               await ref.update({ nextSeq, updatedAt });
@@ -11400,20 +11636,27 @@
             const raw = localStorage.getItem(lsKey);
             if (raw) prevObj = JSON.parse(raw) || {};
           } catch (_) {}
-          const nextObj = resetOrders
+          const nextObj = isFullResetInit
             ? { nextSeq: seqValues[s.key], orders: {}, updatedAt }
             : { ...prevObj, nextSeq: seqValues[s.key], updatedAt };
           try { localStorage.setItem(lsKey, JSON.stringify(nextObj)); } catch (_) {}
-          const inp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
-          if (inp) inp.value = String(seqValues[s.key]).padStart(2, '0');
+          const sInp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
+          const cInp = document.getElementById(`cfg-pad3f-carry-${s.key}`);
+          if (sInp) sInp.value = String(seqValues[s.key]).padStart(2, '0');
+          if (cInp) cInp.value = String(carryOffsets[s.key]);
         });
-        if (resetOrdersEl) resetOrdersEl.checked = false;
         syncPad3fInitSettingsUI();
-        addAuditLog('설정변경', `ADMIN이 31/32라인 초기 연결 설정 저장 (기준점: ${baseSummary}${resetOrders ? ', 이력초기화' : ''})`);
-        alert('31/32라인 시트패드 초기 연결 설정이 저장·적용되었습니다.');
+        addAuditLog('설정변경', `ADMIN이 31/32라인 ${isFullResetInit ? '초기화 후 정식 적용 시작' : '초기 연결 설정 저장'} (기준점: ${baseSummary})`);
+        alert(isFullResetInit
+          ? `초기화가 완료되었습니다. [${baseSummary}] 기준으로 31/32라인 서열지 연결이 적용됩니다.`
+          : '31/32라인 시트패드 초기 연결 설정이 저장되었습니다.');
       } catch (err) {
         alert('설정 저장 중 오류가 발생했습니다: ' + (err.message || err));
       }
+    }
+
+    function resetAndStartPad3fSettings() {
+      return savePad3fInitSettings(true);
     }
 
     function passSeqCurrentStep() {
