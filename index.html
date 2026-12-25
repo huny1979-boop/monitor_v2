@@ -5322,19 +5322,19 @@
           const otherRows = entries.filter(e => e !== e21 && e !== e223).map(e => renderLineRow(e, 'lg:grid-cols-5')).join('');
           const pairedRow = `
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0">
-              <div class="lg:col-span-5 flex flex-col lg:flex-row lg:items-stretch gap-1.5 min-h-0">
-                <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
-                  <div class="text-[13px] xl:text-sm font-black text-slate-900 leading-tight">${e21.row.line}</div>
-                  <div class="text-[11px] text-slate-500 font-mono-code font-bold leading-tight">ERP ${e21.row.erp}</div>
-                </div>
-                <div class="flex-1 grid grid-cols-1 gap-1.5 min-h-0">${e21.filteredItems.map(({ it, iIdx }) => buildCleanCard(e21.row, e21.rIdx, it, iIdx)).join('')}</div>
-              </div>
-              <div class="lg:col-span-7 flex flex-col lg:flex-row lg:items-stretch gap-1.5 lg:border-l-2 lg:border-slate-200 lg:pl-2.5 min-h-0">
+              <div class="lg:col-span-7 flex flex-col lg:flex-row lg:items-stretch gap-1.5 min-h-0">
                 <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
                   <div class="text-[13px] xl:text-sm font-black text-slate-900 leading-tight">${e223.row.line}</div>
                   <div class="text-[11px] text-slate-500 font-mono-code font-bold leading-tight">ERP ${e223.row.erp}</div>
                 </div>
                 <div class="flex-1 grid grid-cols-2 gap-1.5 min-h-0">${e223.filteredItems.map(({ it, iIdx }) => buildCleanCard(e223.row, e223.rIdx, it, iIdx)).join('')}</div>
+              </div>
+              <div class="lg:col-span-5 flex flex-col lg:flex-row lg:items-stretch gap-1.5 lg:border-l-2 lg:border-slate-200 lg:pl-2.5 min-h-0">
+                <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
+                  <div class="text-[13px] xl:text-sm font-black text-slate-900 leading-tight">${e21.row.line}</div>
+                  <div class="text-[11px] text-slate-500 font-mono-code font-bold leading-tight">ERP ${e21.row.erp}</div>
+                </div>
+                <div class="flex-1 grid grid-cols-1 gap-1.5 min-h-0">${e21.filteredItems.map(({ it, iIdx }) => buildCleanCard(e21.row, e21.rIdx, it, iIdx)).join('')}</div>
               </div>
             </div>
           `;
