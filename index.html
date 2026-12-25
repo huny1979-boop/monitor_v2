@@ -1520,7 +1520,7 @@
               <span id="hr-top-car" class="text-xs font-bold text-blue-100">-</span>
             </div>
             <div class="flex items-center gap-2">
-              <span id="hr-top-part" class="font-mono-code text-2xl font-black text-amber-300 tracking-tight">-</span>
+              <span id="hr-top-part" class="text-2xl font-black text-amber-300 tracking-tight">-</span>
               <span id="hr-top-plt" class="px-2 py-0.5 rounded bg-slate-950/40 text-blue-100 font-mono-code text-xs font-bold">-</span>
             </div>
           </div>
@@ -1565,9 +1565,9 @@
               <span id="hr-side-sheet-plt" class="font-mono-code text-xs font-black text-slate-600 shrink-0">-</span>
             </div>
             <div id="hr-side-spec-box" class="p-3 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white border border-blue-900 shadow-inner">
-              <div id="hr-side-spec-lbl" class="text-[10px] font-black text-amber-300 uppercase tracking-wider">▶ 현재 스캔 기준 품번</div>
-              <div id="hr-side-part" class="text-[26px] font-mono-code font-black text-amber-300 leading-tight tracking-tight break-all mt-0.5">-</div>
-              <div id="hr-side-spec-sub" class="text-[11px] text-blue-100 font-bold mt-1 truncate">-</div>
+              <div id="hr-side-spec-lbl" class="text-[10px] font-black text-amber-300 uppercase tracking-wider">▶ 현재 스캔 대상 사양</div>
+              <div id="hr-side-part" class="text-[26px] font-black text-amber-300 leading-tight tracking-tight break-words mt-0.5">-</div>
+              <div id="hr-side-spec-sub" class="text-[11px] font-mono-code text-blue-100 font-bold mt-1 truncate">-</div>
             </div>
             <div>
               <div class="flex justify-between text-[11px] font-extrabold mb-1">
@@ -14228,6 +14228,19 @@
       const focusPltLabel = focusStep ? formatHrSheetPalletLabel(row.line, focusSlotId, focusStep.palletNo) : '완료';
       const focusSeqNum = focusStep ? (Number(focusStep.seqStr) || focusStep.seqStr) : '-';
       const focusPart = focusStep ? (focusStep.expectedPart || focusStep.partNo || '-') : '-';
+      const buildHrSpecDisplay = (st) => {
+        if (!st) return '-';
+        const sp = String(st.specName || '').trim();
+        const fhr = String(st.fhr || '').trim();
+        const fab = String(st.fabric || '').trim();
+        const parts = [];
+        if (sp && sp !== '-') parts.push(sp);
+        if (fhr && fhr !== '-' && !sp.includes(fhr)) parts.push(fhr);
+        if (fab && fab !== '-' && !sp.includes(fab) && !fhr.includes(fab)) parts.push(fab);
+        if (parts.length > 0) return parts.join(' · ');
+        return st.side || st.alc || '-';
+      };
+      const focusSpecText = buildHrSpecDisplay(focusStep);
 
       // 파렛트별 통계
       const pltMap = new Map();
@@ -14267,9 +14280,9 @@
       setTxt('hr-side-alc', (focusStep && focusStep.alc) || '-');
       setTxt('hr-side-car', focusStep ? `${focusStep.car || '-'} (${focusStep.unitIdx}/${focusStep.unitTotal})` : '-');
       setTxt('hr-side-sheet-plt', focusPltLabel);
-      setTxt('hr-side-spec-lbl', `▶ 현재 스캔 기준 품번 (${row.line || ''} ${it.name || ''})`);
-      setTxt('hr-side-part', isAllDone ? '전체 스캔 완료' : focusPart);
-      setTxt('hr-side-spec-sub', focusStep ? `${focusStep.car || '-'} · ${focusStep.alc || '-'} · ${focusStep.specName || it.name || ''}` : '-');
+      setTxt('hr-side-spec-lbl', `▶ 현재 스캔 대상 사양 (${row.line || ''} ${it.name || ''})`);
+      setTxt('hr-side-part', isAllDone ? '전체 스캔 완료' : focusSpecText);
+      setTxt('hr-side-spec-sub', focusStep ? [focusStep.side || '', focusPart].filter(Boolean).join(' · ') : '-');
       setTxt('hr-side-plt-lbl', `${actPltStat.lbl} 파렛트 적재 진행`);
       setTxt('hr-side-plt-pct', `${actPltStat.done}/${actPltStat.total} (${actPltPct}%)`);
       const sBar = document.getElementById('hr-side-plt-bar');
@@ -14298,7 +14311,7 @@
               <div class="flex items-center justify-between gap-1.5 ${isSoon ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} border rounded-lg px-2 py-1.5">
                 <div class="min-w-0">
                   <div class="font-mono-code font-black text-slate-900 text-[11px] truncate">#${escapeHtml(nSeq)} <span class="text-blue-700">${escapeHtml(nextDiff.alc || '-')}</span> ${escapeHtml(nextDiff.car || '')} <span class="text-slate-400 font-normal">(${escapeHtml(nPlt)})</span></div>
-                  <div class="font-mono-code font-black text-slate-700 text-[11px] truncate">${escapeHtml(nextDiff.expectedPart || '-')}</div>
+                  <div class="font-black text-slate-800 text-[11px] truncate">${escapeHtml(buildHrSpecDisplay(nextDiff))} <span class="font-mono-code font-bold text-slate-500">(${escapeHtml(nextDiff.expectedPart || '-')})</span></div>
                 </div>
                 <span class="text-[10px] font-black shrink-0 ${isSoon ? 'text-amber-700' : 'text-slate-400'}">${isSoon ? '곧 변경' : '예정'}</span>
               </div>
@@ -14364,10 +14377,10 @@
       setTxt('hr-top-seq', focusStep ? `#${focusSeqNum}` : '#-');
       setTxt('hr-top-alc', (focusStep && focusStep.alc) || '-');
       setTxt('hr-top-car', focusStep ? `${focusStep.car || '-'} (${focusStep.unitIdx}/${focusStep.unitTotal})` : '-');
-      setTxt('hr-top-part', isAllDone ? '전체 스캔 완료' : focusPart);
+      setTxt('hr-top-part', isAllDone ? '전체 스캔 완료' : focusSpecText);
       setTxt('hr-top-plt', focusPltLabel);
       setTxt('hr-top-same-pill', isAllDone ? '완료' : `동일 ${sameRun}건 남음`);
-      setTxt('hr-top-next-txt', nextDiff ? `#${Number(nextDiff.seqStr) || nextDiff.seqStr} ${nextDiff.alc || '-'} (${nextDiff.car || ''}) · ${nextDiff.expectedPart || '-'}` : (isAllDone ? '모든 서열 완료' : '마지막까지 동일 품번'));
+      setTxt('hr-top-next-txt', nextDiff ? `#${Number(nextDiff.seqStr) || nextDiff.seqStr} ${nextDiff.alc || '-'} (${nextDiff.car || ''}) · ${buildHrSpecDisplay(nextDiff)}` : (isAllDone ? '모든 서열 완료' : '마지막까지 동일 사양'));
       setTxt('hr-top-next-tag', isAllDone ? '완료' : (isSoon ? '곧 변경' : '예정'));
       setTxt('hr-top-plt-lbl', `${actPltStat.lbl} PLT`);
       setTxt('hr-top-plt-pct', `${actPltStat.done}/${actPltStat.total} (${actPltPct}%)`);
