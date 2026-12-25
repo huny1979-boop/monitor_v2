@@ -1853,58 +1853,6 @@
               ADMIN 로그인 시 설정 표시
             </span>
           </div>
-          <!-- 우측 상단 테마변경 버튼 (기존 + 추천 3종) -->
-          <div id="dash-theme-switcher" class="relative shrink-0">
-            <button type="button" id="dash-theme-btn" onclick="toggleDashboardThemeMenu(event)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-extrabold shadow-sm flex items-center gap-1.5 transition">
-              <i data-lucide="palette" class="w-3.5 h-3.5 text-indigo-600"></i>
-              <span>테마변경</span>
-              <span id="dash-theme-cur-label" class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-black">기존</span>
-              <i data-lucide="chevron-down" class="w-3 h-3 opacity-70"></i>
-            </button>
-            <div id="dash-theme-menu" class="hidden absolute right-0 mt-1.5 z-[80] bg-white border border-slate-200 rounded-xl shadow-2xl p-1.5 space-y-1">
-              <div class="px-2 py-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">관제화면 테마 선택 (PC별 저장)</div>
-              <button type="button" class="dash-theme-opt is-active" data-theme-key="classic" onclick="applyDashboardTheme('classic')">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-3 h-3 rounded-full bg-blue-600 ring-2 ring-blue-200 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-extrabold leading-tight">기존 클래식 (기본)</div>
-                    <div class="dash-theme-sub text-[10px] text-slate-500">현재 운영 중인 원색 구분 화면</div>
-                  </div>
-                </div>
-                <span class="dash-theme-chk text-blue-600 font-black text-xs">✓</span>
-              </button>
-              <button type="button" class="dash-theme-opt" data-theme-key="modern" onclick="applyDashboardTheme('modern')">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-3 h-3 rounded-full bg-slate-700 ring-2 ring-slate-200 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-extrabold leading-tight">1안 · 모던 슬레이트 SaaS</div>
-                    <div class="dash-theme-sub text-[10px] text-slate-500">차분한 화이트 툴바 · 좌측 상태바</div>
-                  </div>
-                </div>
-                <span class="dash-theme-chk hidden text-blue-600 font-black text-xs">✓</span>
-              </button>
-              <button type="button" class="dash-theme-opt" data-theme-key="dark" onclick="applyDashboardTheme('dark')">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-3 h-3 rounded-full bg-slate-950 ring-2 ring-cyan-400 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-extrabold leading-tight">2안 · 다크 관제센터 프로</div>
-                    <div class="dash-theme-sub text-[10px] text-slate-500">야간·대형 TV 상황판 고대비 다크</div>
-                  </div>
-                </div>
-                <span class="dash-theme-chk hidden text-cyan-400 font-black text-xs">✓</span>
-              </button>
-              <button type="button" class="dash-theme-opt" data-theme-key="compact" onclick="applyDashboardTheme('compact')">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-3 h-3 rounded-full bg-indigo-900 ring-2 ring-amber-400 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-extrabold leading-tight">3안 · 컴팩트 고시인성 보드</div>
-                    <div class="dash-theme-sub text-[10px] text-slate-500">굵은 라인 배지 · 스캔화면 3안 통일</div>
-                  </div>
-                </div>
-                <span class="dash-theme-chk hidden text-indigo-700 font-black text-xs">✓</span>
-              </button>
-            </div>
-          </div>
         </div>
         <div id="head-actions" class="flex flex-wrap gap-1.5">
           <button type="button" onclick="requestImmediateCollect()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1">
@@ -1940,7 +1888,7 @@
       <button id="mob-extra-btn" type="button" onclick="this.textContent = document.body.classList.toggle('show-extra') ? '요약·안내 접기' : '요약·안내 보기'" class="w-full min-h-[48px] rounded-xl bg-slate-800 text-white text-sm font-extrabold">요약·안내 보기</button>
 
       <!-- Operation Mode Banner (Slim) -->
-      <div id="pilot-mode-banner" class="bg-amber-50 border border-amber-300 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+      <div id="pilot-mode-banner" style="display:none !important" class="hidden">
         <div class="flex items-center gap-1.5 text-amber-950 font-bold">
           <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
           <span>현재 <b>시범 운영(무음)</b> 상태입니다. 초과 색상은 표시되지만 경보 팝업·경고음은 울리지 않습니다. (<b>ADMIN</b> 정식 전환 시 전체 경보 시작)</span>
@@ -1949,7 +1897,7 @@
       </div>
 
       <!-- Compact Inline KPI Bar -->
-      <div id="kpi-bar" class="grid grid-cols-2 lg:grid-cols-6 gap-2 shrink-0">
+      <div id="kpi-bar" style="display:none !important" class="hidden">
         <div class="bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200 shadow-sm flex items-center justify-between">
           <span class="text-[11px] font-extrabold text-sky-800">전체 진행률</span>
           <span id="kpi-progress" class="text-base font-extrabold text-sky-700">0%</span>
@@ -1976,28 +1924,26 @@
         </div>
       </div>
 
-      <!-- Order Slot Selector (전일 + 금일 날짜 표기) & High-Contrast Legend -->
-      <div class="dash-slot-bar bg-white rounded-xl px-3 py-2 border border-slate-200 shadow-sm flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 shrink-0">
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-1.5 flex-wrap bg-amber-50/80 border border-amber-200 rounded-lg px-2 py-1" id="slot-tabs-yesterday"></div>
-          <div class="flex items-center gap-1.5 flex-wrap bg-blue-50/80 border border-blue-200 rounded-lg px-2 py-1" id="slot-tabs"></div>
+      <!-- Order Slot Selector & Compact Inline Summary -->
+      <div class="dash-slot-bar bg-white rounded-xl px-3 py-1.5 border border-slate-200 shadow-sm flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex items-center gap-1 flex-wrap bg-amber-50/80 border border-amber-200 rounded-lg px-2 py-0.5" id="slot-tabs-yesterday"></div>
+          <div class="flex items-center gap-1 flex-wrap bg-blue-50/80 border border-blue-200 rounded-lg px-2 py-0.5" id="slot-tabs"></div>
         </div>
-        <div id="status-legend" class="flex flex-wrap items-center gap-1 text-[11px] font-extrabold shrink-0">
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>출하완료</span>
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950"><span class="w-1.5 h-1.5 rounded-full bg-slate-900"></span>서열완료</span>
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 text-white"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>진행중</span>
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white ring-1 ring-rose-300"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300 animate-ping"></span>초과경고</span>
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 border border-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>오더없음</span>
+        <div id="status-legend" class="flex flex-wrap items-center gap-2 text-[11px] font-bold shrink-0">
+          <span id="dash-inline-summary" class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-extrabold tabular-nums">전체 0% (0/0)</span>
+          <span id="active-slot-info" class="hidden 2xl:inline text-[10px] font-mono-code text-slate-400">기준: 2회차 (08:50 배포)</span>
+          <span class="text-emerald-600">✓ 출하</span>
+          <span class="text-blue-600">● 서열완료</span>
+          <span class="text-slate-500">● 대기</span>
+          <span class="text-rose-600">● 초과경고</span>
+          <span class="text-red-600 font-black">v2↑ 버전변경</span>
         </div>
       </div>
 
-      <!-- Matrix Grid (Fits all 7 lines in 1 screen) -->
-      <div class="dash-matrix-card bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex-1 flex flex-col min-h-0">
-        <div class="dash-matrix-hdr px-3.5 py-1.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <span class="text-xs font-extrabold">라인 × 품목 실시간 관제판 (카드 버튼 1클릭 처리 · 카드 클릭 시 상세창)</span>
-          <span id="active-slot-info" class="text-[11px] font-mono-code text-cyan-300">기준: 2회차 (08:50 배포)</span>
-        </div>
-        <div id="matrix-container" class="divide-y divide-slate-200 flex-1 grid grid-rows-7 min-h-0 overflow-y-auto"></div>
+      <!-- Clean 3-Plant Zero-Scroll Board -->
+      <div class="dash-matrix-card flex-1 flex flex-col min-h-0">
+        <div id="matrix-container" class="flex-1 grid grid-cols-1 lg:grid-rows-3 gap-2 min-h-0 overflow-y-auto lg:overflow-hidden"></div>
       </div>
     </section>
 
@@ -5193,111 +5139,223 @@
         return { row, rIdx: row.rIdx, filteredItems };
       }).filter(Boolean);
 
-      const mBox = document.getElementById('matrix-container');
-      mBox.className = `divide-y divide-slate-200 flex-1 lg:grid lg:grid-rows-${Math.max(1, visibleEntries.length)} min-h-0`;
-
       let cWait = 0, cSeq = 0, cDone = 0, cDanger = 0;
-      const html = visibleEntries.map(({ row, rIdx, filteredItems }) => {
-        const cards = filteredItems.map(({ it, iIdx }) => {
-          const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
-          const code = eff.code, elapsed = eff.elapsed;
-          if (code === 'WAIT') cWait++;
-          else if (code === 'SEQ_DONE') cSeq++;
-          else if (code === 'DONE') cDone++;
-          else if (code === 'OVER_90' || code === 'OVER_150') cDanger++;
-          const st = statusBadge(code, elapsed);
-          if (code === 'NONE') st.tag = lineSlotState(row);
 
-          const pct = code === 'DONE' ? 100 : ((code === 'NONE' || code === 'SEQ_DISABLED') ? 0 : Math.min(100, Math.round((elapsed / shipLimitMin) * 100)));
-          const barColor = code === 'DONE' ? 'bg-emerald-500'
-            : (code === 'OVER_90' || code === 'OVER_150') ? 'bg-rose-600'
-            : code === 'SEQ_DONE' ? 'bg-amber-400'
-            : code === 'WAIT' ? 'bg-blue-500' : 'bg-slate-200';
+      // Helper to build a single Clean 3-Plant Card (preserves handleCardClick popup + 1-click button + BIG RED v2/v3)
+      const buildCleanCard = (row, rIdx, it, iIdx) => {
+        const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
+        const code = eff.code, elapsed = eff.elapsed;
+        if (code === 'WAIT') cWait++;
+        else if (code === 'SEQ_DONE') cSeq++;
+        else if (code === 'DONE') cDone++;
+        else if (code === 'OVER_90' || code === 'OVER_150') cDanger++;
+        const st = statusBadge(code, elapsed);
+        if (code === 'NONE') st.tag = lineSlotState(row);
 
-          let actionBtn = '';
-          if (code === 'SEQ_DISABLED') {
-            actionBtn = `<div class="mt-1 py-1.5 px-1 text-center rounded-md bg-slate-200/90 text-slate-600 text-[10px] font-extrabold leading-tight">서열 및 출하 미적용 품목</div>`;
-          } else if (code === 'WAIT' || code === 'OVER_90') {
-            actionBtn = canSeq
-              ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm lg:text-[11px] font-extrabold shadow-sm active:scale-95 transition">서열완료</button>`
-              : `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="mt-1 w-full min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-slate-200 text-slate-400 text-sm lg:text-[11px] font-bold cursor-not-allowed">권한없음</button>`;
-          } else if (code === 'SEQ_DONE' || code === 'OVER_150') {
-            const shipBtn = canShip
-              ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="flex-1 min-h-[48px] lg:min-h-0 py-3 lg:py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm lg:text-[11px] font-extrabold shadow-sm active:scale-95 transition">출하완료</button>`
-              : `<span class="flex-1 py-1 text-center rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">출하대기</span>`;
-            const cancelBtn = (canSeq || canUndo)
-              ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="min-h-[48px] lg:min-h-0 px-3 lg:px-2 py-3 lg:py-1 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-sm lg:text-[11px] font-extrabold">취소</button>`
-              : '';
-            actionBtn = `<div class="mt-1 flex gap-1">${shipBtn}${cancelBtn}</div>`;
-          } else if (code === 'DONE') {
-            actionBtn = `<div class="mt-1 flex items-center justify-between gap-1">
-              <span class="text-[10px] font-mono-code font-bold text-emerald-700">종료 ${it.inAt}</span>
-              ${canUndo
-                ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="min-h-[48px] lg:min-h-0 px-3 lg:px-1.5 py-2.5 lg:py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 text-xs lg:text-[10px] font-bold">취소</button>`
-                : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-bold">완료</span>`}
-            </div>`;
-          } else {
-            actionBtn = `<div class="mt-1 py-0.5 text-center text-[10px] font-bold text-slate-400">${st.tag}</div>`;
-          }
+        const isVerUp = (code !== 'SEQ_DISABLED' && it.ver > 1);
+        const isOverdue = (code === 'OVER_90' || code === 'OVER_150');
+        const seqRangeText = it.qty > 0
+          ? (it.minSeq > 0 && it.lastSeq > 0
+              ? (it.minSeq === it.lastSeq ? `S ${it.lastSeq}` : `S ${it.minSeq}~${it.lastSeq}`)
+              : (it.lastSeq > 0 ? `S ${it.lastSeq}` : ''))
+          : '';
 
-          return `
-            <div onclick="handleCardClick(${rIdx}, ${iIdx})" role="button" tabindex="0"
-              data-dash-card="1" data-status="${code}" data-ver-up="${(code !== 'SEQ_DISABLED' && it.ver > 1) ? '1' : '0'}"
-              class="px-2 py-1.5 rounded-lg border text-left transition hover:shadow cursor-pointer flex flex-col justify-between ${st.cls}">
-              <div>
-                <div class="flex items-center justify-between gap-1">
-                  <span class="font-extrabold text-xs truncate">${it.name}</span>
-                  <span class="px-1 py-0.2 rounded text-[10px] font-bold shrink-0 ${st.tagCls}">${st.tag}</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between gap-1 min-h-[24px]">
-                  <span class="shrink-0 font-mono-code leading-none ${(code !== 'SEQ_DISABLED' && it.ver > 1) ? 'text-[18px] xl:text-[20px] text-red-600 font-black' : 'text-[10px] text-slate-500 font-semibold'}">${it.ver > 0 ? 'v' + it.ver : '-'}</span>
-                  <div class="flex-1 flex justify-center min-w-0">
-                    <span class="font-mono-code font-black leading-none whitespace-nowrap tracking-tight ${it.qty > 0
-                      ? 'text-xs xl:text-[13px] px-1.5 py-0.5 rounded-md border shadow-2xs ' + (
-                          code === 'SEQ_DISABLED' ? 'text-slate-600 border-slate-300 bg-white/90'
-                          : it.ver > 1 ? 'text-red-600 border-red-300 bg-red-50/90'
-                          : (code === 'OVER_90' || code === 'OVER_150') ? 'text-rose-700 border-rose-300 bg-white/95'
-                          : code === 'DONE' ? 'text-emerald-700 border-emerald-300 bg-white/95'
-                          : code === 'SEQ_DONE' ? 'text-amber-800 border-amber-300 bg-white/95'
-                          : 'text-indigo-700 border-indigo-200 bg-white/95'
-                        )
-                      : 'text-xs text-slate-400'}">${it.qty > 0 ? (it.minSeq > 0 && it.lastSeq > 0 ? (it.minSeq === it.lastSeq ? `${it.qty}EA / SEQ ${it.lastSeq}` : `${it.qty}EA / SEQ ${it.minSeq}~${it.lastSeq}`) : (it.lastSeq > 0 ? `${it.qty}EA / SEQ ${it.lastSeq}` : `${it.qty}EA`)) : '-'}</span>
-                  </div>
-                </div>
-                <div class="mt-0.5 w-full h-1 rounded-full bg-slate-200/80 overflow-hidden">
-                  <div class="h-full ${barColor}" style="width:${pct}%"></div>
-                </div>
-              </div>
-              ${actionBtn}
-            </div>
-          `;
-        }).join('');
+        let cardCls = 'bg-[#f4f6f9] hover:bg-slate-200/70 text-slate-900 border border-slate-200/70';
+        let statusPill = `<span class="text-[10px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${st.tag}</span>`;
 
-        const rowHolBadge = isHolidayActiveFor(row.line, row.srcDate, row.srcSlot) ? `<span class="ml-1 px-1 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">휴무/제외</span>` : '';
-        const subInfo = activeDay === 'PREV_LATEST'
-          ? `<span class="inline-block px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-extrabold font-mono-code">${row.srcDate.slice(5)} ${row.srcSlot}</span>`
-          : `<div class="text-[10px] text-slate-500 font-mono-code">ERP ${row.erp}</div>`;
+        if (isOverdue) {
+          cardCls = 'bg-rose-600 text-white border border-rose-600 shadow-sm shadow-rose-200 hover:bg-rose-700';
+          statusPill = `<span class="px-1.5 py-0.2 rounded bg-white/20 text-white text-[10px] font-extrabold whitespace-nowrap shrink-0">${st.tag}</span>`;
+        } else if (code === 'DONE') {
+          cardCls = 'bg-slate-50/90 text-slate-400 border border-slate-200/60 hover:bg-slate-100';
+          statusPill = `<span class="text-[10px] font-bold text-emerald-600 whitespace-nowrap shrink-0">✓ 출하</span>`;
+        } else if (code === 'SEQ_DONE') {
+          cardCls = 'bg-blue-50/90 text-blue-950 border border-blue-200 ring-1 ring-blue-200/80 hover:bg-blue-100/70';
+          statusPill = `<span class="text-[10px] font-extrabold text-blue-600 whitespace-nowrap shrink-0">서열완료</span>`;
+        } else if (code === 'NONE' || code === 'SEQ_DISABLED') {
+          cardCls = 'bg-slate-50/60 text-slate-400 border border-slate-200/50';
+          statusPill = `<span class="text-[10px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${st.tag}</span>`;
+        }
+
+        if (isVerUp && !isOverdue) {
+          cardCls += ' ring-2 ring-red-400 bg-red-50/50';
+        }
+
+        const verHtml = isVerUp
+          ? `<span class="shrink-0 font-mono-code text-[18px] xl:text-[20px] font-black leading-none ${isOverdue ? 'text-yellow-300' : 'text-red-600'}">v${it.ver}</span>`
+          : `<span class="shrink-0 font-mono-code text-[10px] font-semibold opacity-50 leading-none">${it.ver > 0 ? 'v' + it.ver : '-'}</span>`;
+
+        let actionBtn = '';
+        if (code === 'SEQ_DISABLED') {
+          actionBtn = `<div class="py-0.5 px-1 text-center rounded-md bg-slate-200/80 text-slate-500 text-[10px] font-bold leading-tight truncate">미적용 품목</div>`;
+        } else if (code === 'WAIT' || code === 'OVER_90') {
+          const btnStyle = isOverdue
+            ? 'bg-white text-rose-700 border-white hover:bg-rose-50 font-extrabold'
+            : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-600 hover:text-white hover:border-blue-600 font-bold';
+          actionBtn = canSeq
+            ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="w-full py-1 rounded-lg border text-[11px] leading-none shadow-2xs active:scale-95 transition ${btnStyle}">서열완료</button>`
+            : `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="w-full py-1 rounded-lg bg-slate-200 text-slate-400 text-[10px] leading-none font-bold cursor-not-allowed">권한없음</button>`;
+        } else if (code === 'SEQ_DONE' || code === 'OVER_150') {
+          const shipBtn = canShip
+            ? `<button type="button" onclick="advanceItem(event, ${rIdx}, ${iIdx})" class="flex-1 py-1 rounded-lg ${isOverdue ? 'bg-white text-rose-700 hover:bg-rose-50' : 'bg-emerald-600 hover:bg-emerald-700 text-white'} text-[11px] leading-none font-extrabold shadow-2xs active:scale-95 transition">출하완료</button>`
+            : `<span class="flex-1 py-1 text-center rounded-lg bg-blue-100 text-blue-900 text-[10px] leading-none font-bold">출하대기</span>`;
+          const cancelBtn = (canSeq || canUndo)
+            ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-[10px] leading-none font-extrabold">취소</button>`
+            : '';
+          actionBtn = `<div class="flex gap-1">${shipBtn}${cancelBtn}</div>`;
+        } else if (code === 'DONE') {
+          actionBtn = `<div class="flex items-center justify-between gap-1">
+            <span class="text-[10px] font-mono-code font-bold text-emerald-700 truncate">종료 ${it.inAt}</span>
+            ${canUndo
+              ? `<button type="button" onclick="undoItem(event, ${rIdx}, ${iIdx})" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-slate-500 text-[10px] font-bold">취소</button>`
+              : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-bold">완료</span>`}
+          </div>`;
+        } else {
+          actionBtn = `<div class="py-0.5 text-center text-[10px] font-semibold text-slate-400 leading-none">${st.tag}</div>`;
+        }
 
         return `
-          <div class="dash-line-row px-3 py-1.5 flex flex-col lg:flex-row lg:items-center gap-2 hover:bg-slate-50/70">
-            <div class="dash-line-lbl w-28 shrink-0">
-              <div class="text-xs font-extrabold text-slate-900">${row.line}${rowHolBadge}</div>
+          <div onclick="handleCardClick(${rIdx}, ${iIdx})" role="button" tabindex="0"
+            data-dash-card="1" data-status="${code}" data-ver-up="${isVerUp ? '1' : '0'}"
+            class="px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer flex flex-col justify-between gap-1 min-h-0 ${cardCls}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-extrabold text-[11px] xl:text-xs truncate">${it.name}</span>
+              ${statusPill}
+            </div>
+            <div class="flex items-baseline justify-between gap-1">
+              <div class="flex items-baseline gap-1 min-w-0">
+                ${verHtml}
+                <span class="font-mono-code text-lg xl:text-xl font-black leading-none tracking-tight whitespace-nowrap ${isVerUp && !isOverdue ? 'text-red-600' : ''}">${it.qty > 0 ? it.qty + '<span class="text-[10px] font-semibold opacity-60 ml-0.5">EA</span>' : '-'}</span>
+              </div>
+              <span class="text-[10px] font-mono-code font-semibold opacity-65 tabular-nums whitespace-nowrap">${seqRangeText}</span>
+            </div>
+            ${actionBtn}
+          </div>
+        `;
+      };
+
+      const renderLineRow = (entry, gridColsCls) => {
+        const { row, rIdx, filteredItems } = entry;
+        const rowHolBadge = isHolidayActiveFor(row.line, row.srcDate, row.srcSlot)
+          ? `<span class="ml-1 px-1 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">휴무</span>`
+          : '';
+        const subInfo = (row.srcDate && row.srcSlot && (row.srcDate !== currentDate || row.srcSlot !== currentSlot))
+          ? `<span class="inline-block mt-0.5 px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[9px] font-extrabold font-mono-code">${row.srcDate.slice(5)} ${row.srcSlot}</span>`
+          : `<div class="text-[10px] text-slate-400 font-mono-code leading-tight">ERP ${row.erp}</div>`;
+        const cardsHtml = filteredItems.map(({ it, iIdx }) => buildCleanCard(row, rIdx, it, iIdx)).join('');
+        return `
+          <div class="dash-line-row flex flex-col lg:flex-row lg:items-stretch gap-1.5 min-h-0">
+            <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
+              <div class="text-xs font-black text-slate-900 leading-tight">${row.line}${rowHolBadge}</div>
               ${subInfo}
             </div>
-            <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">${cards}</div>
+            <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 ${gridColsCls} gap-1.5 min-h-0">${cardsHtml}</div>
+          </div>
+        `;
+      };
+
+      // Group visible lines into 1공장 / 2공장 / 3공장
+      const getPlantKey = (lineName) => {
+        if (lineName.startsWith('1')) return '1공장';
+        if (lineName.startsWith('2')) return '2공장';
+        if (lineName.startsWith('3')) return '3공장';
+        return '기타';
+      };
+      const plantOrder = ['1공장', '2공장', '3공장', '기타'];
+      const plantMap = new Map();
+      visibleEntries.forEach(entry => {
+        const pk = getPlantKey(entry.row.line);
+        if (!plantMap.has(pk)) plantMap.set(pk, []);
+        plantMap.get(pk).push(entry);
+      });
+
+      const activePlants = plantOrder.filter(pk => plantMap.has(pk));
+      const mBox = document.getElementById('matrix-container');
+      mBox.className = `flex-1 grid grid-cols-1 lg:grid-rows-${Math.max(1, activePlants.length)} gap-2 min-h-0 overflow-y-auto lg:overflow-hidden`;
+
+      const html = activePlants.map(plantName => {
+        const entries = plantMap.get(plantName);
+        // Compute factory-level progress & danger count
+        let pTotal = 0, pDone = 0, pOver = 0;
+        entries.forEach(({ row, filteredItems }) => {
+          filteredItems.forEach(({ it }) => {
+            const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
+            const cd = eff.code;
+            if (cd === 'WAIT' || cd === 'SEQ_DONE' || cd === 'DONE' || cd === 'OVER_90' || cd === 'OVER_150') pTotal++;
+            if (cd === 'SEQ_DONE' || cd === 'DONE') pDone++;
+            if (cd === 'OVER_90' || cd === 'OVER_150') pOver++;
+          });
+        });
+        const pPct = pTotal > 0 ? Math.round((pDone / pTotal) * 100) : 0;
+
+        // Inside 2공장, pair 21라인(1 card) + 22-3라인(2 cards) onto ONE row so every factory has 2 clean rows (Zero Scroll!)
+        let rowsHtml = '';
+        const e21 = entries.find(e => e.row.line === '21라인');
+        const e223 = entries.find(e => e.row.line === '22-3라인');
+        const e22 = entries.find(e => e.row.line === '22라인');
+
+        if (plantName === '2공장' && e21 && e223) {
+          const otherRows = entries.filter(e => e !== e21 && e !== e223).map(e => renderLineRow(e, 'lg:grid-cols-5')).join('');
+          const pairedRow = `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0">
+              <div class="lg:col-span-5 flex flex-col lg:flex-row lg:items-stretch gap-1.5 min-h-0">
+                <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
+                  <div class="text-xs font-black text-slate-900 leading-tight">${e21.row.line}</div>
+                  <div class="text-[10px] text-slate-400 font-mono-code leading-tight">ERP ${e21.row.erp}</div>
+                </div>
+                <div class="flex-1 grid grid-cols-1 gap-1.5 min-h-0">${e21.filteredItems.map(({ it, iIdx }) => buildCleanCard(e21.row, e21.rIdx, it, iIdx)).join('')}</div>
+              </div>
+              <div class="lg:col-span-7 flex flex-col lg:flex-row lg:items-stretch gap-1.5 lg:border-l lg:border-slate-200 lg:pl-2.5 min-h-0">
+                <div class="dash-line-lbl w-24 shrink-0 flex lg:flex-col justify-between lg:justify-center pr-1">
+                  <div class="text-xs font-black text-slate-900 leading-tight">${e223.row.line}</div>
+                  <div class="text-[10px] text-slate-400 font-mono-code leading-tight">ERP ${e223.row.erp}</div>
+                </div>
+                <div class="flex-1 grid grid-cols-2 gap-1.5 min-h-0">${e223.filteredItems.map(({ it, iIdx }) => buildCleanCard(e223.row, e223.rIdx, it, iIdx)).join('')}</div>
+              </div>
+            </div>
+          `;
+          rowsHtml = `<div class="flex-1 grid grid-cols-1 lg:grid-rows-${entries.length - 1} gap-1.5 min-h-0">${otherRows}${pairedRow}</div>`;
+        } else {
+          const colsCls = plantName === '1공장' ? 'lg:grid-cols-6' : 'lg:grid-cols-5';
+          rowsHtml = `<div class="flex-1 grid grid-cols-1 lg:grid-rows-${Math.max(1, entries.length)} gap-1.5 min-h-0">${entries.map(e => renderLineRow(e, colsCls)).join('')}</div>`;
+        }
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm px-3.5 py-2 flex flex-col gap-1.5 min-h-0">
+            <div class="flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-black text-slate-900 tracking-tight">${plantName}</span>
+                ${pOver > 0
+                  ? `<span class="px-2 py-0.2 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">초과 ${pOver}건</span>`
+                  : `<span class="px-2 py-0.2 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">정상</span>`
+                }
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-900 tabular-nums">${pPct}% <span class="text-slate-400 font-semibold">(${pDone}/${pTotal})</span></span>
+                <div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300 ${pOver > 0 ? 'bg-rose-500' : 'bg-blue-600'}" style="width:${pPct}%"></div>
+                </div>
+              </div>
+            </div>
+            ${rowsHtml}
           </div>
         `;
       }).join('');
-      document.getElementById('matrix-container').innerHTML = html;
+
+      mBox.innerHTML = html;
+
       const activeTotal = cWait + cSeq + cDone + cDanger;
       const pct = activeTotal > 0 ? Math.round((cDone / activeTotal) * 100) : 0;
       const progEl = document.getElementById('kpi-progress');
       if (progEl) progEl.textContent = `${pct}% (${cDone}/${activeTotal})`;
       const totEl = document.getElementById('kpi-total');
       if (totEl) totEl.textContent = `${activeTotal}건`;
-      document.getElementById('kpi-wait').textContent = `${cWait}건`;
-      document.getElementById('kpi-seqdone').textContent = `${cSeq}건`;
-      document.getElementById('kpi-done').textContent = `${cDone}건`;
+      const waitEl = document.getElementById('kpi-wait');
+      if (waitEl) waitEl.textContent = `${cWait}건`;
+      const seqEl = document.getElementById('kpi-seqdone');
+      if (seqEl) seqEl.textContent = `${cSeq}건`;
+      const doneEl = document.getElementById('kpi-done');
+      if (doneEl) doneEl.textContent = `${cDone}건`;
       const totalHistDanger = getAllHistoryDangerCount();
       const dangerEl = document.getElementById('kpi-danger');
       if (dangerEl) {
@@ -5307,8 +5365,13 @@
           dangerEl.textContent = `${cDanger}건`;
         }
       }
+      const inlineSum = document.getElementById('dash-inline-summary');
+      if (inlineSum) {
+        inlineSum.innerHTML = cDanger > 0
+          ? `전체 <strong class="text-blue-700">${pct}%</strong> (${cDone}/${activeTotal}) · <strong class="text-rose-600">초과 ${cDanger}건</strong>`
+          : `전체 <strong class="text-blue-700">${pct}%</strong> (${cDone}/${activeTotal}) · 정상`;
+      }
     }
-
     async function openDetail(rIdx, iIdx) {
       const row = getActiveMatrixRows()[rIdx], it = row.items[iIdx];
       const eff = effectiveStatus(it, row.line, row.srcDate, row.srcSlot);
@@ -17919,7 +17982,7 @@
         const raw = localStorage.getItem(DASHBOARD_THEME_STORAGE_KEY);
         if (raw && DASHBOARD_THEME_LABELS[raw]) saved = raw;
       } catch (e) {}
-      applyDashboardTheme(saved, false);
+      document.body.removeAttribute('data-dash-theme');
       document.addEventListener('click', (e) => {
         const sw = document.getElementById('dash-theme-switcher');
         const menu = document.getElementById('dash-theme-menu');
