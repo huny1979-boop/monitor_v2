@@ -1030,7 +1030,7 @@
         <div class="flex items-center gap-2">
           <div class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-blue-50 border-2 border-blue-300 text-blue-950">
             <span id="hr-scan-page-info" class="text-xs sm:text-sm font-mono-code font-black">1 / 1 화면 (0/0)</span>
-            <div class="hidden sm:block w-24 h-2.5 rounded-full bg-blue-200 overflow-hidden">
+            <div class="w-24 h-2.5 rounded-full bg-blue-200 overflow-hidden">
               <div id="hr-scan-progress-fill" class="h-full bg-blue-600 rounded-full transition-all duration-200" style="width:0%"></div>
             </div>
           </div>
@@ -12358,29 +12358,39 @@
         : String(st.expectedPart || '-');
       const seqNum = Number(st.seqStr) || st.seqStr;
 
-      let cardCls = 'bg-white border border-slate-300 border-l-[6px] border-l-slate-400 text-slate-800 shadow-sm';
+      let cardCls = 'bg-white border border-slate-300 border-l-[7px] border-l-slate-400 text-slate-900 shadow-sm';
       let stateChip = '';
       if (rec) {
         if (rec.pass) {
-          cardCls = 'bg-sky-100 border border-sky-600 border-l-[6px] border-l-sky-700 text-sky-950 shadow-sm';
-          stateChip = '<span class="absolute top-1 right-1.5 px-1.5 py-0.5 rounded bg-sky-700 text-white text-[9px] font-black tracking-wide">PASS</span>';
+          cardCls = 'bg-sky-100 border border-sky-600 border-l-[7px] border-l-sky-700 text-sky-950 shadow-sm';
+          stateChip = '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-sky-700 text-white text-[11px] font-black tracking-wide shadow-sm">PASS</span>';
         } else {
-          cardCls = 'bg-amber-100 border border-amber-500 border-l-[6px] border-l-amber-600 text-amber-950 shadow-sm';
-          stateChip = '<span class="absolute top-1 right-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9px] font-black tracking-wide">완료</span>';
+          cardCls = 'bg-amber-100 border border-amber-500 border-l-[7px] border-l-amber-600 text-amber-950 shadow-sm';
+          stateChip = '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-amber-600 text-white text-[11px] font-black tracking-wide shadow-sm">완료</span>';
         }
       } else if (isNext) {
-        cardCls = 'bg-blue-50 border-2 border-blue-600 border-l-[7px] border-l-blue-700 text-slate-950 shadow-md ring-2 ring-blue-300/60';
-        stateChip = '<span class="absolute top-1 right-1.5 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black tracking-wide">SCAN</span>';
+        cardCls = 'bg-blue-50 border-2 border-blue-600 border-l-[8px] border-l-blue-700 text-slate-950 shadow-md ring-2 ring-blue-300/70';
+        stateChip = '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-black tracking-wide shadow-sm">SCAN</span>';
       }
 
       const idAttr = isNext ? ' id="hr-active-scan-cell"' : '';
-      const heightCls = isCompactLinked ? 'min-h-[72px]' : 'h-full min-h-[58px]';
+      const heightCls = isCompactLinked ? 'min-h-[86px]' : 'h-full min-h-[68px]';
+      const seqCls = isCompactLinked
+        ? 'text-sm sm:text-base font-black font-mono-code leading-none text-slate-700'
+        : 'text-base sm:text-lg xl:text-xl font-black font-mono-code leading-none text-slate-700';
+      const alcCls = isCompactLinked
+        ? 'text-lg sm:text-xl font-black tracking-tight leading-tight mt-1'
+        : 'text-xl sm:text-2xl xl:text-[28px] font-black tracking-tight leading-tight mt-1';
+      const partCls = isCompactLinked
+        ? 'text-xs sm:text-[13px] font-mono-code font-extrabold mt-1 truncate max-w-full text-slate-700'
+        : 'text-xs sm:text-sm xl:text-[15px] font-mono-code font-extrabold mt-1 truncate max-w-full text-slate-700';
+
       return `
-        <div${idAttr} class="relative ${heightCls} rounded-xl pl-3 pr-2 py-1.5 flex flex-col items-start justify-center text-left leading-tight select-none transition ${cardCls}">
+        <div${idAttr} class="relative ${heightCls} rounded-xl px-2.5 py-2 flex flex-col items-center justify-center text-center leading-tight select-none transition ${cardCls}">
           ${stateChip}
-          <div class="text-xs font-extrabold font-mono-code opacity-90">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
-          <div class="text-sm sm:text-base font-black tracking-tight mt-0.5">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-          <div class="text-[11px] sm:text-xs font-mono-code font-bold mt-0.5 truncate max-w-full opacity-85">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
+          <div class="${seqCls}">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
+          <div class="${alcCls}">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
+          <div class="${partCls}">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
         </div>
       `;
     }
