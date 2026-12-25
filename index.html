@@ -12395,15 +12395,17 @@
       const idAttr = isNext ? ' id="hr-active-scan-cell"' : '';
       const heightCls = isCompactLinked ? 'min-h-[86px]' : 'h-full min-h-[68px]';
       const seqCls = 'text-[18px] font-extrabold font-mono-code leading-none text-slate-700';
-      const alcCls = 'text-[20px] font-black tracking-tight leading-tight mt-1';
-      const partCls = 'text-[28px] font-black tracking-[-0.04em] tabular-nums leading-none mt-1.5 max-w-full text-slate-950 flex items-baseline justify-center gap-1.5 w-full';
+      const alcCls = 'text-[20px] font-black tracking-tight leading-tight mt-0.5';
+      const partCls = 'text-[28px] font-black tracking-[-0.04em] tabular-nums leading-none mt-1 truncate max-w-full text-slate-950';
+      const pltCls = 'text-[14px] font-normal font-mono-code leading-none mt-1 text-slate-600';
 
       return `
-        <div${idAttr} class="relative ${heightCls} rounded-xl px-1.5 py-2 flex flex-col items-center justify-center text-center leading-tight select-none transition ${cardCls}">
+        <div${idAttr} class="relative ${heightCls} rounded-xl px-1.5 py-1.5 flex flex-col items-center justify-center text-center leading-tight select-none transition ${cardCls}">
           ${stateChip}
           <div class="${seqCls}">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
           <div class="${alcCls}">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-          <div class="${partCls}"><span class="truncate min-w-0">${escapeHtml(shortPart)}</span><span class="shrink-0">${escapeHtml(sheetPltLabel)}</span></div>
+          <div class="${partCls}">${escapeHtml(shortPart)}</div>
+          <div class="${pltCls}">${escapeHtml(sheetPltLabel)}</div>
         </div>
       `;
     }
