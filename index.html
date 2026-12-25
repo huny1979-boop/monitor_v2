@@ -5239,7 +5239,7 @@
         const rowHolBadge = isHolidayActiveFor(row.line, row.srcDate, row.srcSlot)
           ? `<span class="ml-1 px-1 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">휴무</span>`
           : '';
-        const subInfo = (row.srcDate && row.srcSlot && (row.srcDate !== currentDate || row.srcSlot !== currentSlot))
+        const subInfo = (typeof activeDay !== 'undefined' && activeDay === 'PREV_LATEST' && row.srcDate && row.srcSlot)
           ? `<span class="inline-block mt-0.5 px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[9px] font-extrabold font-mono-code">${row.srcDate.slice(5)} ${row.srcSlot}</span>`
           : `<div class="text-[10px] text-slate-400 font-mono-code leading-tight">ERP ${row.erp}</div>`;
         const cardsHtml = filteredItems.map(({ it, iIdx }) => buildCleanCard(row, rIdx, it, iIdx)).join('');
