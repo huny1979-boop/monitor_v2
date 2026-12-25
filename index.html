@@ -1198,41 +1198,41 @@
       <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 p-3.5 overflow-hidden">
         <!-- 좌측 포커스 패널 (현재 스캔 대상 + 파렛트 진행 + 카메라 + 피드백 + 2D 입력/모드 버튼) -->
         <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 min-h-0 overflow-y-auto pr-0.5">
-          <!-- 현재 스캔 대상 대형 카드 -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col gap-3.5 shrink-0">
+          <!-- 현재 스캔 대상 대형 카드 (고시인성 강조형) -->
+          <div id="seq-focus-card" class="bg-white rounded-2xl border-2 border-blue-500 border-t-[6px] border-t-blue-600 shadow-md p-3.5 sm:p-4 flex flex-col gap-3 shrink-0 transition-colors">
             <div class="flex items-center justify-between gap-2">
-              <span id="seq-focus-plt-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-900 text-white font-mono-code">#1 PLT · 0/0 EA</span>
-              <span id="seq-focus-side-badge" class="px-3 py-1 rounded-full text-xs font-black tracking-wide bg-blue-600 text-white">◀ 좌측 (LH) 스캔</span>
+              <span id="seq-focus-plt-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-slate-900 text-white font-mono-code shadow-xs">#1 PLT · 0/0 EA</span>
+              <span id="seq-focus-side-badge" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide bg-blue-600 text-white shadow-sm">◀ 좌측 (LH) 스캔</span>
             </div>
 
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">순번 / ALC</div>
-                <div class="flex items-baseline gap-2 mt-0.5 flex-wrap">
-                  <span id="seq-focus-seq" class="text-3xl sm:text-4xl font-black text-slate-900 font-mono-code leading-none">#-</span>
-                  <span id="seq-focus-alc" class="text-xl sm:text-2xl font-extrabold text-blue-700 tracking-tight">-</span>
-                  <span id="seq-focus-unit" class="text-xs sm:text-sm font-bold text-slate-400 font-mono-code">(-/-)</span>
+                <div class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">순번 / ALC</div>
+                <div class="flex items-center gap-2 mt-1 flex-wrap">
+                  <span id="seq-focus-seq" class="text-4xl sm:text-[42px] font-black text-slate-950 font-mono-code leading-none tracking-tight">#-</span>
+                  <span id="seq-focus-alc" class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 border border-blue-200 text-2xl sm:text-[26px] font-black font-mono-code leading-tight tracking-tight">-</span>
+                  <span id="seq-focus-unit" class="text-sm font-extrabold text-slate-600 font-mono-code">(-/-)</span>
                 </div>
               </div>
               <div id="seq-focus-seat-svg" class="shrink-0"></div>
             </div>
 
-            <div id="seq-focus-spec-box" class="p-3.5 sm:p-4 rounded-xl bg-blue-50/80 border border-blue-200">
-              <div id="seq-focus-spec-label" class="text-[11px] font-bold uppercase tracking-wider text-blue-600">현재 스캔 사양명</div>
-              <div id="seq-focus-spec" class="text-xl sm:text-2xl font-black text-slate-900 mt-1 leading-tight break-words">-</div>
-              <div class="mt-2.5 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-500 shrink-0">기준 품번</span>
-                <span id="seq-focus-part" class="text-base sm:text-lg font-mono-code font-black text-slate-900 truncate">-</span>
+            <div id="seq-focus-spec-box" class="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white border border-blue-900 shadow-inner">
+              <div id="seq-focus-spec-label" class="text-xs font-black uppercase tracking-wider text-amber-300">현재 스캔 사양명 (LH)</div>
+              <div id="seq-focus-spec" class="text-2xl sm:text-[26px] font-black text-white mt-1 leading-tight tracking-tight break-words">-</div>
+              <div class="mt-2.5 px-3 py-2 rounded-lg bg-slate-950/35 border border-white/15">
+                <div class="text-[10px] font-extrabold text-white/75 uppercase tracking-wider">기준 품번</div>
+                <div id="seq-focus-part" class="text-lg sm:text-[21px] font-mono-code font-black text-amber-300 leading-snug tracking-tight break-all mt-0.5">-</div>
               </div>
             </div>
 
             <!-- 현재 파렛트 진행률 바 -->
             <div>
-              <div class="flex justify-between text-xs font-bold mb-1.5">
-                <span id="seq-focus-plt-label" class="text-slate-600">#1 파렛트 적재 진행</span>
-                <span id="seq-focus-plt-pct" class="text-blue-700 font-mono-code">0 / 0 스캔 (0%)</span>
+              <div class="flex justify-between text-xs font-extrabold mb-1">
+                <span id="seq-focus-plt-label" class="text-slate-700">#1 파렛트 적재 진행</span>
+                <span id="seq-focus-plt-pct" class="text-blue-700 font-mono-code font-black">0 / 0 스캔 (0%)</span>
               </div>
-              <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+              <div class="h-3 bg-slate-200/80 rounded-full overflow-hidden border border-slate-300/70">
                 <div id="seq-focus-plt-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:0%"></div>
               </div>
             </div>
@@ -14243,16 +14243,27 @@
       const pltBadgeEl = document.getElementById('seq-focus-plt-badge');
       if (pltBadgeEl) pltBadgeEl.textContent = `#${activePltKey} PLT · ${activePltStat.doneUnits}/${activePltStat.units.size} EA`;
 
+      const focusCardEl = document.getElementById('seq-focus-card');
+      if (focusCardEl) {
+        if (isAllDone) {
+          focusCardEl.className = 'bg-white rounded-2xl border-2 border-emerald-500 border-t-[6px] border-t-emerald-600 shadow-md p-3.5 sm:p-4 flex flex-col gap-3 shrink-0 transition-colors';
+        } else if (activeSide === 'RH') {
+          focusCardEl.className = 'bg-white rounded-2xl border-2 border-teal-500 border-t-[6px] border-t-teal-600 shadow-md p-3.5 sm:p-4 flex flex-col gap-3 shrink-0 transition-colors';
+        } else {
+          focusCardEl.className = 'bg-white rounded-2xl border-2 border-blue-500 border-t-[6px] border-t-blue-600 shadow-md p-3.5 sm:p-4 flex flex-col gap-3 shrink-0 transition-colors';
+        }
+      }
+
       const sideBadgeEl = document.getElementById('seq-focus-side-badge');
       if (sideBadgeEl) {
         if (isAllDone) {
-          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-emerald-600 text-white';
+          sideBadgeEl.className = 'px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide bg-emerald-600 text-white shadow-sm';
           sideBadgeEl.textContent = '✓ 전체 스캔 완료';
         } else if (activeSide === 'RH') {
-          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-teal-600 text-white animate-pulse';
+          sideBadgeEl.className = 'px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide bg-teal-600 text-white shadow-sm animate-pulse';
           sideBadgeEl.textContent = '우측 (RH) 스캔 ▶';
         } else {
-          sideBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-black tracking-wide bg-blue-600 text-white animate-pulse';
+          sideBadgeEl.className = 'px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide bg-blue-600 text-white shadow-sm animate-pulse';
           sideBadgeEl.textContent = '◀ 좌측 (LH) 스캔';
         }
       }
@@ -14260,7 +14271,14 @@
       const seqEl = document.getElementById('seq-focus-seq');
       if (seqEl) seqEl.textContent = focusStep ? `#${Number(focusStep.seqStr) || focusStep.seqStr}` : '#-';
       const alcEl = document.getElementById('seq-focus-alc');
-      if (alcEl) alcEl.textContent = (focusStep && focusStep.alc) || '-';
+      if (alcEl) {
+        alcEl.textContent = (focusStep && focusStep.alc) || '-';
+        alcEl.className = isAllDone
+          ? 'px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 text-2xl sm:text-[26px] font-black font-mono-code leading-tight tracking-tight'
+          : (activeSide === 'RH'
+            ? 'px-2.5 py-0.5 rounded-lg bg-teal-100 text-teal-900 border border-teal-300 text-2xl sm:text-[26px] font-black font-mono-code leading-tight tracking-tight'
+            : 'px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 border border-blue-300 text-2xl sm:text-[26px] font-black font-mono-code leading-tight tracking-tight');
+      }
       const unitEl = document.getElementById('seq-focus-unit');
       if (unitEl) unitEl.textContent = focusStep ? `(${focusStep.unitIdx}/${focusStep.unitTotal})` : '';
       const svgEl = document.getElementById('seq-focus-seat-svg');
@@ -14272,17 +14290,17 @@
       const partEl = document.getElementById('seq-focus-part');
       if (specBoxEl && specLabelEl) {
         if (isAllDone) {
-          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-emerald-50 border border-emerald-200';
-          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-emerald-700';
-          specLabelEl.textContent = '서열 스캔 완료';
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-600 to-green-700 text-white border border-emerald-800 shadow-inner';
+          specLabelEl.className = 'text-xs font-black uppercase tracking-wider text-emerald-100';
+          specLabelEl.textContent = '✓ 서열 스캔 완료';
         } else if (isLhTarget) {
-          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-blue-50/80 border border-blue-200';
-          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-blue-600';
-          specLabelEl.textContent = '현재 스캔 사양명 (LH)';
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white border border-blue-900 shadow-inner';
+          specLabelEl.className = 'text-xs font-black uppercase tracking-wider text-amber-300';
+          specLabelEl.textContent = '◀ 현재 스캔 사양명 · 좌측 (LH)';
         } else {
-          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-teal-50/80 border border-teal-200';
-          specLabelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-teal-700';
-          specLabelEl.textContent = '현재 스캔 사양명 (RH)';
+          specBoxEl.className = 'p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-800 text-white border border-teal-900 shadow-inner';
+          specLabelEl.className = 'text-xs font-black uppercase tracking-wider text-amber-300';
+          specLabelEl.textContent = '현재 스캔 사양명 · 우측 (RH) ▶';
         }
       }
       if (specEl) specEl.textContent = isAllDone ? '전체 서열 스캔 완료' : ((focusStep && focusStep.specName) || '-');
