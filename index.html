@@ -468,6 +468,33 @@
       .pad3f-spec-cell {
         font-weight: 900 !important;
       }
+      .pad3f-footer-bar {
+        margin-top: auto;
+        padding-top: 2.5mm;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 3mm;
+      }
+      .pad3f-bc-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .pad3f-bc-label {
+        font-size: 8.5pt;
+        font-weight: 900;
+        color: #000000;
+        margin-top: 0.6mm;
+        letter-spacing: 0.02em;
+      }
+      .pad3f-page-info {
+        text-align: center;
+        font-size: 9pt;
+        font-weight: 700;
+        color: #334155;
+        padding-bottom: 1mm;
+      }
     }
   </style>
   <style id="seq-page-size-style">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -1083,7 +1110,7 @@
         <div class="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4">
           <p id="seq-mismatch-msg" class="text-lg sm:text-xl font-black text-rose-900 leading-relaxed break-keep"></p>
         </div>
-        <p class="text-xs font-bold text-slate-500">아래 <span class="text-rose-600 font-black">해제</span> 버튼을 누르기 전까지 스캔이 중단되며 경고음이 계속 울립니다.</p>
+        <p class="text-xs font-bold text-slate-500">아래 <span class="text-rose-600 font-black">해제</span> 버튼을 누르거나 서열지 우측 하단의 <span class="text-rose-600 font-black">이종 해제(SEQ_UNLOCK)</span> 바코드를 스캔하기 전까지 스캔이 중단되며 경고음이 계속 울립니다.</p>
         <button id="seq-mismatch-dismiss-btn" type="button" onclick="dismissSeqMismatchModal()" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-base font-black shadow-lg transition">해제</button>
       </div>
     </div>
@@ -7187,6 +7214,257 @@
       return { maxCap, totalOrderQty, excludedNoSpecQty, totalPallets: pallets.length, pallets };
     }
 
+    function is3fPadLine(lineName) {
+      const ln = String(lineName || '').trim();
+      return ln === '31라인' || ln === '32라인';
+    }
+
+    function getPrevDateStrYmd(ymd) {
+      const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return '';
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      d.setDate(d.getDate() - 1);
+      const p2 = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    }
+
+    function filterLatestOrderRowsForLine(rawVal) {
+      const rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+      const maxVerByOrder = {};
+      rawList.forEach(r => {
+        const ono = String(r.o || '').trim();
+        const v = Number(r.v || 1);
+        if (v > (maxVerByOrder[ono] || 0)) maxVerByOrder[ono] = v;
+      });
+      return rawList.filter(r => {
+        const ono = String(r.o || '').trim();
+        const v = Number(r.v || 1);
+        return v >= (maxVerByOrder[ono] || 1);
+      }).sort((a, b) => Number(a.s || 0) - Number(b.s || 0));
+    }
+
+    // 31/32라인 시트패드 전용: 파렛트 적입수 미달 시 다음 회차 오더로 자동 이월·연결 계산 엔진
+    // (서열지 단건/일괄 출력 및 서열 스캔 단계 생성이 100% 동일한 파렛트 구성을 공유)
+    function pack3fPadSlotWithCarry(lineName, itemName, slotRows, carryInRows, masterMap, defaultCar, srcDate, srcSlot) {
+      const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
+      const keys = PAD_KEY_MAP_SEQ[itemName] || ['fc_l', 'fc_r'];
+      const lk = keys[0], rk = keys[1];
+      const lpk = lk + 'p', rpk = rk + 'p';
+
+      const pallets = [];
+      let runningCumQty = 0;
+      let excludedNoSpecQty = 0;
+      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0, slotUsed: 0 };
+
+      const pushCurPallet = () => {
+        if (curPlt.rows.length > 0) {
+          curPlt.cumQtyEnd = runningCumQty;
+          pallets.push(curPlt);
+          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyEnd: runningCumQty, slotUsed: 0 };
+        }
+      };
+
+      // 1) 직전 회차에서 이월된 잔여 행 선적재
+      let carryInQty = 0;
+      (carryInRows || []).forEach(cr => {
+        const takeQty = Math.max(0, Number(cr.qty || 0));
+        if (takeQty <= 0) return;
+        const mult = Number(cr.mult || 1);
+        const used = Math.round(takeQty * mult * 1000) / 1000;
+        carryInQty += takeQty;
+        curPlt.qtySum += takeQty;
+        runningCumQty += takeQty;
+        curPlt.cumQtyEnd = runningCumQty;
+        curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
+        curPlt.rows.push({ ...cr, cumQty: runningCumQty, isCarryIn: true });
+      });
+
+      // 2) 현재 회차 오더 적재
+      (slotRows || []).forEach(r => {
+        const alc = String(r.a || '').trim().toUpperCase();
+        const seqStr = String(r.s || 0).padStart(4, '0');
+        const car = String(r.c || defaultCar || '').trim() || '-';
+        const qty = Math.max(0, Number(r.q || 0));
+        if (qty <= 0) return;
+
+        const m = masterMap[alc] || {};
+        const lhSpec = String(m[lk] || '').trim();
+        const rhSpec = String(m[rk] || '').trim();
+        const lhPart = String(m[lpk] || '').trim();
+        const rhPart = String(m[rpk] || '').trim();
+        const lhScan = String(m[lk + 's'] || '').trim();
+        const rhScan = String(m[rk + 's'] || '').trim();
+        if (shouldExcludePadNoSpecRow(lineName, itemName, car, lhSpec, rhSpec, lhPart, rhPart)) {
+          excludedNoSpecQty += qty;
+          return;
+        }
+        const mult = getPadPackMultiplier(lineName, itemName, car, lhPart, rhPart, lhSpec, rhSpec);
+
+        let remQty = qty;
+        let unitOffset = 0;
+        while (remQty > 0) {
+          const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
+          const canFit = Math.floor((availSlots + 1e-9) / mult);
+          if (canFit <= 0 && curPlt.rows.length > 0) {
+            pushCurPallet();
+            continue;
+          }
+          const takeQty = (curPlt.rows.length === 0 && canFit <= 0) ? 1 : Math.min(remQty, Math.max(1, canFit));
+          const used = Math.round(takeQty * mult * 1000) / 1000;
+          curPlt.qtySum += takeQty;
+          runningCumQty += takeQty;
+          curPlt.cumQtyEnd = runningCumQty;
+          curPlt.slotUsed = Math.round((curPlt.slotUsed + used) * 1000) / 1000;
+          curPlt.rows.push({
+            seq: Number(r.s || 0),
+            seqStr,
+            orderNo: String(r.o || '').trim(),
+            car,
+            alc,
+            qty: takeQty,
+            unitStart: unitOffset + 1,
+            origSeqQty: qty,
+            cumQty: runningCumQty,
+            lhSpec: lhSpec || '-',
+            rhSpec: rhSpec || '-',
+            lhPart,
+            rhPart,
+            lhScan,
+            rhScan,
+            mult,
+            srcDate,
+            srcSlot,
+            isCarryIn: false
+          });
+          unitOffset += takeQty;
+          remQty -= takeQty;
+          if (remQty > 0) pushCurPallet();
+        }
+      });
+      pushCurPallet();
+
+      // 3) 마지막 파렛트가 용기 적입수량(maxCap)에 미달이면 다음 회차로 이월(보류)
+      let deferredPallet = null;
+      let nextCarryRows = [];
+      if (maxCap && pallets.length > 0) {
+        const lastPlt = pallets[pallets.length - 1];
+        if (lastPlt.slotUsed < maxCap - 1e-9) {
+          deferredPallet = pallets.pop();
+          nextCarryRows = deferredPallet.rows || [];
+        }
+      }
+
+      // 완성 파렛트 기준 번호·누계 재정렬
+      let fullCum = 0;
+      pallets.forEach((p, idx) => {
+        p.palletNo = idx + 1;
+        p.hasCarryIn = (p.rows || []).some(r => !!r.isCarryIn);
+        p.carryInQty = (p.rows || []).filter(r => !!r.isCarryIn).reduce((s, r) => s + Number(r.qty || 0), 0);
+        (p.rows || []).forEach(r => {
+          fullCum += Number(r.qty || 0);
+          r.cumQty = fullCum;
+        });
+        p.cumQtyEnd = fullCum;
+      });
+
+      const deferredQty = deferredPallet ? Number(deferredPallet.qtySum || 0) : 0;
+      const deferredSlots = deferredPallet ? Number(deferredPallet.slotUsed || 0) : 0;
+      return {
+        maxCap,
+        totalOrderQty: fullCum,
+        rawSlotTotalQty: runningCumQty,
+        carryInQty,
+        deferredPallet,
+        deferredQty,
+        deferredSlots,
+        nextCarryRows,
+        excludedNoSpecQty,
+        totalPallets: pallets.length,
+        pallets,
+        is3fLinked: true
+      };
+    }
+
+    async function build3fLinkedPadPlan(dateStr, slotStr, lineName, itemName, currentLatestRows, masterMap, defaultCar, sharedLineRowsCache = null) {
+      const slotList = (typeof SLOTS !== 'undefined' && Array.isArray(SLOTS))
+        ? SLOTS.map(s => s.id)
+        : ['00:10', '08:50', '10:50', '13:30', '15:30', '17:30', '19:30', '22:10'];
+      const curIdx = slotList.indexOf(String(slotStr || '').trim());
+      const prevDate = getPrevDateStrYmd(dateStr);
+
+      // 전일 8회차 + 금일 현재 회차까지 시간순 체인 구성
+      const timeline = [];
+      if (prevDate) {
+        slotList.forEach(s => timeline.push({ date: prevDate, slot: s, isTarget: false }));
+      }
+      const todayEnd = curIdx >= 0 ? curIdx : (slotList.length - 1);
+      for (let i = 0; i <= todayEnd; i++) {
+        timeline.push({ date: dateStr, slot: slotList[i], isTarget: (slotList[i] === slotStr) });
+      }
+      if (!timeline.some(t => t.isTarget)) {
+        timeline.push({ date: dateStr, slot: slotStr, isTarget: true });
+      }
+
+      const rowsByKey = sharedLineRowsCache || {};
+      const needFetch = [];
+      timeline.forEach(t => {
+        const k = `${t.date}|${t.slot}|${lineName}`;
+        if (t.isTarget && Array.isArray(currentLatestRows)) {
+          rowsByKey[k] = currentLatestRows;
+        } else if (!Object.prototype.hasOwnProperty.call(rowsByKey, k)) {
+          rowsByKey[k] = null;
+          needFetch.push({ k, date: t.date, slot: t.slot });
+        }
+      });
+
+      if (window.fbRootRef && needFetch.length > 0) {
+        await Promise.all(needFetch.map(async nf => {
+          try {
+            const snap = await window.fbRootRef.child(`order_rows/${nf.date}/${nf.slot}/${lineName}`).once('value');
+            rowsByKey[nf.k] = snap.exists() ? filterLatestOrderRowsForLine(snap.val()) : [];
+          } catch (_) {
+            rowsByKey[nf.k] = [];
+          }
+        }));
+      }
+
+      // 이전 회차에서 추가 발견된 ALC 기준정보 보완 조회
+      const missingAlcs = new Set();
+      timeline.forEach(t => {
+        const k = `${t.date}|${t.slot}|${lineName}`;
+        (rowsByKey[k] || []).forEach(r => {
+          const alc = String(r.a || '').trim().toUpperCase();
+          if (alc && !Object.prototype.hasOwnProperty.call(masterMap, alc)) missingAlcs.add(alc);
+        });
+      });
+      if (window.fbRootRef && missingAlcs.size > 0) {
+        await Promise.all([...missingAlcs].map(async alc => {
+          try {
+            const mSnap = await window.fbRootRef.child(`master_pad_alc/${safeFbKey(alc)}`).once('value');
+            masterMap[alc] = mSnap.exists() ? (mSnap.val() || {}) : {};
+          } catch (_) {
+            masterMap[alc] = {};
+          }
+        }));
+      }
+
+      // 시간순 이월 시뮬레이션
+      let carryRows = [];
+      let targetPlan = null;
+      for (const t of timeline) {
+        const k = `${t.date}|${t.slot}|${lineName}`;
+        const sRows = rowsByKey[k] || [];
+        if (!t.isTarget && sRows.length === 0 && carryRows.length === 0) continue;
+        const res = pack3fPadSlotWithCarry(lineName, itemName, sRows, carryRows, masterMap, defaultCar, t.date, t.slot);
+        carryRows = res.nextCarryRows || [];
+        if (t.isTarget) {
+          targetPlan = res;
+          break;
+        }
+      }
+      return targetPlan || pack3fPadSlotWithCarry(lineName, itemName, currentLatestRows || [], [], masterMap, defaultCar, dateStr, slotStr);
+    }
+
     // H/KMC 2D 바코드 파서 (제어문자 포함/생략 모두 대응) & 하이픈 제거 메인품번 추출
     const CP437_CTRL_MAP = {
       '\u25b2': '\x1e', '\u241e': '\x1e', // ▲ / ␞ -> RS (0x1E)
@@ -8570,7 +8848,9 @@
       const effectiveCarryIn = savedCarryOverride !== null ? savedCarryOverride : autoCarryIn;
       const plan = isHrItem
         ? buildHrPalletPlan(row.line, it.name, latestRows, masterMap, row.car, null, effectiveCarryIn)
-        : buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car);
+        : (is3fPadLine(row.line)
+            ? await build3fLinkedPadPlan(dateStr, slotStr, row.line, it.name, latestRows, masterMap, row.car)
+            : buildPalletPlan(row.line, it.name, latestRows, masterMap, row.car));
 
       // Firebase pallet_plan 동기화 (시트패드 check-final2 별도 프로젝트 연동용)
       if (!isHrItem && window.fbRootRef && plan.totalPallets > 0) {
@@ -8657,15 +8937,21 @@
           ? scanU.replace(/-/g, '').toUpperCase()
           : parentMain;
         const isLx3 = is22PadLx3AutoPass(pr.car);
+        const absUnitIdx = Number(pr.unitStart || 1) + (unitIdx - 1);
+        const absUnitTotal = Number(pr.origSeqQty || pr.qty || 1);
+        const ciPrefix = pr.isCarryIn ? `CI_${safeFbKey(pr.srcSlot || 'PREV')}_` : '';
         return {
-          key: `P${plt.palletNo}_S${pr.seqStr}_U${unitIdx}_${side}`,
+          key: `${ciPrefix}P${plt.palletNo}_S${pr.seqStr}_U${absUnitIdx}_${side}`,
           palletNo: plt.palletNo,
           seqStr: pr.seqStr,
           orderNo: pr.orderNo || it.orderNo || '',
+          srcDate: pr.srcDate || dateStr,
+          srcSlot: pr.srcSlot || slotStr,
+          isCarryIn: !!pr.isCarryIn,
           car: pr.car,
           alc: pr.alc,
-          unitIdx,
-          unitTotal: pr.qty,
+          unitIdx: absUnitIdx,
+          unitTotal: absUnitTotal,
           side,
           specName,
           expectedPart: effExpectedPart,
@@ -8957,6 +9243,9 @@
 
       const plan = currentSeqContext.plan;
       if (!plan.pallets || plan.pallets.length === 0) {
+        if (plan.is3fLinked && plan.deferredQty > 0) {
+          return alert(`현재 회차 누적 ${plan.deferredQty}대 (기준 ${plan.maxCap}대 미달)로 단독 출력하지 않으며, 다음 회차 오더와 연결되어 출력됩니다.`);
+        }
         return alert('출력할 오더 데이터가 없습니다.');
       }
 
@@ -9255,129 +9544,22 @@
           `;
         }
       } else if (['31라인', '32라인'].includes(String(row.line || '').trim())) {
-        // 31/32라인 협력사(민유종합물류) 시트패드 서열지 전용 양식
-        // - 00~99 연속 파렛트 연번, 상단 PLT 2D코드(하단->상단 이동), 상/하단 불필요 바코드 삭제
+        // 31/32라인 협력사(민유종합물류) 시트패드 서열지 전용 양식 (완성 파렛트만 출력, 미달 잔여분 다음 회차 이월)
         const serials3f = await resolve3fPadPalletSerials(row.line, it.name, dateStr, slotStr, it.orderNo, plan.pallets.length);
-        const isSingleSide = String(it.name || '').trim().toUpperCase() === 'R/C';
-        const titleText = `#${lNo} ${it.name} 패드${isSingleSide ? '' : ' LH/RH'}`;
-        const nowD = new Date();
-        const pad2 = n => String(n).padStart(2, '0');
-        const receivedStr = `${dateStr || `${nowD.getFullYear()}-${pad2(nowD.getMonth()+1)}-${pad2(nowD.getDate())}`} ${pad2(nowD.getHours())}:${pad2(nowD.getMinutes())}:${pad2(nowD.getSeconds())}`;
-        const seqUnitCounter = {};
-
-        area.innerHTML = plan.pallets.map((plt, idx) => {
-          const serialNum = serials3f[idx] !== undefined ? serials3f[idx] : (idx % 100);
-          const serial2d = String(serialNum).padStart(2, '0');
-          const pltCode = buildPallet2DCode(row.line, it.name, plt.palletNo, serialNum);
-          plt._serial3f = serialNum;
-
-          // 대수 단위(1대 = 1행) 전개 및 SEQ-001..NNN 부여
-          const unitRows = [];
-          (plt.rows || []).forEach(r => {
-            const cnt = Math.max(1, Number(r.qty || 1));
-            const sKey = r.seqStr || String(r.seq || 0).padStart(4, '0');
-            if (!seqUnitCounter[sKey]) seqUnitCounter[sKey] = 0;
-            for (let u = 0; u < cnt; u++) {
-              seqUnitCounter[sKey] += 1;
-              unitRows.push({
-                no: unitRows.length + 1,
-                alc: r.alc || '-',
-                seqDisp: `${sKey}-${String(seqUnitCounter[sKey]).padStart(3, '0')}`,
-                car: r.car || '-',
-                lhSpec: r.lhSpec && r.lhSpec !== '-' ? r.lhSpec : '',
-                rhSpec: r.rhSpec && r.rhSpec !== '-' ? r.rhSpec : ''
-              });
-            }
-          });
-
-          const firstSeq = unitRows.length ? unitRows[0].seqDisp : '-';
-          const lastSeq = unitRows.length ? unitRows[unitRows.length - 1].seqDisp : '-';
-          const rowH = Math.min(17.8, Math.max(9.6, Number((218 / Math.max(1, unitRows.length)).toFixed(2))));
-          const bodyFs = rowH >= 15 ? '11.5pt' : (rowH >= 12 ? '10.5pt' : '9.5pt');
-
-          const headHtml = isSingleSide
-            ? `<tr>
-                <th style="width:9%;">NO</th>
-                <th style="width:16%;">ALC CODE</th>
-                <th style="width:20%;">SEQ</th>
-                <th style="width:12%;">차종</th>
-                <th style="width:43%;">#${lNo} ${it.name} 패드</th>
-              </tr>`
-            : `<tr>
-                <th style="width:8%;">NO</th>
-                <th style="width:14%;">ALC CODE</th>
-                <th style="width:18%;">SEQ</th>
-                <th style="width:11%;">차종</th>
-                <th style="width:24.5%;">#${lNo} ${it.name} 패드 LH</th>
-                <th style="width:24.5%;">#${lNo} ${it.name} 패드 RH</th>
-              </tr>`;
-
-          const bodyHtml = unitRows.map((u, uIdx) => {
-            const isEvery5 = (uIdx + 1) % 5 === 0 && uIdx !== unitRows.length - 1;
-            const trCls = isEvery5 ? ' class="pad3f-row-5"' : '';
-            const tdStyle = `height:${rowH}mm; font-size:${bodyFs};`;
-            if (isSingleSide) {
-              return `<tr${trCls}>
-                <td style="${tdStyle}">${u.no}</td>
-                <td style="${tdStyle}">${u.alc}</td>
-                <td style="${tdStyle}">${u.seqDisp}</td>
-                <td style="${tdStyle}">${u.car}</td>
-                <td class="pad3f-spec-cell" style="${tdStyle}">${u.lhSpec || '-'}</td>
-              </tr>`;
-            }
-            return `<tr${trCls}>
-              <td style="${tdStyle}">${u.no}</td>
-              <td style="${tdStyle}">${u.alc}</td>
-              <td style="${tdStyle}">${u.seqDisp}</td>
-              <td style="${tdStyle}">${u.car}</td>
-              <td class="pad3f-spec-cell" style="${tdStyle}">${u.lhSpec || '-'}</td>
-              <td class="pad3f-spec-cell" style="${tdStyle}">${u.rhSpec || '-'}</td>
-            </tr>`;
-          }).join('');
-
-          return `
-            <div class="seq-sheet-page seq-sheet-a4 seq-sheet-3f-pad">
-              <div class="seq-sheet-content">
-                <div class="pad3f-hdr">
-                  <div class="pad3f-left">
-                    <div class="pad3f-title">${titleText}</div>
-                    <div class="pad3f-seq-row">
-                      <span class="pad3f-seq-box">${firstSeq}</span>
-                      <span class="pad3f-tilde">~</span>
-                      <span class="pad3f-seq-box">${lastSeq}</span>
-                      <span class="pad3f-plt-box">#${lNo}-${serial2d}</span>
-                    </div>
-                    <div class="pad3f-recv">Received : ${receivedStr}</div>
-                  </div>
-                  <div class="pad3f-right">
-                    <div class="pad3f-qr-wrap">
-                      <canvas id="seq-dm-canvas-${idx}" style="width:17mm; height:17mm;"></canvas>
-                      <div class="pad3f-qr-label">${pltCode}</div>
-                    </div>
-                    <div class="pad3f-order-no">작업지시번호 : ${it.orderNo || '-'}</div>
-                  </div>
-                </div>
-
-                <div class="pad3f-wm">
-                  <div class="pad3f-wm-line">#${lNo}</div>
-                  <div class="pad3f-wm-line">${serial2d}</div>
-                </div>
-
-                <div class="pad3f-table-wrap">
-                  <table class="pad3f-table">
-                    <thead>${headHtml}</thead>
-                    <tbody>${bodyHtml}</tbody>
-                  </table>
-                </div>
-
-                <div style="margin-top:auto; padding-top:2mm; text-align:right; font-size:9pt; font-weight:700; color:#475569;">
-                  Pages : ${plt.palletNo}/${plan.totalPallets} (${plt.qtySum}대 · 누계 ${plt.cumQtyEnd ?? plt.qtySum}/${plan.totalOrderQty})
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
+        const dmQueue3f = [];
+        area.innerHTML = build3fPadPagesHtml({
+          lineName: row.line,
+          itemName: it.name,
+          orderNo: it.orderNo,
+          dateStr,
+          plan,
+          serials3f,
+          dmIdPrefix: 'seq-dm-canvas',
+          dmQueue: dmQueue3f
+        });
+        window._pending3fBarcodes = dmQueue3f;
       } else {
+      window._pending3fBarcodes = null;
       area.innerHTML = plan.pallets.map((plt, idx) => {
         const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
         const tableHeadHtml = `
@@ -9447,23 +9629,40 @@
       }).join('');
       }
 
-      // 2D DataMatrix 렌더링
+      // 2D DataMatrix & 31/32 하단 PASS/해제 Code128 바코드 렌더링
       if (typeof bwipjs !== 'undefined') {
-        plan.pallets.forEach((plt, idx) => {
-          const canvas = document.getElementById(`seq-dm-canvas-${idx}`);
-          if (!canvas) return;
-          const dmText = isHrItem
-            ? `${lNo}|HR|${safeFbKey(it.name)}|${plt.palletNo}`
-            : buildPallet2DCode(row.line, it.name, plt.palletNo, plt._serial3f !== undefined ? plt._serial3f : null);
-          try {
-            bwipjs.toCanvas(canvas, {
-              bcid: 'datamatrix',
-              text: dmText,
-              scale: 3,
-              includetext: false
-            });
-          } catch (e) { console.warn('DataMatrix render error:', e); }
-        });
+        if (Array.isArray(window._pending3fBarcodes) && window._pending3fBarcodes.length > 0) {
+          window._pending3fBarcodes.forEach(item => {
+            const canvas = document.getElementById(item.canvasId);
+            if (!canvas) return;
+            try {
+              bwipjs.toCanvas(canvas, {
+                bcid: item.bcid || 'datamatrix',
+                text: item.text,
+                scale: item.bcid === 'code128' ? 2 : 3,
+                ...(item.bcid === 'code128' ? { height: 10 } : {}),
+                includetext: false
+              });
+            } catch (e) { console.warn('3F Barcode render error:', e); }
+          });
+          window._pending3fBarcodes = null;
+        } else {
+          plan.pallets.forEach((plt, idx) => {
+            const canvas = document.getElementById(`seq-dm-canvas-${idx}`);
+            if (!canvas) return;
+            const dmText = isHrItem
+              ? `${lNo}|HR|${safeFbKey(it.name)}|${plt.palletNo}`
+              : buildPallet2DCode(row.line, it.name, plt.palletNo, plt._serial3f !== undefined ? plt._serial3f : null);
+            try {
+              bwipjs.toCanvas(canvas, {
+                bcid: 'datamatrix',
+                text: dmText,
+                scale: 3,
+                includetext: false
+              });
+            } catch (e) { console.warn('DataMatrix render error:', e); }
+          });
+        }
       }
 
       closeSeqActionModal();
@@ -9720,7 +9919,6 @@
       const nowD = new Date();
       const pad2 = n => String(n).padStart(2, '0');
       const receivedStr = `${dateStr || `${nowD.getFullYear()}-${pad2(nowD.getMonth()+1)}-${pad2(nowD.getDate())}`} ${pad2(nowD.getHours())}:${pad2(nowD.getMinutes())}:${pad2(nowD.getSeconds())}`;
-      const seqUnitCounter = {};
 
       return (plan.pallets || []).map((plt, idx) => {
         const serialNum = serials3f[idx] !== undefined ? serials3f[idx] : (idx % 100);
@@ -9728,30 +9926,45 @@
         const pltCode = buildPallet2DCode(lineName, itemName, plt.palletNo, serialNum);
         plt._serial3f = serialNum;
         const canvasId = `${dmIdPrefix}-${idx}`;
-        if (Array.isArray(dmQueue)) dmQueue.push({ canvasId, text: pltCode });
+        const passCanvasId = `${dmIdPrefix}-pass-${idx}`;
+        const unlockCanvasId = `${dmIdPrefix}-unlock-${idx}`;
+        if (Array.isArray(dmQueue)) {
+          dmQueue.push({ canvasId, bcid: 'datamatrix', text: pltCode });
+          dmQueue.push({ canvasId: passCanvasId, bcid: 'code128', text: 'SEQ_PASS' });
+          dmQueue.push({ canvasId: unlockCanvasId, bcid: 'code128', text: 'SEQ_UNLOCK' });
+        }
 
         const unitRows = [];
+        const localCounter = {};
         (plt.rows || []).forEach(r => {
           const cnt = Math.max(1, Number(r.qty || 1));
           const sKey = r.seqStr || String(r.seq || 0).padStart(4, '0');
-          if (!seqUnitCounter[sKey]) seqUnitCounter[sKey] = 0;
+          const hasExplicitStart = Number.isFinite(Number(r.unitStart)) && Number(r.unitStart) >= 1;
           for (let u = 0; u < cnt; u++) {
-            seqUnitCounter[sKey] += 1;
+            let uNum;
+            if (hasExplicitStart) {
+              uNum = Number(r.unitStart) + u;
+            } else {
+              const ck = `${r.srcSlot || ''}_${sKey}`;
+              localCounter[ck] = (localCounter[ck] || 0) + 1;
+              uNum = localCounter[ck];
+            }
             unitRows.push({
               no: unitRows.length + 1,
               alc: r.alc || '-',
-              seqDisp: `${sKey}-${String(seqUnitCounter[sKey]).padStart(3, '0')}`,
+              seqDisp: `${sKey}-${String(uNum).padStart(3, '0')}`,
               car: r.car || '-',
               lhSpec: r.lhSpec && r.lhSpec !== '-' ? r.lhSpec : '',
-              rhSpec: r.rhSpec && r.rhSpec !== '-' ? r.rhSpec : ''
+              rhSpec: r.rhSpec && r.rhSpec !== '-' ? r.rhSpec : '',
+              isCarryIn: !!r.isCarryIn
             });
           }
         });
 
         const firstSeq = unitRows.length ? unitRows[0].seqDisp : '-';
         const lastSeq = unitRows.length ? unitRows[unitRows.length - 1].seqDisp : '-';
-        const rowH = Math.min(17.8, Math.max(9.6, Number((218 / Math.max(1, unitRows.length)).toFixed(2))));
-        const bodyFs = rowH >= 15 ? '11.5pt' : (rowH >= 12 ? '10.5pt' : '9.5pt');
+        const rowH = Math.min(16.4, Math.max(8.8, Number((198 / Math.max(1, unitRows.length)).toFixed(2))));
+        const bodyFs = rowH >= 14 ? '11.5pt' : (rowH >= 11 ? '10.5pt' : '9.2pt');
 
         const headHtml = isSingleSide
           ? `<tr>
@@ -9793,6 +10006,7 @@
           </tr>`;
         }).join('');
 
+        const carryNote = plt.hasCarryIn ? ` · 이전회차 이월 ${plt.carryInQty}대 연결` : '';
         return `
           <div class="seq-sheet-page seq-sheet-a4 seq-sheet-3f-pad">
             <div class="seq-sheet-content">
@@ -9805,7 +10019,7 @@
                     <span class="pad3f-seq-box">${lastSeq}</span>
                     <span class="pad3f-plt-box">#${lNo}-${serial2d}</span>
                   </div>
-                  <div class="pad3f-recv">Received : ${receivedStr}</div>
+                  <div class="pad3f-recv">Received : ${receivedStr}${carryNote}</div>
                 </div>
                 <div class="pad3f-right">
                   <div class="pad3f-qr-wrap">
@@ -9828,8 +10042,18 @@
                 </table>
               </div>
 
-              <div style="margin-top:auto; padding-top:2mm; text-align:right; font-size:9pt; font-weight:700; color:#475569;">
-                Pages : ${plt.palletNo}/${plan.totalPallets} (${plt.qtySum}대 · 누계 ${plt.cumQtyEnd ?? plt.qtySum}/${plan.totalOrderQty})
+              <div class="pad3f-footer-bar">
+                <div class="pad3f-bc-box">
+                  <canvas id="${passCanvasId}" style="height:10mm; max-width:46mm;"></canvas>
+                  <div class="pad3f-bc-label">패스 (PASS)</div>
+                </div>
+                <div class="pad3f-page-info">
+                  Pages : ${plt.palletNo}/${plan.totalPallets} (${plt.qtySum}대 · 누계 ${plt.cumQtyEnd ?? plt.qtySum}/${plan.totalOrderQty})
+                </div>
+                <div class="pad3f-bc-box">
+                  <canvas id="${unlockCanvasId}" style="height:10mm; max-width:52mm;"></canvas>
+                  <div class="pad3f-bc-label">이종 해제 (UNLOCK)</div>
+                </div>
               </div>
             </div>
           </div>
@@ -9933,29 +10157,35 @@
           }));
         }
 
-        // 3) 라인·품목별 파렛트 분할 계획 산출
+        // 3) 라인·품목별 파렛트 분할 계획 산출 (이전 회차 이월 연결 + 미달 마지막 파렛트 다음 회차 이월)
         const jobs = [];
-        targetEntries.forEach(e => {
+        const deferredSummaries = [];
+        for (const e of targetEntries) {
           const lk = `${e.dateStr}|${e.slotStr}|${e.row.line}`;
           const latestRows = lineCache[lk] || [];
-          const plan = buildPalletPlan(e.row.line, e.it.name, latestRows, masterMap, e.row.car);
+          const plan = await build3fLinkedPadPlan(e.dateStr, e.slotStr, e.row.line, e.it.name, latestRows, masterMap, e.row.car, lineCache);
+          if (plan && plan.deferredQty > 0) {
+            deferredSummaries.push(`${e.row.line} ${e.it.name}(잔여 ${plan.deferredQty}대)`);
+          }
           if (plan && Array.isArray(plan.pallets) && plan.pallets.length > 0) {
             jobs.push({ ...e, plan });
           }
-        });
+        }
 
         if (jobs.length === 0) {
-          return alert('일괄 출력할 31/32라인 시트패드 오더 데이터가 없습니다.');
+          const defTxt = deferredSummaries.length ? `\n이월 보류: ${deferredSummaries.join(', ')}` : '';
+          return alert(`이번 회차에 적입수량을 채운 완성 파렛트가 없습니다.${defTxt}\n(미달 잔여분은 다음 회차 오더와 연결되어 출력됩니다.)`);
         }
 
         const totalPages = jobs.reduce((acc, j) => acc + j.plan.pallets.length, 0);
         const summaryLines = jobs.map(j => `${j.row.line} ${j.it.name}(${j.plan.pallets.length}매)`).join(', ');
+        const deferredLine = deferredSummaries.length ? `\n이월 보류(다음 회차 연결): ${deferredSummaries.join(', ')}` : '';
         const firstDate = jobs[0].dateStr;
         const firstSlot = jobs[0].slotStr;
         const ok = confirm(
           `[${firstDate} ${firstSlot} 회차] 31/32라인 시트패드 서열지 일괄 출력\n\n` +
           `대상: ${summaryLines}\n` +
-          `총 출력 매수: ${totalPages}페이지 (A4 세로)\n\n` +
+          `총 출력 매수: ${totalPages}페이지 (A4 세로)${deferredLine}\n\n` +
           `00~99 연속 파렛트 번호가 자동 부여됩니다. (동일 오더 재출력 시 기존 번호 유지)\n계속 진행하시겠습니까?`
         );
         if (!ok) return;
@@ -9990,12 +10220,13 @@
             if (!canvas) return;
             try {
               bwipjs.toCanvas(canvas, {
-                bcid: 'datamatrix',
+                bcid: item.bcid || 'datamatrix',
                 text: item.text,
-                scale: 3,
+                scale: item.bcid === 'code128' ? 2 : 3,
+                ...(item.bcid === 'code128' ? { height: 10 } : {}),
                 includetext: false
               });
-            } catch (e) { console.warn('3F Bulk DataMatrix render error:', e); }
+            } catch (e) { console.warn('3F Bulk Barcode render error:', e); }
           });
         }
 
@@ -10288,6 +10519,54 @@
       startScanMismatchAlarm();
     }
 
+    function normalizeControlBarcode(rawStr) {
+      return normalizeScannerInput(rawStr).toUpperCase().replace(/[^A-Z0-9_]/g, '');
+    }
+
+    function tryHandleSeqUnlockBarcode(rawStr) {
+      const norm = normalizeControlBarcode(rawStr);
+      if (norm !== 'SEQ_UNLOCK' && norm !== 'UNLOCK') return false;
+      if (!seqMismatchLocked) return true;
+      dismissSeqMismatchModal();
+      playScanDingDong();
+      const fb = getSeqScanFeedbackEl();
+      if (fb) {
+        fb.textContent = '이종 경보 바코드 해제 완료 — 스캔을 계속 진행하세요.';
+        fb.className = 'text-xs font-black text-emerald-600';
+      }
+      if (currentSeqContext && currentSeqContext.row && currentSeqContext.it) {
+        addAuditLog('이종해제(바코드)', `${currentSeqContext.row.line} ${currentSeqContext.it.name} 이종 경보 바코드 스캔 해제`);
+      }
+      return true;
+    }
+
+    // 이종 경보 잠금 상태에서 HID 스캐너로 우측 하단 '이종 해제(SEQ_UNLOCK)' 바코드 스캔 시 자동 해제
+    (function bindSeqUnlockScannerListener() {
+      let buf = '';
+      let lastAt = 0;
+      window.addEventListener('keydown', (ev) => {
+        if (!seqMismatchLocked) { buf = ''; return; }
+        const now = Date.now();
+        if (now - lastAt > 1200) buf = '';
+        lastAt = now;
+        if (ev.key === 'Enter') {
+          if (buf.trim()) {
+            const candidate = buf;
+            buf = '';
+            if (tryHandleSeqUnlockBarcode(candidate)) {
+              ev.preventDefault();
+              ev.stopPropagation();
+            }
+          }
+          return;
+        }
+        if (ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+          buf += ev.key;
+          if (buf.length > 40) buf = buf.slice(-40);
+        }
+      }, true);
+    })();
+
     function dismissSeqMismatchModal() {
       stopScanMismatchAlarm();
       const modal = document.getElementById('seq-mismatch-modal');
@@ -10416,7 +10695,8 @@
         const modalOpen = currentSeqContext &&
           (!document.getElementById('seq-scan-modal').classList.contains('hidden') ||
            !document.getElementById('hr-scan-modal').classList.contains('hidden'));
-        if (!modalOpen || seqMismatchLocked) return;
+        if (!modalOpen) return;
+        if (seqMismatchLocked) { tryHandleSeqUnlockBarcode(code); return; }
         flashSerialReceiveButton();
         const inp = getSeqScanInputEl();
         if (inp) inp.value = code;
@@ -10440,7 +10720,8 @@
                   const modalOpen = currentSeqContext &&
                     (!document.getElementById('seq-scan-modal').classList.contains('hidden') ||
                      !document.getElementById('hr-scan-modal').classList.contains('hidden'));
-                  if (!modalOpen || seqMismatchLocked) return;
+                  if (!modalOpen) return;
+                  if (seqMismatchLocked) { tryHandleSeqUnlockBarcode(trimmed); return; }
                   flashSerialReceiveButton();
                   const inp = getSeqScanInputEl();
                   if (inp) inp.value = trimmed;
@@ -10579,6 +10860,10 @@
     function openSeqScanFromModal() {
       if (!currentSeqContext) return;
       if (currentSeqContext.scanSteps.length === 0) {
+        const p = currentSeqContext.plan;
+        if (p && p.is3fLinked && p.deferredQty > 0) {
+          return alert(`현재 회차 잔여 ${p.deferredQty}대 (기준 ${p.maxCap}대 미달)는 다음 회차 오더와 연결되어 서열 스캔됩니다.`);
+        }
         return alert('스캔할 오더 수량이 없습니다.');
       }
       stopSeqCameraScan();
@@ -10620,7 +10905,7 @@
 
       // 모든 스텝이 LX3 자동 PASS 등으로 이미 완료된 경우 자동 서열완료 처리
       const remaining = currentSeqContext.scanSteps.filter(st => !currentSeqContext.scannedMap[st.key]);
-      if (remaining.length === 0) {
+      if (currentSeqContext.scanSteps.length > 0 && remaining.length === 0) {
         completeSeqOrderIfAllDone(currentSeqContext);
       }
 
@@ -12488,11 +12773,24 @@
     }
 
     async function _processSeqBarcodeInputInner(rawInput) {
-      if (!currentSeqContext || seqMismatchLocked) return;
-      getSeqAudioCtx();
-      const fb = getSeqScanFeedbackEl();
+      if (!currentSeqContext) return;
       const raw = String(rawInput || '');
       if (!raw.trim()) return;
+      if (tryHandleSeqUnlockBarcode(raw)) return;
+      if (seqMismatchLocked) return;
+      getSeqAudioCtx();
+      const fb = getSeqScanFeedbackEl();
+
+      const ctrlNorm = normalizeControlBarcode(raw);
+      if (ctrlNorm === 'SEQ_PASS' || ctrlNorm === 'PASS') {
+        if (typeof isAdminPassPinRequired === 'function' && isAdminPassPinRequired()) {
+          if (typeof openSeqPassAuthModal === 'function') openSeqPassAuthModal();
+          else executeSeqPassCurrentStep();
+        } else {
+          executeSeqPassCurrentStep();
+        }
+        return;
+      }
 
       const { rIdx, iIdx, row, it, dateStr, slotStr, scanSteps, scannedMap } = currentSeqContext;
       const target = getActiveScanTarget(currentSeqContext);
