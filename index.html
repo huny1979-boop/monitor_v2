@@ -12352,11 +12352,30 @@
       }
     }
 
-    function buildHrScanCardHtml(st, rec, isNext, isCompactLinked) {
+    function formatHrSheetPalletLabel(lineName, slotStr, palletNo) {
+      const pNo = (palletNo !== undefined && palletNo !== null && String(palletNo).trim() !== '')
+        ? String(palletNo).trim()
+        : '-';
+      if (pNo === '-') return '-';
+      const shortHour = (typeof formatHrShortHour === 'function')
+        ? formatHrShortHour(slotStr)
+        : String(parseInt(String(slotStr || '0').split(':')[0], 10) || 0);
+      const ln = String(lineName || '').trim();
+      if (ln === '31라인' || ln === '32라인') {
+        return `${shortHour}-${pNo}`;
+      }
+      const lNo = (typeof getLineNumberForPallet === 'function')
+        ? getLineNumberForPallet(ln)
+        : ln.replace(/[^0-9-]/g, '');
+      return lNo ? `${shortHour}-${lNo}-${pNo}` : `${shortHour}-${pNo}`;
+    }
+
+    function buildHrScanCardHtml(st, rec, isNext, isCompactLinked, lineName = '', slotStr = '') {
       const shortPart = String(st.expectedPart || '').includes('->')
         ? String(st.expectedPart).split('->').pop().trim()
         : String(st.expectedPart || '-');
       const seqNum = Number(st.seqStr) || st.seqStr;
+      const sheetPltLabel = formatHrSheetPalletLabel(lineName, slotStr, st.palletNo);
 
       let cardCls = 'bg-white border border-slate-300 border-l-[7px] border-l-slate-400 text-slate-900 shadow-sm';
       let stateChip = '';
@@ -12377,14 +12396,14 @@
       const heightCls = isCompactLinked ? 'min-h-[86px]' : 'h-full min-h-[68px]';
       const seqCls = 'text-[18px] font-extrabold font-mono-code leading-none text-slate-700';
       const alcCls = 'text-[20px] font-black tracking-tight leading-tight mt-1';
-      const partCls = 'text-[28px] font-black tracking-[-0.04em] tabular-nums leading-none mt-1.5 truncate max-w-full text-slate-950';
+      const partCls = 'text-[28px] font-black tracking-[-0.04em] tabular-nums leading-none mt-1.5 max-w-full text-slate-950 flex items-baseline justify-center gap-1.5 w-full';
 
       return `
         <div${idAttr} class="relative ${heightCls} rounded-xl px-1.5 py-2 flex flex-col items-center justify-center text-center leading-tight select-none transition ${cardCls}">
           ${stateChip}
           <div class="${seqCls}">(${escapeHtml(seqNum)}) ${escapeHtml(st.unitIdx)}/${escapeHtml(st.unitTotal)}</div>
           <div class="${alcCls}">${escapeHtml(st.alc)}/${escapeHtml(st.car)}</div>
-          <div class="${partCls}">${escapeHtml(shortPart)} #${escapeHtml(st.palletNo)}</div>
+          <div class="${partCls}"><span class="truncate min-w-0">${escapeHtml(shortPart)}</span><span class="shrink-0">${escapeHtml(sheetPltLabel)}</span></div>
         </div>
       `;
     }
@@ -12897,7 +12916,7 @@
 
       document.getElementById('hr-scan-line').textContent = row.line || '-';
       document.getElementById('hr-scan-plt').textContent = activeTarget
-        ? (activeTarget.isPrior ? `${activeTarget.step.palletNo} (${activeTarget.slotId})` : String(activeTarget.step.palletNo))
+        ? formatHrSheetPalletLabel(row.line, activeTarget.slotId || slotStr, activeTarget.step.palletNo)
         : '완료';
       document.getElementById('hr-scan-item').textContent = `H/REST ${String(it.name || '').replace(' H/R', '')}`;
 
@@ -13011,7 +13030,7 @@
                 }
                 const rec = sec.scannedMap[st.key];
                 const isNext = !!(activeTarget && activeTarget.slotId === sec.slotId && activeTarget.step.key === st.key);
-                pageCells.push(buildHrScanCardHtml(st, rec, isNext, true));
+                pageCells.push(buildHrScanCardHtml(st, rec, isNext, true, row.line, sec.slotId));
               }
             }
 
@@ -13086,7 +13105,7 @@
           }
           const rec = scannedMap[st.key];
           const isNext = nextStep && nextStep.key === st.key;
-          cellsHtml.push(buildHrScanCardHtml(st, rec, isNext, false));
+          cellsHtml.push(buildHrScanCardHtml(st, rec, isNext, false, row.line, slotStr));
         }
       }
       gridEl.innerHTML = cellsHtml.join('');
