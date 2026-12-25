@@ -1285,6 +1285,33 @@
             </div>
           </div>
 
+          <!-- 1) 다음 스캔 · 사양 전환 예고 -->
+          <div id="seq-next-preview-card" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 shrink-0">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-black text-slate-700">다음 사양 전환 예고</span>
+              <span id="seq-next-same-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 font-mono-code">연속 0건</span>
+            </div>
+            <div id="seq-next-preview-body" class="text-xs text-slate-600 font-bold leading-snug">다음 변경 예정 사양을 계산 중입니다.</div>
+          </div>
+
+          <!-- 2) 파렛트별 진행 현황 보드 (클릭 시 우측 표 해당 파렛트 이동) -->
+          <div id="seq-pallet-board-card" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 shrink-0">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-black text-slate-700">파렛트별 진행 현황</span>
+              <span id="seq-pallet-board-summary" class="text-[10px] font-mono-code font-extrabold text-slate-500">총 0 PLT · 0%</span>
+            </div>
+            <div id="seq-pallet-board-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <!-- 3) 최근 스캔 이력 (직전 3건) -->
+          <div id="seq-recent-logs-card" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 shrink-0">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-black text-slate-700">최근 스캔 이력</span>
+              <span id="seq-recent-logs-sub" class="text-[10px] font-bold text-slate-400">직전 3건</span>
+            </div>
+            <div id="seq-recent-logs-list" class="space-y-1"></div>
+          </div>
+
           <!-- 2D 스캔 입력 바 + HID / 카메라 버튼 (기존 ID·핸들러 100% 유지) -->
           <div class="bg-slate-900 rounded-2xl p-3 flex flex-col gap-2 shadow-sm shrink-0 mt-auto">
             <div class="flex items-center gap-2">
@@ -14099,6 +14126,15 @@
       </svg>`;
     }
 
+    function scrollSeqTableToPallet(pltKey) {
+      const tbody = document.getElementById('seq-scan-table-body');
+      if (!tbody) return;
+      const target = tbody.querySelector(`tr[data-seq-plt-hdr="${CSS.escape ? CSS.escape(String(pltKey)) : String(pltKey)}"]`);
+      if (target) {
+        try { target.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) { target.scrollIntoView(); }
+      }
+    }
+
     function renderSeqScanModal() {
       if (isHrScanMode()) {
         renderHrGridScanModal();
@@ -14262,6 +14298,142 @@
         pltBarEl.className = `h-full rounded-full transition-all duration-300 ${activePltPct === 100 ? 'bg-emerald-500' : 'bg-blue-600'}`;
       }
 
+      // 1) 다음 스캔 · 사양 전환 예고 갱신
+      const sameBadgeEl = document.getElementById('seq-next-same-badge');
+      const nextBodyEl = document.getElementById('seq-next-preview-body');
+      if (sameBadgeEl && nextBodyEl) {
+        const remSteps = scanSteps.filter(st => !scannedMap[st.key]);
+        if (remSteps.length === 0) {
+          sameBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono-code';
+          sameBadgeEl.textContent = '완료';
+          nextBodyEl.innerHTML = '<div class="text-emerald-700 font-extrabold">✓ 모든 서열 스캔이 완료되었습니다.</div>';
+        } else {
+          const curSt = remSteps[0];
+          const curSig = `${curSt.expectedPart || ''}|${curSt.alc || ''}`;
+          let sameRun = 0;
+          let nextDiff = null;
+          for (let i = 0; i < remSteps.length; i++) {
+            const st = remSteps[i];
+            const sig = `${st.expectedPart || ''}|${st.alc || ''}`;
+            if (sig === curSig) {
+              sameRun++;
+            } else {
+              nextDiff = st;
+              break;
+            }
+          }
+          const isSoon = !!nextDiff && sameRun <= 2;
+          sameBadgeEl.className = isSoon
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 font-mono-code animate-pulse'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 font-mono-code';
+          sameBadgeEl.textContent = `동일 품번 ${sameRun}건 남음`;
+
+          if (nextDiff) {
+            const nextSeqNum = Number(nextDiff.seqStr) || nextDiff.seqStr;
+            const sideChip = nextDiff.side === 'RH'
+              ? '<span class="px-1.5 py-0.2 rounded bg-teal-100 text-teal-800 text-[10px] font-black">RH</span>'
+              : '<span class="px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 text-[10px] font-black">LH</span>';
+            nextBodyEl.innerHTML = `
+              <div class="flex items-center justify-between gap-1.5 ${isSoon ? 'bg-amber-50/90 border-amber-200' : 'bg-slate-50 border-slate-200'} border rounded-xl px-2.5 py-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono-code font-black text-slate-900 text-xs">#${escapeHtml(nextSeqNum)}</span>
+                    <span class="font-mono-code font-black text-blue-700 text-xs">${escapeHtml(nextDiff.alc || '-')}</span>
+                    ${sideChip}
+                    <span class="text-[11px] font-extrabold text-slate-800 truncate">${escapeHtml(nextDiff.specName || '-')}</span>
+                  </div>
+                  <div class="text-[11px] font-mono-code font-bold text-slate-500 mt-0.5 truncate">${escapeHtml(nextDiff.expectedPart || '-')}</div>
+                </div>
+                <span class="text-[10px] font-black shrink-0 ${isSoon ? 'text-amber-700' : 'text-slate-400'}">${isSoon ? '곧 변경' : '예정'}</span>
+              </div>
+            `;
+          } else {
+            nextBodyEl.innerHTML = `<div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-bold text-slate-600">마지막까지 현재 품번(<span class="font-mono-code text-slate-900">${escapeHtml(curSt.expectedPart || '-')}</span>)으로 동일합니다.</div>`;
+          }
+        }
+      }
+
+      // 2) 파렛트별 진행 현황 보드 갱신
+      const pltBoardSumEl = document.getElementById('seq-pallet-board-summary');
+      const pltBoardGridEl = document.getElementById('seq-pallet-board-grid');
+      if (pltBoardSumEl) pltBoardSumEl.textContent = `총 ${pltStats.size} PLT · 전체 ${totalPct}%`;
+      if (pltBoardGridEl) {
+        const chips = [];
+        pltStats.forEach((ps, pKey) => {
+          const pPct = ps.totalScans ? Math.round((ps.doneScans / ps.totalScans) * 100) : 0;
+          const isAct = pKey === activePltKey && !isAllDone;
+          const isDone = pPct === 100;
+          const cls = isAct
+            ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+            : (isDone
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100');
+          const barBg = isAct ? 'bg-blue-400/50' : (isDone ? 'bg-emerald-200' : 'bg-slate-200');
+          const barFill = isAct ? 'bg-white' : (isDone ? 'bg-emerald-500' : 'bg-blue-500');
+          chips.push(`
+            <button type="button" onclick="scrollSeqTableToPallet('${escapeHtml(pKey)}')" class="rounded-xl border px-2 py-1.5 text-left transition ${cls}">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-mono-code text-[11px] font-black">#${escapeHtml(pKey)} PLT</span>
+                <span class="font-mono-code text-[10px] font-extrabold opacity-90">${isDone ? '✓' : `${pPct}%`}</span>
+              </div>
+              <div class="text-[10px] font-mono-code opacity-80 mt-0.5">${ps.doneScans}/${ps.totalScans}</div>
+              <div class="mt-1 h-1 rounded-full overflow-hidden ${barBg}">
+                <div class="h-full rounded-full ${barFill}" style="width:${pPct}%"></div>
+              </div>
+            </button>
+          `);
+        });
+        pltBoardGridEl.innerHTML = chips.join('');
+      }
+
+      // 3) 최근 스캔 이력 (직전 3건 미니 로그)
+      const recentListEl = document.getElementById('seq-recent-logs-list');
+      const recentSubEl = document.getElementById('seq-recent-logs-sub');
+      if (recentListEl) {
+        const manualDone = doneSteps.filter(st => {
+          const rec = scannedMap[st.key];
+          return rec && !rec.autoPass;
+        });
+        const srcList = manualDone.length > 0 ? manualDone : doneSteps;
+        const sortedRecent = srcList.slice().sort((a, b) => {
+          const ra = scannedMap[a.key] || {};
+          const rb = scannedMap[b.key] || {};
+          const ta = String(ra.scannedAt || '');
+          const tb = String(rb.scannedAt || '');
+          if (ta !== tb) return tb.localeCompare(ta);
+          return scanSteps.indexOf(b) - scanSteps.indexOf(a);
+        }).slice(0, 3);
+
+        if (recentSubEl) {
+          recentSubEl.textContent = manualDone.length > 0 ? `실스캔 최근 ${sortedRecent.length}건` : (doneSteps.length > 0 ? '자동 PASS 포함' : '대기 중');
+        }
+        if (sortedRecent.length === 0) {
+          recentListEl.innerHTML = '<div class="text-[11px] text-slate-400 font-bold py-1 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">바코드를 스캔하면 최근 이력이 표시됩니다.</div>';
+        } else {
+          recentListEl.innerHTML = sortedRecent.map(st => {
+            const rec = scannedMap[st.key] || {};
+            const seqN = Number(st.seqStr) || st.seqStr;
+            const badge = rec.pass
+              ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-black shrink-0">${rec.autoPass ? '자동PASS' : 'PASS'}</span>`
+              : `<span class="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black shrink-0">OK</span>`;
+            const sideTxt = st.side || '-';
+            const timeTxt = rec.scannedAt ? String(rec.scannedAt).slice(0, 8) : '-';
+            return `
+              <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  ${badge}
+                  <span class="font-mono-code font-black text-slate-800 shrink-0">#${escapeHtml(seqN)}</span>
+                  <span class="font-mono-code font-bold text-blue-700 shrink-0">${escapeHtml(st.alc || '-')}</span>
+                  <span class="text-[10px] font-extrabold text-slate-500 shrink-0">${escapeHtml(sideTxt)}</span>
+                  <span class="text-slate-600 font-semibold truncate">${escapeHtml(st.specName || '')}</span>
+                </div>
+                <span class="font-mono-code text-[10px] text-slate-400 shrink-0">${escapeHtml(timeTxt)}</span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
       // 우측 실시간 서열 큐 셀 렌더러
       const renderSideCell = (st, sideKind) => {
         if (!st) {
@@ -14324,7 +14496,7 @@
             const pPct = ps.totalScans ? Math.round((ps.doneScans / ps.totalScans) * 100) : 0;
             const dotColor = pPct === 100 ? 'bg-emerald-500' : (pKey === activePltKey ? 'bg-blue-600' : 'bg-slate-400');
             rowsHtml.push(`
-              <tr class="bg-slate-100/95 border-y border-slate-200">
+              <tr data-seq-plt-hdr="${escapeHtml(pKey)}" class="bg-slate-100/95 border-y border-slate-200">
                 <td colspan="5" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-600">
                   <div class="flex items-center justify-between">
                     <span class="inline-flex items-center gap-1.5">
