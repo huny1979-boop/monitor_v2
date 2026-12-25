@@ -504,6 +504,17 @@
   <script src="./firebase_config.js"></script>
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
+  <!-- 1단계 오프라인 방어 글로벌 상태 배너 (평상시 자동 숨김) -->
+  <div id="offline-guard-banner" class="hidden sticky top-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black">
+    <div class="flex items-center gap-2">
+      <span id="offline-guard-dot" class="w-2.5 h-2.5 rounded-full bg-rose-700 animate-pulse shrink-0"></span>
+      <span id="offline-guard-text">오프라인 방어 모드 가동 중 — 스캔·이종 검증은 정상 진행되며 연결 복구 시 자동 전송됩니다.</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="offline-guard-queue-badge" class="px-2 py-0.5 rounded-md bg-slate-950 text-amber-300 font-mono-code text-xs">대기 0건</span>
+      <button type="button" onclick="flushOfflineWriteQueue(true)" class="px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold transition">지금 동기화</button>
+    </div>
+  </div>
 
   <!-- Continuous Red Flash Overlay -->
   <div id="alarm-flash-overlay" class="hidden fixed inset-0 z-[90] pointer-events-none flash-continuous"></div>
@@ -2151,6 +2162,48 @@
             </thead>
             <tbody id="fb-usage-tbody"></tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- 1단계 오프라인 방어 · 로컬 비상 백업/복구 카드 -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i><span>1단계 오프라인 방어 · 로컬 비상 백업 및 복구</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">인터넷 단절 또는 Firebase 장애 시에도 캐시된 오더·기준정보로 스캔을 지속하고, 복구 즉시 미전송 대기열을 자동 동기화합니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="flushOfflineWriteQueue(true)" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>지금 즉시 동기화</span>
+            </button>
+            <button type="button" onclick="downloadOfflineBackupJson()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i><span>로컬 비상 백업 (JSON)</span>
+            </button>
+            <button type="button" onclick="triggerOfflineBackupRestore()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>비상 백업 불러오기</span>
+            </button>
+            <input id="offline-backup-file-input" type="file" accept=".json,application/json" class="hidden" onchange="handleOfflineBackupFile(event)" />
+          </div>
+        </div>
+        <div id="offline-guard-settings-status" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-slate-500 font-bold">서버 연결 상태</div>
+            <div id="og-stat-conn" class="text-sm font-black text-emerald-600 mt-1">확인 중...</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-slate-500 font-bold">미전송 스캔 대기열</div>
+            <div id="og-stat-queue" class="text-sm font-black font-mono-code text-slate-900 mt-1">0건</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-slate-500 font-bold">로컬 캐시 (오더/기준정보)</div>
+            <div id="og-stat-cache" class="text-sm font-black font-mono-code text-slate-900 mt-1">0건 / 0건</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-slate-500 font-bold">최근 자동 동기화</div>
+            <div id="og-stat-last" class="text-sm font-black font-mono-code text-slate-700 mt-1">-</div>
+          </div>
         </div>
       </div>
 
@@ -6821,8 +6874,22 @@
             window.LIVE_DIST_SNAPSHOTS = snap.val() || {};
           }, onErr);
 
+          try {
+            firebase.database().ref('.info/connected').on('value', cSnap => {
+              const connected = !!cSnap.val();
+              window.FB_IS_CONNECTED = connected;
+              if (connected) {
+                if (typeof flushOfflineWriteQueue === 'function') setTimeout(() => flushOfflineWriteQueue(false), 400);
+              } else {
+                if (typeof hydrateFromLocalSnapshotIfNeeded === 'function') hydrateFromLocalSnapshotIfNeeded();
+              }
+              if (typeof updateOfflineGuardUI === 'function') updateOfflineGuardUI();
+            });
+          } catch (_) {}
+
           rootRef.child('orders').on('value', snap => {
             window.LIVE_ORDERS = snap.val() || {};
+            if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
             if (!userPickedSlot && activeDay === 'TODAY') {
               activeSlot = getDefaultSlotForNow();
             }
@@ -6831,6 +6898,7 @@
 
           rootRef.child('status_overrides').on('value', snap => {
             window.LIVE_STATUS_OVERRIDES = snap.val() || {};
+            if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
             refreshAllSlotsFromLive();
           }, onErr);
 
@@ -6976,7 +7044,12 @@
         });
 
         window.pushStage2StatusToFirebase = function(dateStr, slotStr, lineName, itemName, payload) {
-          rootRef.child(`status_overrides/${dateStr}/${slotStr}/${safeFbKey(lineName)}/${safeFbKey(itemName)}`).set(payload);
+          const p = `status_overrides/${dateStr}/${slotStr}/${safeFbKey(lineName)}/${safeFbKey(itemName)}`;
+          if (typeof safeFbWrite === 'function') {
+            safeFbWrite(p, payload, 'set');
+          } else {
+            rootRef.child(p).set(payload);
+          }
         };
 
         const origReq = window.requestImmediateCollect;
@@ -6992,6 +7065,393 @@
         if (pill) { pill.textContent = 'DB 연결 오류'; pill.className = 'px-2 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-black'; }
       }
     })();
+
+    // =========================================================================
+    // [1단계 오프라인 방어 엔진] 실시간 연결감지 · 오프라인 쓰기 대기열 · 로컬 캐시 · JSON 비상 백업/복구
+    // =========================================================================
+    const OG_QUEUE_KEY = 'SEOYON_OFFLINE_WRITE_QUEUE_V1';
+    const OG_SNAP_KEY = 'SEOYON_OFFLINE_SNAPSHOT_V1';
+    const OG_ORDER_CACHE_KEY = 'SEOYON_OFFLINE_ORDER_CACHE_V1';
+    const OG_MASTER_CACHE_KEY = 'SEOYON_OFFLINE_MASTER_CACHE_V1';
+    const OG_SCANS_CACHE_KEY = 'SEOYON_OFFLINE_SCANS_CACHE_V1';
+
+    window.FB_IS_CONNECTED = false;
+    window.OG_LAST_SYNC_AT = '-';
+    let ogFlushing = false;
+
+    function ogReadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return (parsed !== null && parsed !== undefined) ? parsed : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function ogWriteJson(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function getOfflineWriteQueue() {
+      const q = ogReadJson(OG_QUEUE_KEY, []);
+      return Array.isArray(q) ? q : [];
+    }
+
+    function saveOfflineWriteQueue(list) {
+      ogWriteJson(OG_QUEUE_KEY, Array.isArray(list) ? list : []);
+    }
+
+    function enqueueOfflineWrite(relPath, value, method = 'set') {
+      const list = getOfflineWriteQueue();
+      const idx = list.findIndex(it => it && it.path === relPath && it.method === method);
+      const entry = {
+        path: String(relPath),
+        method: method === 'update' ? 'update' : 'set',
+        value,
+        queuedAt: (typeof nowFullStr === 'function') ? nowFullStr() : new Date().toISOString()
+      };
+      if (idx >= 0) list[idx] = entry;
+      else list.push(entry);
+      saveOfflineWriteQueue(list);
+      updateOfflineGuardUI();
+    }
+
+    function isFbLiveOnline() {
+      return !!(window.fbRootRef && window.FB_IS_CONNECTED && navigator.onLine !== false);
+    }
+
+    function safeFbWrite(relPath, value, method = 'set') {
+      const m = method === 'update' ? 'update' : 'set';
+      if (!isFbLiveOnline()) {
+        enqueueOfflineWrite(relPath, value, m);
+        return Promise.resolve({ queued: true });
+      }
+      try {
+        const ref = window.fbRootRef.child(relPath);
+        const writeP = (m === 'update') ? ref.update(value) : ref.set(value);
+        const timeoutP = new Promise((_, rej) => setTimeout(() => rej(new Error('FB_WRITE_TIMEOUT')), 3000));
+        return Promise.race([writeP, timeoutP])
+          .then(() => ({ queued: false }))
+          .catch(() => {
+            enqueueOfflineWrite(relPath, value, m);
+            return { queued: true };
+          });
+      } catch (_) {
+        enqueueOfflineWrite(relPath, value, m);
+        return Promise.resolve({ queued: true });
+      }
+    }
+
+    async function fbOnceWithTimeout(ref, timeoutMs = 2500) {
+      if (!ref || navigator.onLine === false) throw new Error('OFFLINE');
+      return Promise.race([
+        ref.once('value'),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('FB_READ_TIMEOUT')), timeoutMs))
+      ]);
+    }
+
+    function cacheLocalOrderRows(dateStr, slotStr, lineName, rows) {
+      if (!dateStr || !slotStr || !lineName || !Array.isArray(rows) || rows.length === 0) return;
+      const cache = ogReadJson(OG_ORDER_CACHE_KEY, {});
+      const k = `${dateStr}|${slotStr}|${lineName}`;
+      cache[k] = { savedAt: Date.now(), rows };
+      // 최근 25개 키만 유지하여 localStorage 용량 보호
+      const keys = Object.keys(cache);
+      if (keys.length > 25) {
+        keys.sort((a, b) => (cache[a]?.savedAt || 0) - (cache[b]?.savedAt || 0));
+        keys.slice(0, keys.length - 25).forEach(oldK => delete cache[oldK]);
+      }
+      ogWriteJson(OG_ORDER_CACHE_KEY, cache);
+      updateOfflineGuardUI();
+    }
+
+    function loadLocalOrderRows(dateStr, slotStr, lineName) {
+      const cache = ogReadJson(OG_ORDER_CACHE_KEY, {});
+      const hit = cache[`${dateStr}|${slotStr}|${lineName}`];
+      return (hit && Array.isArray(hit.rows)) ? hit.rows : [];
+    }
+
+    function cacheLocalMasterAlcs(masterNode, mapObj) {
+      if (!masterNode || !mapObj || typeof mapObj !== 'object') return;
+      const cache = ogReadJson(OG_MASTER_CACHE_KEY, {});
+      if (!cache[masterNode] || typeof cache[masterNode] !== 'object') cache[masterNode] = {};
+      Object.keys(mapObj).forEach(alc => {
+        if (alc && mapObj[alc]) cache[masterNode][alc] = mapObj[alc];
+      });
+      ogWriteJson(OG_MASTER_CACHE_KEY, cache);
+      updateOfflineGuardUI();
+    }
+
+    function loadLocalMasterAlc(masterNode, alc) {
+      const cache = ogReadJson(OG_MASTER_CACHE_KEY, {});
+      return (cache[masterNode] && cache[masterNode][alc]) ? cache[masterNode][alc] : null;
+    }
+
+    function cacheLocalScanRecord(dateStr, slotStr, lineName, itemName, stepKey, rec) {
+      if (!dateStr || !slotStr || !lineName || !itemName || !stepKey || !rec) return;
+      const cache = ogReadJson(OG_SCANS_CACHE_KEY, {});
+      const k = `${dateStr}|${slotStr}|${lineName}|${itemName}`;
+      if (!cache[k] || typeof cache[k] !== 'object') cache[k] = { savedAt: Date.now(), map: {} };
+      cache[k].savedAt = Date.now();
+      cache[k].map[stepKey] = rec;
+      const keys = Object.keys(cache);
+      if (keys.length > 40) {
+        keys.sort((a, b) => (cache[a]?.savedAt || 0) - (cache[b]?.savedAt || 0));
+        keys.slice(0, keys.length - 40).forEach(oldK => delete cache[oldK]);
+      }
+      ogWriteJson(OG_SCANS_CACHE_KEY, cache);
+    }
+
+    function loadLocalScanMirror(dateStr, slotStr, lineName, itemName) {
+      const cache = ogReadJson(OG_SCANS_CACHE_KEY, {});
+      const hit = cache[`${dateStr}|${slotStr}|${lineName}|${itemName}`];
+      return (hit && hit.map && typeof hit.map === 'object') ? { ...hit.map } : {};
+    }
+
+    function saveLiveSnapshotLocal() {
+      try {
+        const snap = {
+          savedAt: (typeof nowFullStr === 'function') ? nowFullStr() : new Date().toISOString(),
+          orders: {},
+          status_overrides: {}
+        };
+        const keepDates = new Set([typeof TODAY_STR !== 'undefined' ? TODAY_STR : '', typeof YESTERDAY_STR !== 'undefined' ? YESTERDAY_STR : ''].filter(Boolean));
+        const lo = window.LIVE_ORDERS || {};
+        Object.keys(lo).forEach(d => {
+          if (keepDates.size === 0 || keepDates.has(d)) snap.orders[d] = lo[d];
+        });
+        const ls = window.LIVE_STATUS_OVERRIDES || {};
+        Object.keys(ls).forEach(d => {
+          if (keepDates.size === 0 || keepDates.has(d)) snap.status_overrides[d] = ls[d];
+        });
+        ogWriteJson(OG_SNAP_KEY, snap);
+      } catch (_) {}
+    }
+
+    function hydrateFromLocalSnapshotIfNeeded() {
+      const hasLiveOrders = window.LIVE_ORDERS && Object.keys(window.LIVE_ORDERS).length > 0;
+      if (hasLiveOrders) return false;
+      const snap = ogReadJson(OG_SNAP_KEY, null);
+      if (!snap || !snap.orders || Object.keys(snap.orders).length === 0) return false;
+      window.LIVE_ORDERS = snap.orders;
+      window.LIVE_STATUS_OVERRIDES = snap.status_overrides || {};
+      if (typeof refreshAllSlotsFromLive === 'function') refreshAllSlotsFromLive();
+      updateOfflineGuardUI();
+      return true;
+    }
+
+    async function flushOfflineWriteQueue(manualTrigger = false) {
+      if (ogFlushing) return;
+      const queue = getOfflineWriteQueue();
+      if (queue.length === 0) {
+        if (manualTrigger) {
+          alert(isFbLiveOnline() ? '미전송 대기열이 없습니다. (모든 스캔이 정상 동기화되어 있습니다.)' : '현재 오프라인 상태입니다. 연결이 복구되면 자동으로 동기화됩니다.');
+        }
+        updateOfflineGuardUI();
+        return;
+      }
+      if (!isFbLiveOnline()) {
+        if (manualTrigger) alert(`현재 오프라인 상태입니다. 대기 중인 ${queue.length}건은 연결 복구 즉시 자동 전송됩니다.`);
+        updateOfflineGuardUI();
+        return;
+      }
+
+      ogFlushing = true;
+      updateOfflineGuardUI();
+      const remaining = [];
+      let syncedCnt = 0;
+
+      for (const item of queue) {
+        try {
+          const ref = window.fbRootRef.child(item.path);
+          const p = (item.method === 'update') ? ref.update(item.value) : ref.set(item.value);
+          await Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('TIMEOUT')), 4000))]);
+          syncedCnt += 1;
+        } catch (_) {
+          remaining.push(item);
+        }
+      }
+
+      saveOfflineWriteQueue(remaining);
+      ogFlushing = false;
+      if (syncedCnt > 0) {
+        window.OG_LAST_SYNC_AT = (typeof nowTimeStr === 'function') ? nowTimeStr() : new Date().toTimeString().slice(0, 8);
+        if (typeof addAuditLog === 'function') {
+          addAuditLog('오프라인 동기화', `오프라인 대기열 ${syncedCnt}건 Firebase 자동 전송 완료 (잔여 ${remaining.length}건)`);
+        }
+      }
+      updateOfflineGuardUI();
+      if (manualTrigger) {
+        alert(remaining.length === 0
+          ? `오프라인 대기열 ${syncedCnt}건을 모두 Firebase로 동기화했습니다.`
+          : `${syncedCnt}건 동기화 완료, ${remaining.length}건 재시도 대기 중입니다.`);
+      }
+    }
+
+    function updateOfflineGuardUI() {
+      const online = isFbLiveOnline();
+      const queue = getOfflineWriteQueue();
+      const qLen = queue.length;
+
+      // 1) 상단 글로벌 배너
+      const banner = document.getElementById('offline-guard-banner');
+      const dot = document.getElementById('offline-guard-dot');
+      const txt = document.getElementById('offline-guard-text');
+      const badge = document.getElementById('offline-guard-queue-badge');
+      if (banner && txt && badge) {
+        if (!online) {
+          banner.classList.remove('hidden');
+          banner.className = 'sticky top-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
+          if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-700 animate-pulse shrink-0';
+          txt.textContent = '오프라인 방어 모드 가동 중 — 인터넷/Firebase 연결이 끊겨도 스캔·이종 검증이 로컬에 안전 저장됩니다.';
+          badge.textContent = `미전송 대기 ${qLen}건`;
+        } else if (qLen > 0) {
+          banner.classList.remove('hidden');
+          banner.className = 'sticky top-0 z-[150] bg-sky-600 text-white px-4 py-2 shadow-md border-b-2 border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
+          if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300 animate-pulse shrink-0';
+          txt.textContent = ogFlushing
+            ? `연결 복구 — 오프라인 대기열 ${qLen}건을 Firebase로 자동 전송 중입니다...`
+            : `오프라인 미전송 대기열 ${qLen}건이 남아 있습니다. [지금 동기화]를 눌러 전송하세요.`;
+          badge.textContent = `대기 ${qLen}건`;
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      // 2) 헤드레스트 스캔 모달 하단 네트워크 표시
+      const netDot = document.getElementById('hr-net-dot');
+      const netText = document.getElementById('hr-net-text');
+      if (netDot && netText) {
+        if (online && qLen === 0) {
+          netDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]';
+          netText.textContent = '네트워크: 정상';
+        } else if (online && qLen > 0) {
+          netDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse';
+          netText.textContent = `동기화 중 (대기 ${qLen}건)`;
+        } else {
+          netDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse';
+          netText.textContent = `오프라인 방어 (대기 ${qLen}건)`;
+        }
+      }
+
+      // 3) 설정 탭 현황 카드
+      const stConn = document.getElementById('og-stat-conn');
+      const stQueue = document.getElementById('og-stat-queue');
+      const stCache = document.getElementById('og-stat-cache');
+      const stLast = document.getElementById('og-stat-last');
+      if (stConn) {
+        stConn.textContent = online ? '온라인 (Firebase 정상)' : '오프라인 방어 가동 중';
+        stConn.className = online ? 'text-sm font-black text-emerald-600 mt-1' : 'text-sm font-black text-rose-600 mt-1';
+      }
+      if (stQueue) {
+        stQueue.textContent = `${qLen}건`;
+        stQueue.className = qLen > 0 ? 'text-sm font-black font-mono-code text-amber-600 mt-1' : 'text-sm font-black font-mono-code text-slate-900 mt-1';
+      }
+      if (stCache) {
+        const oc = ogReadJson(OG_ORDER_CACHE_KEY, {});
+        const mc = ogReadJson(OG_MASTER_CACHE_KEY, {});
+        const mCnt = Object.values(mc).reduce((acc, obj) => acc + (obj && typeof obj === 'object' ? Object.keys(obj).length : 0), 0);
+        stCache.textContent = `오더 ${Object.keys(oc).length}슬롯 / ALC ${mCnt}건`;
+      }
+      if (stLast) {
+        stLast.textContent = window.OG_LAST_SYNC_AT || '-';
+      }
+    }
+
+    function downloadOfflineBackupJson() {
+      const payload = {
+        version: 'SEOYONCNF_OFFLINE_BACKUP_V1',
+        exportedAt: (typeof nowFullStr === 'function') ? nowFullStr() : new Date().toISOString(),
+        date: typeof TODAY_STR !== 'undefined' ? TODAY_STR : '',
+        snapshot: ogReadJson(OG_SNAP_KEY, { orders: window.LIVE_ORDERS || {}, status_overrides: window.LIVE_STATUS_OVERRIDES || {} }),
+        orderCache: ogReadJson(OG_ORDER_CACHE_KEY, {}),
+        masterCache: ogReadJson(OG_MASTER_CACHE_KEY, {}),
+        scansCache: ogReadJson(OG_SCANS_CACHE_KEY, {}),
+        hrCarryOverrides: (typeof HR_CARRY_OVERRIDES !== 'undefined') ? HR_CARRY_OVERRIDES : {},
+        pendingQueue: getOfflineWriteQueue()
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const fn = `SEOYONCNF_비상백업_${stamp.getFullYear()}-${pad(stamp.getMonth()+1)}-${pad(stamp.getDate())}_${pad(stamp.getHours())}${pad(stamp.getMinutes())}.json`;
+      a.href = url;
+      a.download = fn;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function triggerOfflineBackupRestore() {
+      const inp = document.getElementById('offline-backup-file-input');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+
+    function handleOfflineBackupFile(evt) {
+      const file = evt && evt.target && evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          if (!data || data.version !== 'SEOYONCNF_OFFLINE_BACKUP_V1') {
+            return alert('올바른 SEOYONCNF 비상 백업 JSON 파일이 아닙니다.');
+          }
+          if (data.snapshot) {
+            ogWriteJson(OG_SNAP_KEY, data.snapshot);
+            if (data.snapshot.orders) window.LIVE_ORDERS = data.snapshot.orders;
+            if (data.snapshot.status_overrides) window.LIVE_STATUS_OVERRIDES = data.snapshot.status_overrides;
+          }
+          if (data.orderCache) ogWriteJson(OG_ORDER_CACHE_KEY, data.orderCache);
+          if (data.masterCache) ogWriteJson(OG_MASTER_CACHE_KEY, data.masterCache);
+          if (data.scansCache) ogWriteJson(OG_SCANS_CACHE_KEY, data.scansCache);
+          if (data.hrCarryOverrides && typeof HR_CARRY_OVERRIDES !== 'undefined') {
+            Object.assign(HR_CARRY_OVERRIDES, data.hrCarryOverrides);
+            try { localStorage.setItem(HR_CARRY_STORAGE_KEY, JSON.stringify(HR_CARRY_OVERRIDES)); } catch (_) {}
+          }
+          if (Array.isArray(data.pendingQueue) && data.pendingQueue.length > 0) {
+            const curQ = getOfflineWriteQueue();
+            const merged = [...curQ];
+            data.pendingQueue.forEach(item => {
+              if (!merged.some(m => m.path === item.path && m.method === item.method)) merged.push(item);
+            });
+            saveOfflineWriteQueue(merged);
+          }
+          if (typeof refreshAllSlotsFromLive === 'function') refreshAllSlotsFromLive();
+          updateOfflineGuardUI();
+          alert(`비상 백업 복구 완료 (${data.exportedAt || '-'}) — 오프라인 상태에서도 서열지 출력과 스캔을 바로 진행할 수 있습니다.`);
+        } catch (err) {
+          alert('백업 파일 파싱 오류: ' + (err.message || err));
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    window.addEventListener('online', () => {
+      updateOfflineGuardUI();
+      setTimeout(() => flushOfflineWriteQueue(false), 800);
+    });
+    window.addEventListener('offline', () => {
+      window.FB_IS_CONNECTED = false;
+      hydrateFromLocalSnapshotIfNeeded();
+      updateOfflineGuardUI();
+    });
+    setTimeout(() => {
+      if (!isFbLiveOnline()) hydrateFromLocalSnapshotIfNeeded();
+      updateOfflineGuardUI();
+    }, 3500);
 
     // =========================================================================
     // [서열 프로그램] 11/12/22/22-3(23)라인 시트패드 파렛트 분할 · A5 출력 · 2D 스캔
@@ -9214,10 +9674,16 @@
       const slotStr = row.srcSlot || activeSlot;
 
       let rawList = [];
-      if (window.fbRootRef && dateStr && slotStr) {
-        const snap = await window.fbRootRef.child(`order_rows/${dateStr}/${slotStr}/${row.line}`).once('value');
-        const rawVal = snap.val();
-        rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+      if (window.fbRootRef && dateStr && slotStr && isFbLiveOnline()) {
+        try {
+          const snap = await fbOnceWithTimeout(window.fbRootRef.child(`order_rows/${dateStr}/${slotStr}/${row.line}`), 2500);
+          const rawVal = snap.val();
+          rawList = Array.isArray(rawVal) ? rawVal : (rawVal && typeof rawVal === 'object' ? Object.values(rawVal) : []);
+          if (rawList.length > 0) cacheLocalOrderRows(dateStr, slotStr, row.line, rawList);
+        } catch (_) {}
+      }
+      if (rawList.length === 0) {
+        rawList = loadLocalOrderRows(dateStr, slotStr, row.line);
       }
 
       const maxVerByOrder = {};
@@ -9236,14 +9702,21 @@
       const masterNode = isHrItem ? 'master_hr_alc' : 'master_pad_alc';
       const uniqueAlcs = [...new Set(latestRows.map(r => String(r.a || '').trim().toUpperCase()).filter(Boolean))];
       const masterMap = {};
-      if (window.fbRootRef) {
+      if (window.fbRootRef && isFbLiveOnline()) {
         await Promise.all(uniqueAlcs.map(async alc => {
           try {
-            const mSnap = await window.fbRootRef.child(`${masterNode}/${safeFbKey(alc)}`).once('value');
+            const mSnap = await fbOnceWithTimeout(window.fbRootRef.child(`${masterNode}/${safeFbKey(alc)}`), 2500);
             if (mSnap.exists()) masterMap[alc] = mSnap.val() || {};
           } catch (_) {}
         }));
+        if (Object.keys(masterMap).length > 0) cacheLocalMasterAlcs(masterNode, masterMap);
       }
+      uniqueAlcs.forEach(alc => {
+        if (!masterMap[alc]) {
+          const cachedM = loadLocalMasterAlc(masterNode, alc);
+          if (cachedM) masterMap[alc] = cachedM;
+        }
+      });
 
       if (isHrItem) await syncHrCarryOverridesFromFirebase(dateStr);
       const autoCarryIn = isHrItem
@@ -9398,13 +9871,15 @@
         }
       }
 
-      // 기존 저장된 스캔 이력 불러오기
-      let scannedMap = {};
-      if (window.fbRootRef) {
+      // 기존 저장된 스캔 이력 불러오기 (온라인 조회 + 로컬 오프라인 미러 병합)
+      let scannedMap = loadLocalScanMirror(dateStr, slotStr, row.line, it.name);
+      if (window.fbRootRef && isFbLiveOnline()) {
         if (it.type === 'PAD') preloadDayPadLotCache(dateStr);
         try {
-          const sSnap = await window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).once('value');
-          if (sSnap.exists()) scannedMap = sSnap.val() || {};
+          const sSnap = await fbOnceWithTimeout(window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`), 2500);
+          if (sSnap.exists()) {
+            scannedMap = Object.assign({}, sSnap.val() || {}, scannedMap);
+          }
         } catch (_) {}
       }
 
@@ -9434,8 +9909,9 @@
           autoPatch[safeFbKey(st.key)] = rec;
         }
       });
-      if (window.fbRootRef && Object.keys(autoPatch).length > 0) {
-        window.fbRootRef.child(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`).update(autoPatch).catch(() => {});
+      if (Object.keys(autoPatch).length > 0) {
+        Object.keys(autoPatch).forEach(k => cacheLocalScanRecord(dateStr, slotStr, row.line, it.name, k, autoPatch[k]));
+        safeFbWrite(`seq_scans/${dateStr}/${slotStr}/${safeFbKey(row.line)}/${safeFbKey(it.name)}`, autoPatch, 'update');
       }
 
       return { rIdx, iIdx, row, it, dateStr, slotStr, plan, scanSteps, scannedMap, latestRows, masterMap };
@@ -11862,9 +12338,8 @@
       lastSeqOkAt = Date.now();
       lastSeqOkCode = scannedCode;
       targetScannedMap[nextStep.key] = rec;
-      if (window.fbRootRef) {
-        window.fbRootRef.child(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
-      }
+      cacheLocalScanRecord(dateStr, targetSlot, row.line, it.name, nextStep.key, rec);
+      safeFbWrite(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`, rec, 'set');
       if (fb) {
         fb.textContent = target.isPrior
           ? `통과처리 완료 [${targetSlot} 연결] (${nextStep.seqStr} ${nextStep.side})`
@@ -12988,13 +13463,7 @@
       if (passBtn) passBtn.disabled = !activeTarget || seqMismatchLocked;
       if (typeof syncHrWorkSheetButtons === 'function') syncHrWorkSheetButtons(currentSeqContext);
 
-      const netDot = document.getElementById('hr-net-dot');
-      const netText = document.getElementById('hr-net-text');
-      if (netDot && netText) {
-        const online = !!window.fbRootRef;
-        netDot.className = online ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-amber-400';
-        netText.textContent = online ? '네트워크: 정상' : '네트워크: 로컬';
-      }
+      if (typeof updateOfflineGuardUI === 'function') updateOfflineGuardUI();
 
       const wrapEl = document.getElementById('hr-scan-grid-wrap');
       const gridEl = document.getElementById('hr-scan-grid');
@@ -13508,10 +13977,7 @@
           scannedAt: nowFullStr(),
           scannedBy: actor
         };
-        window.fbRootRef
-          .child(`seq_scans/_ng_logs/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${ngKey}`)
-          .set(rec)
-          .catch(() => {});
+        safeFbWrite(`seq_scans/_ng_logs/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${ngKey}`, rec, 'set');
       } catch (_) {}
     }
 
@@ -13623,31 +14089,24 @@
         scannedBy: actor
       };
       targetScannedMap[nextStep.key] = rec;
+      cacheLocalScanRecord(dateStr, targetSlot, row.line, it.name, nextStep.key, rec);
+      safeFbWrite(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`, rec, 'set');
 
-      if (window.fbRootRef) {
-        window.fbRootRef.child(`seq_scans/${dateStr}/${targetSlot}/${safeFbKey(row.line)}/${safeFbKey(it.name)}/${safeFbKey(nextStep.key)}`).set(rec).catch(() => {});
-        if (!isHrItem && padBarHash) {
-          const idxEntry = {
-            date: dateStr,
-            slot: targetSlot,
-            line: row.line,
-            item: it.name,
-            orderNo: rec.orderNo,
-            seqStr: rec.seqStr,
-            side: rec.side,
-            scannedAt: rec.scannedAt,
-            scannedBy: actor,
-            stepKey: nextStep.key
-          };
-          seqPadLotDupCache[padBarHash] = idxEntry;
-          window.fbRootRef.child(`seq_scans/_lot_index/${padBarHash}`).set(idxEntry).catch(() => {});
-        }
-      } else if (!isHrItem && padBarHash) {
-        seqPadLotDupCache[padBarHash] = {
-          date: dateStr, slot: targetSlot, line: row.line, item: it.name,
-          orderNo: rec.orderNo, seqStr: rec.seqStr, side: rec.side,
-          scannedAt: rec.scannedAt, scannedBy: actor, stepKey: nextStep.key
+      if (!isHrItem && padBarHash) {
+        const idxEntry = {
+          date: dateStr,
+          slot: targetSlot,
+          line: row.line,
+          item: it.name,
+          orderNo: rec.orderNo,
+          seqStr: rec.seqStr,
+          side: rec.side,
+          scannedAt: rec.scannedAt,
+          scannedBy: actor,
+          stepKey: nextStep.key
         };
+        seqPadLotDupCache[padBarHash] = idxEntry;
+        safeFbWrite(`seq_scans/_lot_index/${padBarHash}`, idxEntry, 'set');
       }
 
       fb.textContent = target.isPrior
