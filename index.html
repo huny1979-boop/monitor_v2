@@ -1116,6 +1116,21 @@
     </div>
   </div>
 
+  <!-- 시트패드 서열 스캔 완료 대형 팝업 (확인: 메인화면 이동 / 취소: 스캔화면 유지) -->
+  <div id="seq-complete-modal" class="hidden fixed inset-0 z-[125] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xl bg-white rounded-3xl shadow-2xl border-4 border-emerald-500 overflow-hidden">
+      <div class="px-6 py-10 text-center space-y-4 bg-gradient-to-b from-emerald-50 to-white">
+        <div class="w-20 h-20 mx-auto rounded-full bg-emerald-500 text-white flex items-center justify-center text-4xl font-black shadow-lg">✓</div>
+        <h3 class="text-4xl sm:text-5xl font-black text-emerald-700 tracking-tight">서열 스캔 완료</h3>
+        <p id="seq-complete-modal-sub" class="text-sm sm:text-base font-bold text-slate-600">모든 서열 스캔이 완료되었습니다.</p>
+      </div>
+      <div class="px-6 py-5 bg-slate-50 border-t border-slate-200 grid grid-cols-2 gap-3">
+        <button id="seq-complete-confirm-btn" type="button" onclick="confirmSeqCompleteModal()" class="py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-lg font-black shadow-lg transition">확인</button>
+        <button id="seq-complete-cancel-btn" type="button" onclick="cancelSeqCompleteModal()" class="py-4 rounded-2xl bg-slate-200 hover:bg-slate-300 active:bg-slate-400 text-slate-800 text-lg font-black transition">취소</button>
+      </div>
+    </div>
+  </div>
+
   <!-- A5 서열지 인쇄 전용 영역 -->
   <div id="seq-print-area"></div>
 
@@ -10570,46 +10585,60 @@
     let seqMismatchLocked = false;
     let seqMismatchAlarmTimer = null;
 
+    let seqAudioMasterBus = null;
+
     function getSeqAudioCtx() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      if (!seqAudioCtx) seqAudioCtx = new AC();
+      if (!seqAudioCtx) {
+        seqAudioCtx = new AC();
+        try {
+          const comp = seqAudioCtx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-12, seqAudioCtx.currentTime);
+          comp.knee.setValueAtTime(12, seqAudioCtx.currentTime);
+          comp.ratio.setValueAtTime(6, seqAudioCtx.currentTime);
+          comp.attack.setValueAtTime(0.002, seqAudioCtx.currentTime);
+          comp.release.setValueAtTime(0.08, seqAudioCtx.currentTime);
+          const boost = seqAudioCtx.createGain();
+          boost.gain.setValueAtTime(1.35, seqAudioCtx.currentTime);
+          boost.connect(comp);
+          comp.connect(seqAudioCtx.destination);
+          seqAudioMasterBus = boost;
+        } catch (_) {
+          seqAudioMasterBus = null;
+        }
+      }
       if (seqAudioCtx.state === 'suspended') {
         seqAudioCtx.resume().catch(() => {});
       }
       return seqAudioCtx;
     }
 
-    // 정상 스캔 시 큰 소리로 "띵동" 알림음 재생
+    // 정상 스캔 시 현장 고음량 스캐너 하이톤 "삐빅!" 알림음 재생 (2400Hz -> 3100Hz 2연타 + 컴프레서 증폭)
     function playScanDingDong() {
       try {
         const ctx = getSeqAudioCtx();
         if (!ctx) return;
-        const now = ctx.currentTime;
-        const playTone = (freq, startAt, dur, peakGain) => {
-          const o1 = ctx.createOscillator();
-          const o2 = ctx.createOscillator();
+        const dest = seqAudioMasterBus || ctx.destination;
+        const t = ctx.currentTime;
+        const playNote = (type, freq, startAt, dur, gainVal) => {
+          const o = ctx.createOscillator();
           const g = ctx.createGain();
-          o1.type = 'sine';
-          o2.type = 'triangle';
-          o1.frequency.setValueAtTime(freq, startAt);
-          o2.frequency.setValueAtTime(freq * 2, startAt);
+          o.type = type;
+          o.frequency.setValueAtTime(freq, startAt);
           g.gain.setValueAtTime(0.001, startAt);
-          g.gain.linearRampToValueAtTime(peakGain, startAt + 0.015);
+          g.gain.linearRampToValueAtTime(gainVal, startAt + 0.006);
+          g.gain.setValueAtTime(gainVal * 0.9, startAt + Math.max(0.01, dur * 0.65));
           g.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
-          const g2 = ctx.createGain();
-          g2.gain.setValueAtTime(0.22, startAt);
-          o1.connect(g);
-          o2.connect(g2);
-          g2.connect(g);
-          g.connect(ctx.destination);
-          o1.start(startAt);
-          o2.start(startAt);
-          o1.stop(startAt + dur + 0.02);
-          o2.stop(startAt + dur + 0.02);
+          o.connect(g);
+          g.connect(dest);
+          o.start(startAt);
+          o.stop(startAt + dur + 0.015);
         };
-        playTone(1046.5, now, 0.22, 0.80);        // 띵 (C6)
-        playTone(783.99, now + 0.14, 0.45, 0.85); // 동 (G5)
+        playNote('square', 2400, t, 0.075, 0.85);
+        playNote('triangle', 2400, t, 0.075, 0.50);
+        playNote('square', 3100, t + 0.085, 0.095, 0.95);
+        playNote('triangle', 3100, t + 0.085, 0.095, 0.55);
       } catch (e) {}
     }
 
@@ -11218,7 +11247,7 @@
       // 모든 스텝이 LX3 자동 PASS 등으로 이미 완료된 경우 자동 서열완료 처리
       const remaining = currentSeqContext.scanSteps.filter(st => !currentSeqContext.scannedMap[st.key]);
       if (currentSeqContext.scanSteps.length > 0 && remaining.length === 0) {
-        completeSeqOrderIfAllDone(currentSeqContext);
+        completeSeqOrderIfAllDone(currentSeqContext, false);
       }
 
       initSeqSerialModeForCurrentOrder();
@@ -11248,12 +11277,44 @@
       if (window._hrClockTimer) { clearInterval(window._hrClockTimer); window._hrClockTimer = null; }
       const passModal = document.getElementById('seq-pass-auth-modal');
       if (passModal) passModal.classList.add('hidden');
+      const doneModal = document.getElementById('seq-complete-modal');
+      if (doneModal) doneModal.classList.add('hidden');
       document.getElementById('seq-scan-modal').classList.add('hidden');
       const hrM = document.getElementById('hr-scan-modal');
       if (hrM) hrM.classList.add('hidden');
     }
 
-    function completeSeqOrderIfAllDone(ctx) {
+    const PAD_COMPLETE_POPUP_LINES = ['11라인', '12라인', '22라인', '22-3라인', '31라인', '32라인'];
+
+    function showPadSeqCompleteModal(ctx) {
+      if (!ctx || !ctx.row || !ctx.it) return;
+      if (ctx.it.type === 'HR') return;
+      const ln = String(ctx.row.line || '').trim();
+      if (!PAD_COMPLETE_POPUP_LINES.includes(ln)) return;
+      const modal = document.getElementById('seq-complete-modal');
+      if (!modal) return;
+      const subEl = document.getElementById('seq-complete-modal-sub');
+      if (subEl) {
+        const ordTxt = ctx.it.orderNo ? ` (${ctx.it.orderNo})` : '';
+        subEl.textContent = `${ln} ${ctx.it.name}${ordTxt} 서열 스캔이 모두 완료되었습니다.`;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function confirmSeqCompleteModal() {
+      const modal = document.getElementById('seq-complete-modal');
+      if (modal) modal.classList.add('hidden');
+      closeSeqScanModal();
+    }
+
+    function cancelSeqCompleteModal() {
+      const modal = document.getElementById('seq-complete-modal');
+      if (modal) modal.classList.add('hidden');
+      const inp = getSeqScanInputEl();
+      if (inp && !seqCameraActive) setTimeout(() => inp.focus(), 60);
+    }
+
+    function completeSeqOrderIfAllDone(ctx, showPopup = true) {
       if (!ctx) return;
       const { row, it, dateStr, slotStr, scanSteps, scannedMap } = ctx;
       const remaining = scanSteps.filter(st => !scannedMap[st.key]);
@@ -11280,6 +11341,7 @@
         fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
         fb.className = 'text-xs font-black text-emerald-600';
       }
+      if (showPopup) showPadSeqCompleteModal(ctx);
       return true;
     }
 
@@ -13512,6 +13574,7 @@
             renderMatrix();
           }
           fb.textContent = '전체 스캔 완료! 자동으로 서열완료 처리되었습니다.';
+          showPadSeqCompleteModal(currentSeqContext);
         }
       }
       if (typeof executeHrWorkSheetPrint === 'function' && is3132FrtHrContext(currentSeqContext)) {
