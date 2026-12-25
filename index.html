@@ -5250,12 +5250,12 @@
               <span class="font-black text-[13px] xl:text-sm tracking-tight truncate">${it.name}</span>
               ${statusPill}
             </div>
-            <div class="flex items-baseline justify-between gap-1">
-              <div class="flex items-baseline gap-1 min-w-0">
+            <div class="flex items-baseline justify-between gap-1.5">
+              <div class="flex items-baseline gap-2.5 xl:gap-3 min-w-0">
                 ${verHtml}
-                <span class="font-mono-code text-[21px] xl:text-[25px] font-black leading-none tracking-tight whitespace-nowrap ${isVerUp && !isOverdue ? 'text-red-600' : ''}">${it.qty > 0 ? it.qty + '<span class="text-xs font-extrabold opacity-75 ml-0.5">EA</span>' : '-'}</span>
+                <span class="font-mono-code text-[21px] xl:text-[25px] font-black leading-none tracking-tight whitespace-nowrap ${isVerUp && !isOverdue ? 'text-red-600' : ''}">${it.qty > 0 ? it.qty + '<span class="text-xs xl:text-[13px] font-extrabold opacity-80 ml-0.5">대</span>' : '-'}</span>
               </div>
-              <span class="text-xs xl:text-[13px] font-mono-code font-extrabold tabular-nums whitespace-nowrap ${seqCls}">${seqRangeText}</span>
+              <span class="text-[14px] xl:text-[17px] font-mono-code font-black tracking-tight tabular-nums whitespace-nowrap leading-none ${seqCls}">${seqRangeText}</span>
             </div>
             ${actionBtn}
           </div>
