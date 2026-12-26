@@ -920,7 +920,7 @@
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
   <!-- 1단계 오프라인 방어 글로벌 상태 배너 (평상시 자동 숨김) -->
-  <div id="offline-guard-banner" class="hidden sticky top-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black">
+  <div id="offline-guard-banner" class="hidden fixed top-0 left-0 right-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black">
     <div class="flex items-center gap-2">
       <span id="offline-guard-dot" class="w-2.5 h-2.5 rounded-full bg-rose-700 animate-pulse shrink-0"></span>
       <span id="offline-guard-text">오프라인 방어 모드 가동 중 — 스캔·이종 검증은 정상 진행되며 연결 복구 시 자동 전송됩니다.</span>
@@ -8012,16 +8012,20 @@
       const dot = document.getElementById('offline-guard-dot');
       const txt = document.getElementById('offline-guard-text');
       const badge = document.getElementById('offline-guard-queue-badge');
+      const isLoggedIn = (typeof currentUserId !== 'undefined' && !!currentUserId);
+      const isBrowserOffline = (navigator.onLine === false);
+      const shouldShowOfflineBanner = isBrowserOffline || (isLoggedIn && !online);
+
       if (banner && txt && badge) {
-        if (!online) {
+        if (shouldShowOfflineBanner) {
           banner.classList.remove('hidden');
-          banner.className = 'sticky top-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
+          banner.className = 'fixed top-0 left-0 right-0 z-[150] bg-amber-500 text-slate-950 px-4 py-2 shadow-md border-b-2 border-amber-700 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
           if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-700 animate-pulse shrink-0';
           txt.textContent = '오프라인 방어 모드 가동 중 — 인터넷/Firebase 연결이 끊겨도 스캔·이종 검증이 로컬에 안전 저장됩니다.';
           badge.textContent = `미전송 대기 ${qLen}건`;
-        } else if (qLen > 0) {
+        } else if (qLen > 0 && isLoggedIn) {
           banner.classList.remove('hidden');
-          banner.className = 'sticky top-0 z-[150] bg-sky-600 text-white px-4 py-2 shadow-md border-b-2 border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
+          banner.className = 'fixed top-0 left-0 right-0 z-[150] bg-sky-600 text-white px-4 py-2 shadow-md border-b-2 border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black';
           if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300 animate-pulse shrink-0';
           txt.textContent = ogFlushing
             ? `연결 복구 — 오프라인 대기열 ${qLen}건을 Firebase로 자동 전송 중입니다...`
