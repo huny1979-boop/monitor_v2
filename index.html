@@ -8484,8 +8484,8 @@
         const hasRh = (String(rhPart || '').trim() && String(rhPart || '').trim() !== '-')
           || (String(rhSpec || '').trim() && String(rhSpec || '').trim() !== '-');
         if (hasRh) {
-          if (carU.includes('CN8')) return 1;
-          if (carU.includes('CN7') || carU.includes('SX2') || carU.includes('QX') || carU.includes('SX3')) {
+          if (carU.includes('CN8') || carU.includes('SX3')) return 1;
+          if (carU.includes('CN7') || carU.includes('SX2') || carU.includes('QX')) {
             return 0.5;
           }
         }
@@ -8508,6 +8508,114 @@
       return isEmpty(lhSpec) && isEmpty(rhSpec) && isEmpty(lhPart) && isEmpty(rhPart);
     }
 
+    // 31/32라인 R/B 전용 8칸(좌 1~4, 우 5~8) + SX3 별도 파렛트(8대) 분할 헬퍼
+    // - 1번(좌 최상단)·5번(우 최상단): 일반/SPLIT 모두 최대 1대
+    // - 2·3·4·6·7·8번: 일반 1대 / SPLIT(CN7·SX2·QX) 최대 2대 (칸 내 일반·SPLIT 혼적 금지 -> 다음 칸 이동)
+    // - SX3 R/B: 타차종과 분리해 전용 파렛트(최대 8대) 적입, 전환 시 기존 파렛트 즉시 마감
+    function is3fRbSpecialLine(lineName, itemName) {
+      const ln = String(lineName || '').trim();
+      const itn = String(itemName || '').trim().toUpperCase();
+      return (ln === '31라인' || ln === '32라인') && itn === 'R/B';
+    }
+
+    function is3fRbSx3Car(carName) {
+      return String(carName || '').trim().toUpperCase().includes('SX3');
+    }
+
+    function createEmptyPadPallet(palletNo) {
+      return {
+        palletNo,
+        rows: [],
+        qtySum: 0,
+        cumQtyEnd: 0,
+        slotUsed: 0,
+        palletType: null,
+        rbSlotIdx: 0,
+        rbHalfUsed: false
+      };
+    }
+
+    // 31/32라인 R/B 전용: 1개 행(qty대)을 8칸·SX3 규칙에 따라 파렛트에 순차 적입
+    function packRowInto3fRbPallets(rowQty, isSx3, isSplit, state, onEmitChunk) {
+      let rem = Math.max(0, Number(rowQty || 0));
+      while (rem > 0) {
+        let curPlt = state.curPlt;
+        const targetType = isSx3 ? 'SX3' : 'NORMAL';
+
+        // 타차종 <-> SX3 전환 시 기존 파렛트 즉시 마감
+        if (curPlt.rows.length > 0 && curPlt.palletType && curPlt.palletType !== targetType) {
+          state.pushCurPallet();
+          curPlt = state.curPlt;
+        }
+
+        // 현재 파렛트에 연속 적입 가능한 대수 계산 (1대씩 정확히 시뮬레이션)
+        let chunkQty = 0;
+        while (rem > 0) {
+          curPlt = state.curPlt;
+          if (isSx3) {
+            // SX3 전용 파렛트: 최대 8대 (칸당 1대)
+            if (curPlt.rbSlotIdx >= 8) {
+              break;
+            }
+            curPlt.palletType = 'SX3';
+            curPlt.rbSlotIdx += 1;
+            curPlt.rbHalfUsed = false;
+            curPlt.slotUsed = curPlt.rbSlotIdx;
+            chunkQty += 1;
+            rem -= 1;
+          } else if (isSplit) {
+            // CN7/SX2/QX SPLIT: 1번(idx 0)·5번(idx 4) 최대 1대, 2·3·4·6·7·8번 최대 2대
+            if (curPlt.rbHalfUsed) {
+              curPlt.palletType = 'NORMAL';
+              curPlt.rbHalfUsed = false;
+              curPlt.rbSlotIdx += 1;
+              curPlt.slotUsed = curPlt.rbSlotIdx;
+              chunkQty += 1;
+              rem -= 1;
+            } else {
+              if (curPlt.rbSlotIdx >= 8) {
+                break;
+              }
+              curPlt.palletType = 'NORMAL';
+              const isTopSlot = (curPlt.rbSlotIdx === 0 || curPlt.rbSlotIdx === 4);
+              if (isTopSlot) {
+                curPlt.rbSlotIdx += 1;
+                curPlt.rbHalfUsed = false;
+                curPlt.slotUsed = curPlt.rbSlotIdx;
+              } else {
+                curPlt.rbHalfUsed = true;
+                curPlt.slotUsed = curPlt.rbSlotIdx + 0.5;
+              }
+              chunkQty += 1;
+              rem -= 1;
+            }
+          } else {
+            // 일반 사양 (1배율): 이전 칸에 SPLIT 1대만 들어있으면 혼적 금지 -> 해당 칸 닫고 다음 칸으로
+            if (curPlt.rbHalfUsed) {
+              curPlt.rbHalfUsed = false;
+              curPlt.rbSlotIdx += 1;
+              curPlt.slotUsed = curPlt.rbSlotIdx;
+            }
+            if (curPlt.rbSlotIdx >= 8) {
+              break;
+            }
+            curPlt.palletType = 'NORMAL';
+            curPlt.rbSlotIdx += 1;
+            curPlt.slotUsed = curPlt.rbSlotIdx;
+            chunkQty += 1;
+            rem -= 1;
+          }
+        }
+
+        if (chunkQty > 0) {
+          onEmitChunk(chunkQty);
+        }
+        if (rem > 0) {
+          state.pushCurPallet();
+        }
+      }
+    }
+
     // 파렛트 적입 분할 계산 엔진 (12라인 NEN F/C x1.5·NE/NEN R/C x0.9, 22-3라인 LX3 3/C x1.3 및 12라인 NEN·31/32라인 CN7 F/B 무사양 제외 반영)
     function buildPalletPlan(lineName, itemName, orderRows, masterMap, defaultCar) {
       const maxCap = (PAD_PACK_LIMITS[lineName] && PAD_PACK_LIMITS[lineName][itemName]) || null;
@@ -8515,16 +8623,18 @@
       const lk = keys[0], rk = keys[1];
       const lpk = lk + 'p', rpk = rk + 'p';
 
+      const is3fRb = is3fRbSpecialLine(lineName, itemName);
       const pallets = [];
       let runningCumQty = 0;
       let excludedNoSpecQty = 0;
-      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0, slotUsed: 0 };
-
-      const pushCurPallet = () => {
-        if (curPlt.rows.length > 0) {
-          curPlt.cumQtyEnd = runningCumQty;
-          pallets.push(curPlt);
-          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyEnd: runningCumQty, slotUsed: 0 };
+      const state = {
+        curPlt: createEmptyPadPallet(1),
+        pushCurPallet() {
+          if (this.curPlt.rows.length > 0) {
+            this.curPlt.cumQtyEnd = runningCumQty;
+            pallets.push(this.curPlt);
+            this.curPlt = createEmptyPadPallet(pallets.length + 1);
+          }
         }
       };
 
@@ -8548,14 +8658,42 @@
         }
         const mult = getPadPackMultiplier(lineName, itemName, car, lhPart, rhPart, lhSpec, rhSpec);
 
+        if (is3fRb) {
+          const isSx3 = is3fRbSx3Car(car);
+          const isSplit = !isSx3 && mult < 1;
+          packRowInto3fRbPallets(qty, isSx3, isSplit, state, (takeQty) => {
+            state.curPlt.qtySum += takeQty;
+            runningCumQty += takeQty;
+            state.curPlt.cumQtyEnd = runningCumQty;
+            state.curPlt.rows.push({
+              seq: Number(r.s || 0),
+              seqStr,
+              orderNo: String(r.o || '').trim(),
+              car,
+              alc,
+              qty: takeQty,
+              cumQty: runningCumQty,
+              lhSpec: lhSpec || '-',
+              rhSpec: rhSpec || '-',
+              lhPart,
+              rhPart,
+              lhScan,
+              rhScan,
+              mult
+            });
+          });
+          return;
+        }
+
         // 1개씩 또는 분할 적입 (수량이 남은 공간 초과 시 자동 분할)
         let remQty = qty;
         while (remQty > 0) {
+          const curPlt = state.curPlt;
           const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
           const canFit = Math.floor((availSlots + 1e-9) / mult);
           if (canFit <= 0) {
             if (curPlt.rows.length > 0) {
-              pushCurPallet();
+              state.pushCurPallet();
               continue;
             }
           }
@@ -8582,10 +8720,10 @@
             mult
           });
           remQty -= takeQty;
-          if (remQty > 0) pushCurPallet();
+          if (remQty > 0) state.pushCurPallet();
         }
       });
-      pushCurPallet();
+      state.pushCurPallet();
 
       const totalOrderQty = runningCumQty;
       return { maxCap, totalOrderQty, excludedNoSpecQty, totalPallets: pallets.length, pallets };
@@ -8628,16 +8766,18 @@
       const lk = keys[0], rk = keys[1];
       const lpk = lk + 'p', rpk = rk + 'p';
 
+      const is3fRb = is3fRbSpecialLine(lineName, itemName);
       const pallets = [];
       let runningCumQty = 0;
       let excludedNoSpecQty = 0;
-      let curPlt = { palletNo: 1, rows: [], qtySum: 0, cumQtyEnd: 0, slotUsed: 0 };
-
-      const pushCurPallet = () => {
-        if (curPlt.rows.length > 0) {
-          curPlt.cumQtyEnd = runningCumQty;
-          pallets.push(curPlt);
-          curPlt = { palletNo: pallets.length + 1, rows: [], qtySum: 0, cumQtyEnd: runningCumQty, slotUsed: 0 };
+      const state = {
+        curPlt: createEmptyPadPallet(1),
+        pushCurPallet() {
+          if (this.curPlt.rows.length > 0) {
+            this.curPlt.cumQtyEnd = runningCumQty;
+            pallets.push(this.curPlt);
+            this.curPlt = createEmptyPadPallet(pallets.length + 1);
+          }
         }
       };
 
@@ -8648,11 +8788,25 @@
         if (remC <= 0) return;
         const mult = Number(cr.mult || 1);
         let cUnitStart = Number(cr.unitStart || 1);
+        if (is3fRb) {
+          const isSx3 = is3fRbSx3Car(cr.car);
+          const isSplit = !isSx3 && mult < 1;
+          packRowInto3fRbPallets(remC, isSx3, isSplit, state, (takeQty) => {
+            carryInQty += takeQty;
+            state.curPlt.qtySum += takeQty;
+            runningCumQty += takeQty;
+            state.curPlt.cumQtyEnd = runningCumQty;
+            state.curPlt.rows.push({ ...cr, qty: takeQty, unitStart: cUnitStart, cumQty: runningCumQty, isCarryIn: true });
+            cUnitStart += takeQty;
+          });
+          return;
+        }
         while (remC > 0) {
+          const curPlt = state.curPlt;
           const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
           const canFit = Math.floor((availSlots + 1e-9) / mult);
           if (canFit <= 0 && curPlt.rows.length > 0) {
-            pushCurPallet();
+            state.pushCurPallet();
             continue;
           }
           const takeQty = (curPlt.rows.length === 0 && canFit <= 0) ? 1 : Math.min(remC, Math.max(1, canFit));
@@ -8665,7 +8819,7 @@
           curPlt.rows.push({ ...cr, qty: takeQty, unitStart: cUnitStart, cumQty: runningCumQty, isCarryIn: true });
           cUnitStart += takeQty;
           remC -= takeQty;
-          if (remC > 0) pushCurPallet();
+          if (remC > 0) state.pushCurPallet();
         }
       });
 
@@ -8700,11 +8854,44 @@
           skipRem -= skipNow;
           if (remQty <= 0) return;
         }
+        if (is3fRb) {
+          const isSx3 = is3fRbSx3Car(car);
+          const isSplit = !isSx3 && mult < 1;
+          packRowInto3fRbPallets(remQty, isSx3, isSplit, state, (takeQty) => {
+            state.curPlt.qtySum += takeQty;
+            runningCumQty += takeQty;
+            state.curPlt.cumQtyEnd = runningCumQty;
+            state.curPlt.rows.push({
+              seq: Number(r.s || 0),
+              seqStr,
+              orderNo: String(r.o || '').trim(),
+              car,
+              alc,
+              qty: takeQty,
+              unitStart: unitOffset + 1,
+              origSeqQty: qty,
+              cumQty: runningCumQty,
+              lhSpec: lhSpec || '-',
+              rhSpec: rhSpec || '-',
+              lhPart,
+              rhPart,
+              lhScan,
+              rhScan,
+              mult,
+              srcDate,
+              srcSlot,
+              isCarryIn: false
+            });
+            unitOffset += takeQty;
+          });
+          return;
+        }
         while (remQty > 0) {
+          const curPlt = state.curPlt;
           const availSlots = maxCap ? Math.round((maxCap - curPlt.slotUsed) * 1000) / 1000 : 999999;
           const canFit = Math.floor((availSlots + 1e-9) / mult);
           if (canFit <= 0 && curPlt.rows.length > 0) {
-            pushCurPallet();
+            state.pushCurPallet();
             continue;
           }
           const takeQty = (curPlt.rows.length === 0 && canFit <= 0) ? 1 : Math.min(remQty, Math.max(1, canFit));
@@ -8736,17 +8923,19 @@
           });
           unitOffset += takeQty;
           remQty -= takeQty;
-          if (remQty > 0) pushCurPallet();
+          if (remQty > 0) state.pushCurPallet();
         }
       });
-      pushCurPallet();
+      state.pushCurPallet();
 
       // 3) 마지막 파렛트가 용기 적입수량(maxCap)에 미달이면 다음 회차로 이월(보류)
+      //    단, 31/32라인 R/B의 SX3 전용 파렛트는 B안 기준(8대 미만이어도 이월 없이 해당 회차에서 즉시 마감)
       let deferredPallet = null;
       let nextCarryRows = [];
       if (maxCap && pallets.length > 0) {
         const lastPlt = pallets[pallets.length - 1];
-        if (lastPlt.slotUsed < maxCap - 1e-9) {
+        const isSx3Final = is3fRb && lastPlt.palletType === 'SX3';
+        if (!isSx3Final && lastPlt.slotUsed < maxCap - 1e-9) {
           deferredPallet = pallets.pop();
           nextCarryRows = deferredPallet.rows || [];
         }
