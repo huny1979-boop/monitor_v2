@@ -12799,8 +12799,8 @@
         if (seqMismatchLocked) { tryHandleSeqUnlockBarcode(code); return; }
         flashSerialReceiveButton();
         const inp = getSeqScanInputEl();
-        if (inp) inp.value = code;
-        processSeqBarcodeInput();
+        if (inp) inp.value = '';
+        processSeqBarcodeInput(code);
       };
 
       while (port && port.readable && seqSerialKeepReading) {
@@ -15647,6 +15647,39 @@
       }
     }
 
+    // 시리얼·HID 연속 수신 시 별도 [)> 2D 바코드가 2개 이상 붙어 들어온 경우만 개별 건으로 분리
+    // 주의: #[)> 형태(앞에 '#' 구분자가 붙은 하위 자재코드)는 단일 바코드 내부 구성이므로 절대 분리하지 않음
+    function splitConcatenated2dBarcodes(rawStr) {
+      const s = String(rawStr || '');
+      if (!s.trim()) return [];
+      const marker = '[)>';
+      const splitPositions = [];
+      let searchFrom = 0;
+      while (true) {
+        const idx = s.indexOf(marker, searchFrom);
+        if (idx === -1) break;
+        if (idx > 0) {
+          const before = s.slice(0, idx).replace(/[\s\x00-\x1f\x7f]+$/g, '');
+          const isSubMaterial = before.endsWith('#');
+          if (!isSubMaterial) {
+            splitPositions.push(idx);
+          }
+        }
+        searchFrom = idx + marker.length;
+      }
+      if (splitPositions.length === 0) return [s];
+      const parts = [];
+      let prev = 0;
+      for (const pos of splitPositions) {
+        const chunk = s.slice(prev, pos).replace(/^[\r\n\s]+|[\r\n\s]+$/g, '');
+        if (chunk) parts.push(chunk);
+        prev = pos;
+      }
+      const tail = s.slice(prev).replace(/^[\r\n\s]+|[\r\n\s]+$/g, '');
+      if (tail) parts.push(tail);
+      return parts.length > 0 ? parts : [s];
+    }
+
     async function processSeqBarcodeInput(explicitRaw = null) {
       if (!currentSeqContext || seqMismatchLocked) return;
       const inp = getSeqScanInputEl();
@@ -15658,7 +15691,10 @@
         if (!seqCameraActive) inp.focus();
       }
       if (!raw.trim()) return;
-      if (seqScanQueue.length < 50) seqScanQueue.push(raw);
+      const splitItems = splitConcatenated2dBarcodes(raw);
+      for (const item of splitItems) {
+        if (seqScanQueue.length < 50) seqScanQueue.push(item);
+      }
 
       if (seqScanInFlight) return;
       seqScanInFlight = true;
