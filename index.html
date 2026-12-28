@@ -10629,7 +10629,7 @@
         }).catch(() => {});
       }
 
-      // 스캔 단계 생성 (시트패드: LH->RH, 22-3라인: 파렛트 단위 LH 전체 후 RH 전체, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
+      // 스캔 단계 생성 (11/12/22/22-3 시트패드: 파렛트 단위 LH 전체 후 RH 전체, 31/32 시트패드: LH->RH 교차 유지, 헤드레스트: U/S 및 RR->RR->CTR 규칙)
       // 22라인 시트패드(F/C, F/B, R/C, R/B)에서 차종 LX3는 2D 매트릭스 없음 -> 자동 PASS
       const is22PadLx3AutoPass = (carCode) => {
         return row.line === '22라인' && !isHrItem && String(carCode || '').trim().toUpperCase() === 'LX3';
@@ -10723,10 +10723,11 @@
         };
       };
 
+      const isPalletSideBatchPad = !isHrItem && ['11라인', '12라인', '22라인', '22-3라인'].includes(String(row.line || '').trim());
       const scanSteps = isHrItem ? buildHrScanSteps(it.name, plan, row.line) : [];
       if (!isHrItem) {
-        if (is223PadRule) {
-          // 22-3라인: 파렛트 단위로 LH 전체 우선 스캔 후 RH 전체 스캔
+        if (isPalletSideBatchPad) {
+          // 11/12/22/22-3라인 시트패드: 파렛트 단위로 LH 전체 우선 스캔 후 RH 전체 스캔 (31/32라인 제외)
           plan.pallets.forEach(plt => {
             plt.rows.forEach(pr => {
               for (let unitIdx = 1; unitIdx <= pr.qty; unitIdx++) {
@@ -11386,8 +11387,18 @@
                 <tbody>${rowsHtml}</tbody>
               </table>
 
-              <div style="margin-top:auto; padding-top:${useA4Portrait ? '2mm' : '4mm'}; text-align:right; font-size:10.5pt; font-weight:900; color:#000000;">
-                Pages : ${plt.palletNo}/${plan.totalPallets}
+              <div class="pad3f-footer-bar" style="padding-top:${useA4Portrait ? '2mm' : '3mm'};">
+                <div class="pad3f-bc-box">
+                  <canvas id="seq-pass-canvas-${idx}" style="height:10mm; max-width:46mm;"></canvas>
+                  <div class="pad3f-bc-label">패스 (PASS)</div>
+                </div>
+                <div class="pad3f-page-info" style="font-size:10.5pt; font-weight:900; color:#000000;">
+                  Pages : ${plt.palletNo}/${plan.totalPallets}
+                </div>
+                <div class="pad3f-bc-box">
+                  <canvas id="seq-unlock-canvas-${idx}" style="height:10mm; max-width:52mm;"></canvas>
+                  <div class="pad3f-bc-label">이종 해제 (UNLOCK)</div>
+                </div>
               </div>
             </div>
           </div>
@@ -11427,6 +11438,18 @@
                 includetext: false
               });
             } catch (e) { console.warn('DataMatrix render error:', e); }
+            const passCanvas = document.getElementById(`seq-pass-canvas-${idx}`);
+            if (passCanvas) {
+              try {
+                bwipjs.toCanvas(passCanvas, { bcid: 'code128', text: 'SEQ_PASS', scale: 2, height: 10, includetext: false });
+              } catch (e) { console.warn('PASS Barcode render error:', e); }
+            }
+            const unlockCanvas = document.getElementById(`seq-unlock-canvas-${idx}`);
+            if (unlockCanvas) {
+              try {
+                bwipjs.toCanvas(unlockCanvas, { bcid: 'code128', text: 'SEQ_UNLOCK', scale: 2, height: 10, includetext: false });
+              } catch (e) { console.warn('UNLOCK Barcode render error:', e); }
+            }
           });
         }
       }
@@ -11586,11 +11609,17 @@
           const sheetHeaderTitle = `${row.line} SEAT PAD ${fullItemName}`;
 
           return plan.pallets.map(plt => {
-            const canvasId = `seq-dm-canvas-bulk-${pageGlobalIdx++}`;
+            const curBulkIdx = pageGlobalIdx++;
+            const canvasId = `seq-dm-canvas-bulk-${curBulkIdx}`;
+            const passCanvasId = `seq-pass-canvas-bulk-${curBulkIdx}`;
+            const unlockCanvasId = `seq-unlock-canvas-bulk-${curBulkIdx}`;
             dmQueue.push({
               canvasId,
+              bcid: 'datamatrix',
               text: buildPallet2DCode(row.line, it.name, plt.palletNo)
             });
+            dmQueue.push({ canvasId: passCanvasId, bcid: 'code128', text: 'SEQ_PASS' });
+            dmQueue.push({ canvasId: unlockCanvasId, bcid: 'code128', text: 'SEQ_UNLOCK' });
             const wmText = `${lNo}-${slotHour}-${plt.palletNo}`;
             const tableHeadHtml = `
                 <tr>
@@ -11640,8 +11669,18 @@
                     <tbody>${rowsHtml}</tbody>
                   </table>
 
-                  <div style="margin-top:auto; padding-top:4mm; text-align:right; font-size:10.5pt; font-weight:900; color:#000000;">
-                    Pages : ${plt.palletNo}/${plan.totalPallets}
+                  <div class="pad3f-footer-bar" style="padding-top:3mm;">
+                    <div class="pad3f-bc-box">
+                      <canvas id="${passCanvasId}" style="height:10mm; max-width:46mm;"></canvas>
+                      <div class="pad3f-bc-label">패스 (PASS)</div>
+                    </div>
+                    <div class="pad3f-page-info" style="font-size:10.5pt; font-weight:900; color:#000000;">
+                      Pages : ${plt.palletNo}/${plan.totalPallets}
+                    </div>
+                    <div class="pad3f-bc-box">
+                      <canvas id="${unlockCanvasId}" style="height:10mm; max-width:52mm;"></canvas>
+                      <div class="pad3f-bc-label">이종 해제 (UNLOCK)</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -11657,12 +11696,13 @@
             if (!canvas) return;
             try {
               bwipjs.toCanvas(canvas, {
-                bcid: 'datamatrix',
+                bcid: item.bcid || 'datamatrix',
                 text: item.text,
-                scale: 3,
+                scale: item.bcid === 'code128' ? 2 : 3,
+                ...(item.bcid === 'code128' ? { height: 10 } : {}),
                 includetext: false
               });
-            } catch (e) { console.warn('Bulk DataMatrix render error:', e); }
+            } catch (e) { console.warn('Bulk Barcode render error:', e); }
           });
         }
 
