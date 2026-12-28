@@ -92,11 +92,15 @@
       .seq-sheet-page {
         position: relative;
         width: 100%;
-        min-height: 186mm;
-        padding: 2mm 0;
+        height: 186mm;
+        max-height: 186mm;
+        padding: 1.5mm 0;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
+        break-inside: avoid;
+        page-break-inside: avoid;
         page-break-after: always;
         break-after: page;
         background: #ffffff;
@@ -104,15 +108,33 @@
         font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
       }
       .seq-sheet-page:last-child { page-break-after: auto; break-after: auto; }
-      /* 12라인 시트패드(F/C, F/B, R/C, R/B) 전용 외곽 검정 테두리 */
+      /* 12라인 시트패드(F/C, F/B, R/C, R/B) 전용 외곽 검정 테두리 (A4 가로 1장 엄격 맞춤) */
       .seq-sheet-page.seq-sheet-12pad-frame {
-        min-height: 196mm;
-        border: 7.5mm solid #000000 !important;
-        padding: 4.5mm 6mm;
+        height: 194mm;
+        max-height: 194mm;
+        border: 6mm solid #000000 !important;
+        padding: 3mm 5mm;
         box-sizing: border-box;
+        overflow: hidden;
+        break-inside: avoid;
+        page-break-inside: avoid;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
+      .seq-sheet-page.seq-sheet-land-5mm {
+        height: 194mm;
+        max-height: 194mm;
+        padding: 4mm;
+      }
+      .seq-sheet-page.seq-land-md .seq-sheet-table { margin-top: 1.8mm; font-size: 10.5pt; line-height: 1.15; }
+      .seq-sheet-page.seq-land-md .seq-sheet-table th { font-size: 10pt; padding: 1.3mm 1.8mm; }
+      .seq-sheet-page.seq-land-md .seq-sheet-table td { padding: 1.3mm 1.8mm; }
+      .seq-sheet-page.seq-land-lg .seq-sheet-table { margin-top: 1.4mm; font-size: 9.5pt; line-height: 1.1; }
+      .seq-sheet-page.seq-land-lg .seq-sheet-table th { font-size: 9pt; padding: 0.9mm 1.5mm; }
+      .seq-sheet-page.seq-land-lg .seq-sheet-table td { padding: 0.85mm 1.5mm; }
+      .seq-sheet-page.seq-land-xl .seq-sheet-table { margin-top: 1mm; font-size: 8.2pt; line-height: 1.05; }
+      .seq-sheet-page.seq-land-xl .seq-sheet-table th { font-size: 8pt; padding: 0.55mm 1.2mm; }
+      .seq-sheet-page.seq-land-xl .seq-sheet-table td { padding: 0.5mm 1.2mm; }
       .seq-watermark {
         position: absolute;
         inset: 0;
@@ -3049,6 +3071,33 @@
     </div>
   </div>
 
+  <!-- 이전 날짜 선택 모달 (이전 미완료 버튼 클릭 시 해당 날짜 전체 회차 오더 조회) -->
+  <div id="prev-date-picker-modal" class="hidden fixed inset-0 z-[130] bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4" onclick="if(event.target===this) closePrevDatePickerModal()">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-sm font-extrabold flex items-center gap-2"><i data-lucide="calendar-days" class="w-4 h-4 text-amber-400"></i><span>이전 날짜 오더 조회</span></h3>
+        <button type="button" onclick="closePrevDatePickerModal()" class="text-slate-300 hover:text-white text-xs font-extrabold px-2 py-1 rounded hover:bg-slate-700">닫기 ✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label for="prev-date-picker-input" class="block text-xs font-extrabold text-slate-700 mb-1.5">날짜 직접 선택</label>
+          <div class="flex items-center gap-2">
+            <input id="prev-date-picker-input" type="date" onchange="applyPrevHistoryDate(this.value)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <button type="button" onclick="applyPrevHistoryDate(document.getElementById('prev-date-picker-input').value)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow-sm shrink-0">조회</button>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-extrabold text-slate-600 mb-1.5">오더가 있는 최근 날짜 바로 선택</div>
+          <div id="prev-date-quick-list" class="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto"></div>
+        </div>
+        <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+          <button type="button" onclick="clearPrevHistoryDate()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold">이전 미완료 기본 보기로 복귀</button>
+          <button type="button" onclick="closePrevDatePickerModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 이전 미완료 오더 전체보기 모달 (+N건 더보기) -->
   <div id="prev-pending-modal" class="hidden fixed inset-0 z-[98] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
@@ -3967,7 +4016,7 @@
         return _fmtLocalDate(d);
       });
       if (typeof activeDay !== 'undefined') {
-        if (activeDay === 'PREV' && !PREV_DATES_DESC.includes(activePrevDate)) {
+        if (activeDay === 'PREV' && !PREV_DATES_DESC.includes(activePrevDate) && activePrevDate !== selectedHistoryDate) {
           activePrevDate = PREV_DATES_DESC[0] || TODAY_STR;
         }
         if (activeDay === 'TODAY') {
@@ -4054,8 +4103,17 @@
       });
     }
 
+    let selectedHistoryDate = null;
+
+    function ensureDateSlotsBuilt(dateStr) {
+      if (!dateStr) return;
+      SLOTS.forEach(s => { SLOT_DATA_STORE[`${dateStr}|${s.id}`] = buildMatrixFor(dateStr, s.id); });
+    }
+
     function refreshAllSlotsFromLive() {
-      [TODAY_STR, ...PREV_DATES_DESC].forEach(d => {
+      const datesToBuild = new Set([TODAY_STR, ...PREV_DATES_DESC]);
+      if (selectedHistoryDate) datesToBuild.add(selectedHistoryDate);
+      datesToBuild.forEach(d => {
         SLOTS.forEach(s => { SLOT_DATA_STORE[`${d}|${s.id}`] = buildMatrixFor(d, s.id); });
       });
       if (typeof renderSlots === 'function') renderSlots();
@@ -4945,36 +5003,143 @@
     }
     function closePrevPendingModal() { document.getElementById('prev-pending-modal').classList.add('hidden'); }
 
+    function openPrevDatePickerModal() {
+      const inp = document.getElementById('prev-date-picker-input');
+      const defDate = selectedHistoryDate || PREV_DATES_DESC[0] || TODAY_STR;
+      if (inp) {
+        inp.value = defDate;
+        inp.max = TODAY_STR;
+      }
+      const listEl = document.getElementById('prev-date-quick-list');
+      if (listEl) {
+        const liveDates = Object.keys(window.LIVE_ORDERS || {})
+          .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
+          .sort((a, b) => b.localeCompare(a));
+        const merged = Array.from(new Set([...liveDates, ...PREV_DATES_DESC]))
+          .filter(d => d !== TODAY_STR)
+          .sort((a, b) => b.localeCompare(a))
+          .slice(0, 14);
+        const wd = ['일', '월', '화', '수', '목', '금', '토'];
+        if (merged.length === 0) {
+          listEl.innerHTML = '<div class="col-span-2 text-xs text-slate-400 font-bold text-center py-3">조회 가능한 이전 날짜가 없습니다.</div>';
+        } else {
+          listEl.innerHTML = merged.map(d => {
+            const dt = new Date(d + 'T00:00:00');
+            const dayNm = isNaN(dt.getTime()) ? '' : `(${wd[dt.getDay()]})`;
+            const slotObj = (window.LIVE_ORDERS && window.LIVE_ORDERS[d]) || {};
+            const slotCnt = Object.keys(slotObj).length;
+            const isSel = selectedHistoryDate === d;
+            return `
+              <button type="button" onclick="applyPrevHistoryDate('${d}')"
+                class="px-3 py-2 rounded-xl border text-left transition flex items-center justify-between ${isSel ? 'bg-amber-500 text-slate-950 border-amber-600 shadow' : 'bg-slate-50 hover:bg-amber-50 text-slate-800 border-slate-200 hover:border-amber-300'}">
+                <span class="font-mono-code text-xs font-extrabold">${d} ${dayNm}</span>
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full ${slotCnt > 0 ? (isSel ? 'bg-slate-900 text-white' : 'bg-blue-100 text-blue-800') : 'bg-slate-200 text-slate-500'}">${slotCnt > 0 ? slotCnt + '회차' : '없음'}</span>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+      document.getElementById('prev-date-picker-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closePrevDatePickerModal() {
+      const el = document.getElementById('prev-date-picker-modal');
+      if (el) el.classList.add('hidden');
+    }
+
+    function applyPrevHistoryDate(dateStr) {
+      const d = String(dateStr || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      closePrevDatePickerModal();
+      if (d === TODAY_STR) {
+        selectedHistoryDate = null;
+        selectDaySlot('TODAY', getDefaultSlotForNow());
+        return;
+      }
+      selectedHistoryDate = d;
+      ensureDateSlotsBuilt(d);
+      let pickSlot = SLOTS[0].id;
+      for (const s of SLOTS) {
+        const mat = SLOT_DATA_STORE[`${d}|${s.id}`] || [];
+        if (mat.some(r => r.items && r.items.some(it => isItemInUserScope(r.line, it) && it.status !== 'NONE'))) {
+          pickSlot = s.id;
+          break;
+        }
+      }
+      selectDaySlot('PREV', pickSlot, d);
+    }
+
+    function clearPrevHistoryDate() {
+      selectedHistoryDate = null;
+      closePrevDatePickerModal();
+      if (activeDay === 'PREV' && !PREV_DATES_DESC.includes(activePrevDate)) {
+        selectDaySlot('TODAY', getDefaultSlotForNow());
+      } else {
+        renderSlots();
+        renderMatrix();
+      }
+    }
+
     function renderSlots() {
       const prevList = getPrevPendingSlots();
       const MAX_INLINE_PREV = 4;
       const shownPrev = prevList.slice(0, MAX_INLINE_PREV);
       const extraCount = prevList.length - shownPrev.length;
 
-      let prevHtml = `<span class="px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-xs font-black tracking-tight shadow-sm mr-1 shrink-0">이전 미완료</span>`;
-      prevHtml += `<button type="button" onclick="selectDaySlot('PREV_LATEST', activeSlot)"
-        class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1 border ${activeDay === 'PREV_LATEST' ? 'bg-indigo-700 text-white border-indigo-800 ring-2 ring-indigo-300 shadow' : 'bg-white text-indigo-800 border-indigo-300 hover:bg-indigo-50'}">
-        <span>이전 최종 (라인별)</span>
-      </button>`;
-      if (prevList.length === 0) {
-        prevHtml += `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">이전 미완료 오더 없음 ✓</span>`;
-      } else {
-        prevHtml += shownPrev.map(p => {
-          const isSel = activeDay === 'PREV' && activePrevDate === p.date && activeSlot === p.slot;
+      let prevHtml = '';
+      if (selectedHistoryDate) {
+        prevHtml += `<button type="button" onclick="openPrevDatePickerModal()" title="클릭하여 다른 날짜 선택"
+          class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black tracking-tight shadow-sm mr-1 shrink-0 inline-flex items-center gap-1 cursor-pointer transition">
+          <span>이전 ${selectedHistoryDate}</span><span class="text-[10px] opacity-80">▾</span>
+        </button>`;
+        prevHtml += SLOTS.map(s => {
+          const isSel = activeDay === 'PREV' && activePrevDate === selectedHistoryDate && activeSlot === s.id;
+          const mat = SLOT_DATA_STORE[`${selectedHistoryDate}|${s.id}`] || [];
+          const hasOrd = mat.some(r => r.items && r.items.some(it => isItemInUserScope(r.line, it) && it.status !== 'NONE'));
           const btnCls = isSel
-            ? (p.danger > 0 ? 'bg-rose-700 text-white border-rose-800 ring-2 ring-rose-400 shadow' : 'bg-amber-700 text-white border-amber-800 ring-2 ring-amber-400 shadow')
-            : (p.danger > 0 ? 'bg-rose-50 text-slate-900 border-rose-400 hover:bg-rose-100' : 'bg-white text-slate-800 border-amber-300 hover:bg-amber-100');
+            ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-amber-400 shadow'
+            : (hasOrd
+                ? 'bg-white text-slate-800 border-amber-300 hover:bg-amber-100'
+                : 'bg-white/60 text-slate-400 border-amber-200/70 hover:bg-amber-50');
           return `
-            <button type="button" onclick="selectDaySlot('PREV', '${p.slot}', '${p.date}')"
-              class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 border ${btnCls}">
-              <span>${p.shortDate} ${p.label}</span>
-              <span class="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-black">미완 ${p.rem}</span>
-              ${p.danger > 0 ? `<span class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black pulse-danger">초과 ${p.danger}</span>` : ''}
+            <button type="button" onclick="selectDaySlot('PREV', '${s.id}', '${selectedHistoryDate}')"
+              class="px-3 py-1 rounded-lg text-xs font-extrabold transition border ${btnCls}">
+              ${s.label}
             </button>
           `;
         }).join('');
-        if (extraCount > 0) {
-          prevHtml += `<button type="button" onclick="openPrevPendingModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">+${extraCount}건 더보기</button>`;
+        prevHtml += `<button type="button" onclick="clearPrevHistoryDate()" title="이전 미완료 기본 보기로 돌아가기"
+          class="ml-auto px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300 text-[11px] font-extrabold shrink-0">미완료 보기 ✕</button>`;
+      } else {
+        prevHtml += `<button type="button" onclick="openPrevDatePickerModal()" title="클릭하여 이전 날짜 전체 오더 조회"
+          class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black tracking-tight shadow-sm mr-1 shrink-0 inline-flex items-center gap-1 cursor-pointer transition">
+          <span>이전 미완료</span><span class="text-[10px] opacity-80">▾</span>
+        </button>`;
+        prevHtml += `<button type="button" onclick="selectDaySlot('PREV_LATEST', activeSlot)"
+          class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1 border ${activeDay === 'PREV_LATEST' ? 'bg-indigo-700 text-white border-indigo-800 ring-2 ring-indigo-300 shadow' : 'bg-white text-indigo-800 border-indigo-300 hover:bg-indigo-50'}">
+          <span>이전 최종 (라인별)</span>
+        </button>`;
+        if (prevList.length === 0) {
+          prevHtml += `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">이전 미완료 오더 없음 ✓</span>`;
+        } else {
+          prevHtml += shownPrev.map(p => {
+            const isSel = activeDay === 'PREV' && activePrevDate === p.date && activeSlot === p.slot;
+            const btnCls = isSel
+              ? (p.danger > 0 ? 'bg-rose-700 text-white border-rose-800 ring-2 ring-rose-400 shadow' : 'bg-amber-700 text-white border-amber-800 ring-2 ring-amber-400 shadow')
+              : (p.danger > 0 ? 'bg-rose-50 text-slate-900 border-rose-400 hover:bg-rose-100' : 'bg-white text-slate-800 border-amber-300 hover:bg-amber-100');
+            return `
+              <button type="button" onclick="selectDaySlot('PREV', '${p.slot}', '${p.date}')"
+                class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 border ${btnCls}">
+                <span>${p.shortDate} ${p.label}</span>
+                <span class="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-black">미완 ${p.rem}</span>
+                ${p.danger > 0 ? `<span class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black pulse-danger">초과 ${p.danger}</span>` : ''}
+              </button>
+            `;
+          }).join('');
+          if (extraCount > 0) {
+            prevHtml += `<button type="button" onclick="openPrevPendingModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">+${extraCount}건 더보기</button>`;
+          }
         }
       }
       document.getElementById('slot-tabs-yesterday').innerHTML = prevHtml;
@@ -4993,7 +5158,7 @@
         `<button type="button" onclick="toggleAutoSlotSwitch()" title="오더 시간 도달 시 다음 회차로 자동 전환" class="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition shrink-0 ${autoSlotEnabled ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-slate-200 text-slate-600 border-slate-300'}">자동전환 ${autoSlotEnabled ? 'ON' : 'OFF'}</button>`;
 
       const dayText = activeDay === 'PREV_LATEST' ? '이전 라인별 최종 데이터 (전일 오더 없을 시 직전 가동 자동 매칭)'
-        : (activeDay === 'PREV' ? `이전 미완료 (${activePrevDate} · ${activeSlot})` : `금일 ${TODAY_STR} · ${activeSlot} 회차`);
+        : (activeDay === 'PREV' ? `${selectedHistoryDate ? '이전 날짜 조회' : '이전 미완료'} (${activePrevDate} · ${activeSlot})` : `금일 ${TODAY_STR} · ${activeSlot} 회차`);
       document.getElementById('active-slot-info').textContent = `기준: ${dayText}`;
     }
 
@@ -11353,12 +11518,14 @@
 
         const watermarkHtml = `<div class="seq-watermark">${wmText}</div>`;
         const rowCnt = (plt.rows || []).length;
-        const denseCls = useA4Portrait ? (rowCnt >= 34 ? 'seq-dense-lg' : (rowCnt >= 24 ? 'seq-dense-md' : '')) : '';
-        const titleFs = useA4Portrait ? '19pt' : '24pt';
-        const infoMt = useA4Portrait ? '2mm' : '3.5mm';
-        const infoFs = useA4Portrait ? '10.5pt' : '12pt';
-        const bigInfoFs = useA4Portrait ? '12.5pt' : '14.5pt';
-        const dmSize = useA4Portrait ? '19mm' : '23mm';
+        const denseCls = useA4Portrait
+          ? (rowCnt >= 34 ? 'seq-dense-lg' : (rowCnt >= 24 ? 'seq-dense-md' : ''))
+          : (rowCnt >= 19 ? 'seq-land-xl' : (rowCnt >= 14 ? 'seq-land-lg' : (rowCnt >= 10 ? 'seq-land-md' : '')));
+        const titleFs = useA4Portrait ? '19pt' : '20pt';
+        const infoMt = useA4Portrait ? '1.8mm' : '2mm';
+        const infoFs = useA4Portrait ? '10.5pt' : '10.5pt';
+        const bigInfoFs = useA4Portrait ? '12pt' : '12.5pt';
+        const dmSize = useA4Portrait ? '18mm' : '20mm';
         const topHeaderHtml = `
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="flex:1; padding-top:0.5mm;">
@@ -11387,16 +11554,16 @@
                 <tbody>${rowsHtml}</tbody>
               </table>
 
-              <div class="pad3f-footer-bar" style="padding-top:${useA4Portrait ? '2mm' : '3mm'};">
+              <div class="pad3f-footer-bar" style="padding-top:1.5mm;">
                 <div class="pad3f-bc-box">
-                  <canvas id="seq-pass-canvas-${idx}" style="height:10mm; max-width:46mm;"></canvas>
+                  <canvas id="seq-pass-canvas-${idx}" style="height:8.5mm; max-width:44mm;"></canvas>
                   <div class="pad3f-bc-label">패스 (PASS)</div>
                 </div>
-                <div class="pad3f-page-info" style="font-size:10.5pt; font-weight:900; color:#000000;">
+                <div class="pad3f-page-info" style="font-size:10pt; font-weight:900; color:#000000;">
                   Pages : ${plt.palletNo}/${plan.totalPallets}
                 </div>
                 <div class="pad3f-bc-box">
-                  <canvas id="seq-unlock-canvas-${idx}" style="height:10mm; max-width:52mm;"></canvas>
+                  <canvas id="seq-unlock-canvas-${idx}" style="height:8.5mm; max-width:50mm;"></canvas>
                   <div class="pad3f-bc-label">이종 해제 (UNLOCK)</div>
                 </div>
               </div>
@@ -11642,25 +11809,27 @@
                   <td style="text-align:center; font-weight:800;">${r.rhSpec}</td>
                 </tr>
               `).join('');
-            const padStyleExtra = (!is12Frame && has12LineFrame) ? ' style="padding:5mm;"' : '';
+            const rowCnt = (plt.rows || []).length;
+            const landDenseCls = rowCnt >= 19 ? 'seq-land-xl' : (rowCnt >= 14 ? 'seq-land-lg' : (rowCnt >= 10 ? 'seq-land-md' : ''));
+            const land5mmCls = (!is12Frame && has12LineFrame) ? 'seq-sheet-land-5mm' : '';
             return `
-              <div class="seq-sheet-page ${is12Frame ? 'seq-sheet-12pad-frame' : ''}"${padStyleExtra}>
+              <div class="seq-sheet-page ${is12Frame ? 'seq-sheet-12pad-frame' : ''} ${land5mmCls} ${landDenseCls}">
                 <div class="seq-watermark">${wmText}</div>
                 <div class="seq-sheet-content">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                     <div style="flex:1; padding-top:0.5mm;">
-                      <div style="text-align:center; font-size:24pt; font-weight:900; color:#000000; letter-spacing:-0.01em;">${sheetHeaderTitle}</div>
-                      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2mm 8mm; margin-top:3.5mm; font-size:12pt; color:#000000; padding:0 1mm; align-items:baseline;">
+                      <div style="text-align:center; font-size:20pt; font-weight:900; color:#000000; letter-spacing:-0.01em;">${sheetHeaderTitle}</div>
+                      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1mm 8mm; margin-top:2mm; font-size:10.5pt; color:#000000; padding:0 1mm; align-items:baseline;">
                         <div><span style="font-weight:800; color:#334155;">수주번호 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${it.orderNo}</span></div>
                         <div><span style="font-weight:800; color:#334155;">서열일자 :</span> <span style="font-family:monospace; font-weight:900; color:#000000;">${dateStr}</span></div>
-                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">납품라인 :</span> <span>${row.line}</span></div>
-                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">PLT 수량 :</span> <span>${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
-                        <div style="font-size:14.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
+                        <div style="font-size:12.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">납품라인 :</span> <span>${row.line}</span></div>
+                        <div style="font-size:12.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">PLT 수량 :</span> <span>${plt.cumQtyEnd ?? plt.qtySum} / ${plan.totalOrderQty}</span></div>
+                        <div style="font-size:12.5pt; font-weight:900; color:#000000;"><span style="color:#334155;">오더시간 :</span> <span style="font-family:monospace;">${slotStr}</span></div>
                         <div></div>
                       </div>
                     </div>
                     <div style="margin-left:3mm; text-align:center;">
-                      <canvas id="${canvasId}" style="width:23mm; height:23mm;"></canvas>
+                      <canvas id="${canvasId}" style="width:20mm; height:20mm;"></canvas>
                     </div>
                   </div>
 
@@ -11669,16 +11838,16 @@
                     <tbody>${rowsHtml}</tbody>
                   </table>
 
-                  <div class="pad3f-footer-bar" style="padding-top:3mm;">
+                  <div class="pad3f-footer-bar" style="padding-top:1.5mm;">
                     <div class="pad3f-bc-box">
-                      <canvas id="${passCanvasId}" style="height:10mm; max-width:46mm;"></canvas>
+                      <canvas id="${passCanvasId}" style="height:8.5mm; max-width:44mm;"></canvas>
                       <div class="pad3f-bc-label">패스 (PASS)</div>
                     </div>
-                    <div class="pad3f-page-info" style="font-size:10.5pt; font-weight:900; color:#000000;">
+                    <div class="pad3f-page-info" style="font-size:10pt; font-weight:900; color:#000000;">
                       Pages : ${plt.palletNo}/${plan.totalPallets}
                     </div>
                     <div class="pad3f-bc-box">
-                      <canvas id="${unlockCanvasId}" style="height:10mm; max-width:52mm;"></canvas>
+                      <canvas id="${unlockCanvasId}" style="height:8.5mm; max-width:50mm;"></canvas>
                       <div class="pad3f-bc-label">이종 해제 (UNLOCK)</div>
                     </div>
                   </div>
