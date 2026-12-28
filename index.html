@@ -2928,12 +2928,13 @@
                 <th class="border-b border-slate-200 px-3 py-2.5 text-center font-extrabold">구분</th>
                 <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">기준품번</th>
                 <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">스캔품번</th>
+                <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">스캔값</th>
                 <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">스캔시각</th>
                 <th class="border-b border-slate-200 px-3 py-2.5 text-left font-extrabold">작업자</th>
               </tr>
             </thead>
             <tbody id="scan-hist-tbody">
-              <tr><td colspan="13" class="text-center py-10 text-slate-400 font-bold">조회 버튼을 눌러 스캔 이력을 불러오세요.</td></tr>
+              <tr><td colspan="14" class="text-center py-10 text-slate-400 font-bold">조회 버튼을 눌러 스캔 이력을 불러오세요.</td></tr>
             </tbody>
           </table>
         </div>
@@ -16979,7 +16980,7 @@
         sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 최신 500건만 표시됩니다.</span>' : ''}`;
       }
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="13" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
         return;
       }
       tbody.innerHTML = filtered.slice(0, 500).map(r => `
@@ -16995,6 +16996,7 @@
           <td class="px-3 py-2 text-center font-bold">${escapeHtml(r.side)}</td>
           <td class="px-3 py-2 font-mono-code text-slate-700 whitespace-nowrap">${escapeHtml(r.expectedPart)}</td>
           <td class="px-3 py-2 font-mono-code font-bold whitespace-nowrap ${r.isNg ? 'text-rose-700' : (r.isPass ? 'text-amber-700' : 'text-emerald-700')}">${r.isNg ? `<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">NG${r.ngReason && r.ngReason !== 'NG' ? '·' + escapeHtml(r.ngReason) : ''}</span>` : ''}${escapeHtml(r.scannedPart)}</td>
+          <td class="px-3 py-2 font-mono-code text-[11px] text-slate-600 whitespace-nowrap select-all" title="${escapeHtml(r.rawBarcode || '-')}">${escapeHtml(r.rawBarcode || '-')}</td>
           <td class="px-3 py-2 font-mono-code text-slate-500 whitespace-nowrap">${escapeHtml(r.scannedAt)}</td>
           <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.scannedBy)}</td>
         </tr>
