@@ -11505,17 +11505,21 @@
               <th style="width:28%;">LH 사양명</th>
               <th style="width:28%;">RH 사양명</th>
             </tr>`;
-        const rowsHtml = plt.rows.map(r => `
+        let pltCumQty = 0;
+        const rowsHtml = plt.rows.map(r => {
+            pltCumQty += Number(r.qty || 0);
+            return `
             <tr>
-              <td style="font-family:monospace; font-weight:900; font-size:1.05em;">${r.seq}</td>
+              <td style="font-weight:900; font-size:1.05em;">${r.seq}</td>
               <td style="font-weight:800;">${r.car}</td>
               <td style="font-weight:900; font-size:1.05em;">${r.alc}</td>
               <td style="font-weight:900; font-size:1.05em;">${r.qty}</td>
-              <td style="font-weight:900; font-size:1.05em;">${r.cumQty}</td>
+              <td style="font-weight:900; font-size:1.05em;">${pltCumQty}</td>
               <td style="text-align:center; font-weight:800;">${r.lhSpec}</td>
               <td style="text-align:center; font-weight:800;">${r.rhSpec}</td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
         const watermarkHtml = `<div class="seq-watermark">${wmText}</div>`;
         const rowCnt = (plt.rows || []).length;
@@ -11799,17 +11803,21 @@
                   <th style="width:28%;">LH 사양명</th>
                   <th style="width:28%;">RH 사양명</th>
                 </tr>`;
-            const rowsHtml = plt.rows.map(r => `
+            let pltCumQty = 0;
+            const rowsHtml = plt.rows.map(r => {
+                pltCumQty += Number(r.qty || 0);
+                return `
                 <tr>
-                  <td style="font-family:monospace; font-weight:900; font-size:1.05em;">${r.seq}</td>
+                  <td style="font-weight:900; font-size:1.05em;">${r.seq}</td>
                   <td style="font-weight:800;">${r.car}</td>
                   <td style="font-weight:900; font-size:1.05em;">${r.alc}</td>
                   <td style="font-weight:900; font-size:1.05em;">${r.qty}</td>
-                  <td style="font-weight:900; font-size:1.05em;">${r.cumQty}</td>
+                  <td style="font-weight:900; font-size:1.05em;">${pltCumQty}</td>
                   <td style="text-align:center; font-weight:800;">${r.lhSpec}</td>
                   <td style="text-align:center; font-weight:800;">${r.rhSpec}</td>
                 </tr>
-              `).join('');
+              `;
+              }).join('');
             const rowCnt = (plt.rows || []).length;
             const landDenseCls = rowCnt >= 19 ? 'seq-land-xl' : (rowCnt >= 14 ? 'seq-land-lg' : (rowCnt >= 10 ? 'seq-land-md' : ''));
             const land5mmCls = (!is12Frame && has12LineFrame) ? 'seq-sheet-land-5mm' : '';
@@ -12275,6 +12283,82 @@
         playNote('triangle', 2400, t, 0.075, 0.50);
         playNote('square', 3100, t + 0.085, 0.095, 0.95);
         playNote('triangle', 3100, t + 0.085, 0.095, 0.55);
+      } catch (e) {}
+    }
+
+    // 서열 스캔 정상 일치 시 출력할 여성 음성("정상") 내장 MP3 (오프라인·Win7 환경 100% 동일 재생)
+    const SEQ_OK_VOICE_DATA_URI = 'data:audio/mpeg;base64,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';
+    let seqOkVoiceBuffer = null;
+    let seqOkVoiceDecoding = false;
+    let seqOkVoiceActiveSource = null;
+    let seqOkVoiceHtmlAudio = null;
+
+    function preloadSeqOkVoiceBuffer() {
+      if (seqOkVoiceBuffer || seqOkVoiceDecoding) return;
+      const ctx = getSeqAudioCtx();
+      if (!ctx || typeof ctx.decodeAudioData !== 'function') return;
+      seqOkVoiceDecoding = true;
+      try {
+        const b64 = SEQ_OK_VOICE_DATA_URI.split(',')[1];
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const p = ctx.decodeAudioData(bytes.buffer.slice(0), (decoded) => {
+          seqOkVoiceBuffer = decoded;
+          seqOkVoiceDecoding = false;
+        }, () => {
+          seqOkVoiceDecoding = false;
+        });
+        if (p && typeof p.then === 'function') {
+          p.then((decoded) => {
+            if (decoded) seqOkVoiceBuffer = decoded;
+            seqOkVoiceDecoding = false;
+          }).catch(() => { seqOkVoiceDecoding = false; });
+        }
+      } catch (_) {
+        seqOkVoiceDecoding = false;
+      }
+    }
+
+    function playScanOkVoice() {
+      try {
+        const ctx = getSeqAudioCtx();
+        if (ctx && !seqOkVoiceBuffer && !seqOkVoiceDecoding) preloadSeqOkVoiceBuffer();
+        if (ctx && seqOkVoiceBuffer) {
+          if (seqOkVoiceActiveSource) {
+            try { seqOkVoiceActiveSource.stop(); } catch (_) {}
+            seqOkVoiceActiveSource = null;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = seqOkVoiceBuffer;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(1.65, ctx.currentTime);
+          src.connect(gain);
+          gain.connect(seqAudioMasterBus || ctx.destination);
+          seqOkVoiceActiveSource = src;
+          src.onended = () => { if (seqOkVoiceActiveSource === src) seqOkVoiceActiveSource = null; };
+          src.start(0);
+          return;
+        }
+        // 디코딩 완료 전 첫 스캔 또는 Web Audio 미지원 시 즉시 HTMLAudio 재생
+        if (seqOkVoiceHtmlAudio) {
+          try { seqOkVoiceHtmlAudio.pause(); seqOkVoiceHtmlAudio.currentTime = 0; } catch (_) {}
+        }
+        seqOkVoiceHtmlAudio = new Audio(SEQ_OK_VOICE_DATA_URI);
+        seqOkVoiceHtmlAudio.volume = 1.0;
+        const playPromise = seqOkVoiceHtmlAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (window.speechSynthesis) {
+              try {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance('정상');
+                u.lang = 'ko-KR'; u.volume = 1.0; u.rate = 1.1; u.pitch = 1.15;
+                window.speechSynthesis.speak(u);
+              } catch (_) {}
+            }
+          });
+        }
       } catch (e) {}
     }
 
@@ -15869,7 +15953,7 @@
         ? `정상 일치 [${targetSlot} 연결] (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`
         : `정상 일치 (${nextStep.seqStr} ${nextStep.side}: ${scannedCode})`;
       fb.className = 'text-xs font-black text-emerald-600';
-      playScanDingDong();
+      playScanOkVoice();
       renderSeqScanModal();
 
       // 전체 스캔 완료 시 자동 서열완료 처리
