@@ -17060,7 +17060,7 @@
         ingestTree(raw);
         ingestTree(ngRaw);
 
-        rows.sort((a, b) => String(b.scannedAt).localeCompare(String(a.scannedAt)));
+        rows.sort(compareScanHistoryRows);
         SCAN_HIST_CACHE[cacheKey] = { ts: nowMs, rows };
         currentScanHistRows = rows;
         if (cacheEl) cacheEl.textContent = `조회 완료 (${new Date().toLocaleTimeString('ko-KR')})`;
@@ -17068,6 +17068,64 @@
       } catch (err) {
         if (sumEl) sumEl.firstElementChild.innerHTML = `<span class="text-rose-600">조회 오류: ${escapeHtml(err && err.message ? err.message : String(err))}</span>`;
       }
+    }
+
+    const SCAN_HIST_LINE_ORDER = ['11라인', '12라인', '21라인', '21-3라인', '22라인', '22-3라인', '31라인', '32라인'];
+    const SCAN_HIST_ITEM_ORDER = ['F/C', 'F/B', 'R/C', 'R/B', '3/C', '3/B', 'FRT H/R', 'RR H/R+CTR H/R', '3RD H/R'];
+
+    function getScanHistSlotRank(slotStr) {
+      const s = String(slotStr || '').trim();
+      const m = s.match(/^(\d{1,2}):(\d{2})$/);
+      if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      return Number.MAX_SAFE_INTEGER;
+    }
+
+    function getScanHistLineRank(lineStr) {
+      const idx = SCAN_HIST_LINE_ORDER.indexOf(String(lineStr || '').trim());
+      return idx >= 0 ? idx : 999;
+    }
+
+    function getScanHistItemRank(itemStr) {
+      const it = restoreScanHistoryItemKey(itemStr).toUpperCase().trim();
+      if (it === 'RR+CTR H/R' || it === 'RR H/R' || it === '+CTR H/R' || (it.includes('RR') && it.includes('H/R'))) {
+        return SCAN_HIST_ITEM_ORDER.indexOf('RR H/R+CTR H/R');
+      }
+      const idx = SCAN_HIST_ITEM_ORDER.indexOf(it);
+      return idx >= 0 ? idx : 999;
+    }
+
+    function getScanHistSeqNum(seqStr) {
+      const digits = String(seqStr || '').replace(/\D/g, '');
+      return digits ? parseInt(digits, 10) : Number.MAX_SAFE_INTEGER;
+    }
+
+    function compareScanHistoryRows(a, b) {
+      // 1. 오더시간 오름차순
+      const slotDiff = getScanHistSlotRank(a.slot) - getScanHistSlotRank(b.slot);
+      if (slotDiff !== 0) return slotDiff;
+      const slotCmp = String(a.slot || '').localeCompare(String(b.slot || ''));
+      if (slotCmp !== 0) return slotCmp;
+
+      // 2. 라인 현장 표준순
+      const lineDiff = getScanHistLineRank(a.line) - getScanHistLineRank(b.line);
+      if (lineDiff !== 0) return lineDiff;
+      const lineCmp = String(a.line || '').localeCompare(String(b.line || ''), 'ko', { numeric: true });
+      if (lineCmp !== 0) return lineCmp;
+
+      // 3. 품목 현장 표준순
+      const itemDiff = getScanHistItemRank(a.item) - getScanHistItemRank(b.item);
+      if (itemDiff !== 0) return itemDiff;
+      const itemCmp = String(a.item || '').localeCompare(String(b.item || ''), 'ko', { numeric: true });
+      if (itemCmp !== 0) return itemCmp;
+
+      // 4. 순번 숫자 오름차순
+      const seqDiff = getScanHistSeqNum(a.seqStr) - getScanHistSeqNum(b.seqStr);
+      if (seqDiff !== 0) return seqDiff;
+      const seqCmp = String(a.seqStr || '').localeCompare(String(b.seqStr || ''), 'ko', { numeric: true });
+      if (seqCmp !== 0) return seqCmp;
+
+      // 5. 동일 순번 내 스캔시각 오름차순
+      return String(a.scannedAt || '').localeCompare(String(b.scannedAt || ''));
     }
 
     function restoreScanHistoryItemKey(rawItemKey) {
@@ -17123,7 +17181,7 @@
       const ngCnt = filtered.filter(r => r.isNg).length;
       const normalCnt = filtered.length - passCnt - ngCnt;
       if (sumEl && sumEl.firstElementChild) {
-        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 최신 500건만 표시됩니다.</span>' : ''}`;
+        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 상위 500건만 표시됩니다. (필터로 좁혀 조회)</span>' : ''}`;
       }
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="14" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
