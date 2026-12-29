@@ -8653,19 +8653,39 @@
       return 1;
     }
 
-    // 시트패드 F/B 무사양 제외 대상 판별 (12라인 NEN, 31/32라인 CN7)
+    // 시트패드 F/B 미서열(FIXED·무사양) 제외 대상 판별 (FRT H/R FIXED 동일 조건: 12라인 NE/NEN, 31/32라인 CN7/CN7-N)
     function shouldExcludePadNoSpecRow(lineName, itemName, carName, lhSpec, rhSpec, lhPart, rhPart) {
       if (String(itemName || '').trim().toUpperCase() !== 'F/B') return false;
       const ln = String(lineName || '').trim();
+      const is12 = ln === '12라인';
+      const is3f = ln === '31라인' || ln === '32라인';
+      if (!is12 && !is3f) return false;
+
       const carU = String(carName || '').trim().toUpperCase();
-      const isTarget = (ln === '12라인' && carU.includes('NEN')) ||
-                       ((ln === '31라인' || ln === '32라인') && carU.includes('CN7'));
-      if (!isTarget) return false;
+      const lhSpecU = String(lhSpec || '').trim().toUpperCase();
+      const rhSpecU = String(rhSpec || '').trim().toUpperCase();
       const isEmpty = v => {
         const s = String(v || '').trim();
         return !s || s === '-';
       };
-      return isEmpty(lhSpec) && isEmpty(rhSpec) && isEmpty(lhPart) && isEmpty(rhPart);
+      const hasFixedSpec = lhSpecU.includes('FIXED') || rhSpecU.includes('FIXED');
+      const noParts = isEmpty(lhPart) && isEmpty(rhPart);
+
+      // 1) 사양명에 FIXED가 포함된 경우
+      if (hasFixedSpec) return true;
+      // 2) 12라인: NEN 차종 또는 NE 계열 품번 공란
+      if (is12) {
+        if (carU === 'NEN' || carU.includes('NEN')) return true;
+        if ((carU === 'NE' || carU.startsWith('NE')) && noParts) return true;
+        return false;
+      }
+      // 3) 31/32라인: CN7-N 차종 또는 CN7 계열 품번 공란
+      if (is3f) {
+        if (carU === 'CN7-N' || carU === 'CN7N') return true;
+        if ((carU === 'CN7' || carU.startsWith('CN7') || carU.includes('CN7')) && noParts) return true;
+        return false;
+      }
+      return false;
     }
 
     // 31/32라인 R/B 전용 8칸(좌 1~4, 우 5~8) + SX3 별도 파렛트(8대) 분할 헬퍼
