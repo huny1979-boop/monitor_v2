@@ -2916,7 +2916,7 @@
 
       <!-- 조회 결과 테이블 -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="overflow-x-auto max-h-[65vh]">
+        <div id="scan-hist-table-wrap" class="overflow-x-auto max-h-[65vh]">
           <table class="w-full text-xs border-collapse">
             <thead class="sticky top-0 bg-slate-100 text-slate-700 z-10 shadow-sm">
               <tr>
@@ -2940,6 +2940,10 @@
               <tr><td colspan="14" class="text-center py-10 text-slate-400 font-bold">조회 버튼을 눌러 스캔 이력을 불러오세요.</td></tr>
             </tbody>
           </table>
+        </div>
+        <div id="scan-hist-pagination" class="hidden px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="scan-hist-page-info" class="font-bold text-slate-600"></div>
+          <div id="scan-hist-page-btns" class="flex flex-wrap items-center gap-1"></div>
         </div>
       </div>
     </section>
@@ -17172,22 +17176,91 @@
       });
     }
 
-    function renderScanHistoryTable() {
+    const SCAN_HIST_PAGE_SIZE = 500;
+    let currentScanHistPage = 1;
+
+    function goToScanHistoryPage(page) {
+      currentScanHistPage = Math.max(1, Number(page) || 1);
+      renderScanHistoryTable(false);
+      const wrap = document.getElementById('scan-hist-table-wrap');
+      if (wrap) wrap.scrollTop = 0;
+    }
+
+    function renderScanHistoryPagination(totalCount, totalPages, startIdx, endIdx) {
+      const bar = document.getElementById('scan-hist-pagination');
+      const infoEl = document.getElementById('scan-hist-page-info');
+      const btnsEl = document.getElementById('scan-hist-page-btns');
+      if (!bar || !infoEl || !btnsEl) return;
+      if (totalCount <= SCAN_HIST_PAGE_SIZE || totalPages <= 1) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      infoEl.innerHTML = `<b class="text-slate-900">${(startIdx + 1).toLocaleString()} ~ ${endIdx.toLocaleString()}건</b> 표시 / 총 ${totalCount.toLocaleString()}건 <span class="text-slate-400">(${currentScanHistPage} / ${totalPages} 페이지 · 500건 단위)</span>`;
+
+      const mkBtn = (label, targetPage, disabled, active) => {
+        if (active) {
+          return `<button type="button" disabled class="min-w-[30px] px-2.5 py-1 rounded-lg bg-blue-600 text-white font-extrabold border border-blue-600 shadow-sm">${label}</button>`;
+        }
+        if (disabled) {
+          return `<button type="button" disabled class="min-w-[30px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-300 font-bold border border-slate-200 cursor-not-allowed">${label}</button>`;
+        }
+        return `<button type="button" onclick="goToScanHistoryPage(${targetPage})" class="min-w-[30px] px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-bold border border-slate-300 transition">${label}</button>`;
+      };
+
+      const parts = [];
+      parts.push(mkBtn('« 처음', 1, currentScanHistPage <= 1, false));
+      parts.push(mkBtn('‹ 이전', currentScanHistPage - 1, currentScanHistPage <= 1, false));
+
+      const windowSize = 5;
+      let pStart = Math.max(1, currentScanHistPage - Math.floor(windowSize / 2));
+      let pEnd = Math.min(totalPages, pStart + windowSize - 1);
+      if (pEnd - pStart + 1 < windowSize) {
+        pStart = Math.max(1, pEnd - windowSize + 1);
+      }
+
+      if (pStart > 1) {
+        parts.push(mkBtn('1', 1, false, false));
+        if (pStart > 2) parts.push('<span class="px-1 text-slate-400 font-bold">…</span>');
+      }
+      for (let p = pStart; p <= pEnd; p++) {
+        parts.push(mkBtn(String(p), p, false, p === currentScanHistPage));
+      }
+      if (pEnd < totalPages) {
+        if (pEnd < totalPages - 1) parts.push('<span class="px-1 text-slate-400 font-bold">…</span>');
+        parts.push(mkBtn(String(totalPages), totalPages, false, false));
+      }
+
+      parts.push(mkBtn('다음 ›', currentScanHistPage + 1, currentScanHistPage >= totalPages, false));
+      parts.push(mkBtn('마지막 »', totalPages, currentScanHistPage >= totalPages, false));
+      btnsEl.innerHTML = parts.join('');
+    }
+
+    function renderScanHistoryTable(resetPage = true) {
       const tbody = document.getElementById('scan-hist-tbody');
       const sumEl = document.getElementById('scan-hist-summary');
       if (!tbody) return;
+      if (resetPage) currentScanHistPage = 1;
       const filtered = getFilteredScanHistoryRows();
+      const totalCount = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalCount / SCAN_HIST_PAGE_SIZE));
+      if (currentScanHistPage > totalPages) currentScanHistPage = totalPages;
+      const startIdx = (currentScanHistPage - 1) * SCAN_HIST_PAGE_SIZE;
+      const endIdx = Math.min(totalCount, startIdx + SCAN_HIST_PAGE_SIZE);
+
       const passCnt = filtered.filter(r => r.isPass).length;
       const ngCnt = filtered.filter(r => r.isNg).length;
-      const normalCnt = filtered.length - passCnt - ngCnt;
+      const normalCnt = totalCount - passCnt - ngCnt;
       if (sumEl && sumEl.firstElementChild) {
-        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${filtered.length.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${filtered.length > 500 ? ' <span class="text-amber-700">* 화면에는 상위 500건만 표시됩니다. (필터로 좁혀 조회)</span>' : ''}`;
+        sumEl.firstElementChild.innerHTML = `총 <b class="text-slate-900">${totalCount.toLocaleString()}건</b> (정상 ${normalCnt.toLocaleString()}건 · PASS ${passCnt.toLocaleString()}건 · NG ${ngCnt.toLocaleString()}건)${totalCount > SCAN_HIST_PAGE_SIZE ? ` <span class="text-blue-700">· ${(startIdx + 1).toLocaleString()}~${endIdx.toLocaleString()}건 표시 (${currentScanHistPage}/${totalPages} 페이지)</span>` : ''}`;
       }
-      if (filtered.length === 0) {
+      if (totalCount === 0) {
         tbody.innerHTML = '<tr><td colspan="14" class="text-center py-10 text-slate-400 font-bold">조건에 맞는 스캔 이력이 없습니다.</td></tr>';
+        renderScanHistoryPagination(0, 1, 0, 0);
         return;
       }
-      tbody.innerHTML = filtered.slice(0, 500).map(r => `
+      renderScanHistoryPagination(totalCount, totalPages, startIdx, endIdx);
+      tbody.innerHTML = filtered.slice(startIdx, endIdx).map(r => `
         <tr class="hover:bg-slate-50 border-b border-slate-100 ${r.isNg ? 'bg-rose-50/70' : (r.isPass ? 'bg-amber-50/40' : '')}">
           <td class="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(r.slot)}</td>
           <td class="px-3 py-2 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(r.line)}</td>
