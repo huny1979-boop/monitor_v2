@@ -126,15 +126,18 @@
         max-height: 194mm;
         padding: 4mm;
       }
-      .seq-sheet-page.seq-land-md .seq-sheet-table { margin-top: 1.8mm; font-size: 10.5pt; line-height: 1.15; }
-      .seq-sheet-page.seq-land-md .seq-sheet-table th { font-size: 10pt; padding: 1.3mm 1.8mm; }
-      .seq-sheet-page.seq-land-md .seq-sheet-table td { padding: 1.3mm 1.8mm; }
-      .seq-sheet-page.seq-land-lg .seq-sheet-table { margin-top: 1.4mm; font-size: 9.5pt; line-height: 1.1; }
-      .seq-sheet-page.seq-land-lg .seq-sheet-table th { font-size: 9pt; padding: 0.9mm 1.5mm; }
-      .seq-sheet-page.seq-land-lg .seq-sheet-table td { padding: 0.85mm 1.5mm; }
-      .seq-sheet-page.seq-land-xl .seq-sheet-table { margin-top: 1mm; font-size: 8.2pt; line-height: 1.05; }
-      .seq-sheet-page.seq-land-xl .seq-sheet-table th { font-size: 8pt; padding: 0.55mm 1.2mm; }
-      .seq-sheet-page.seq-land-xl .seq-sheet-table td { padding: 0.5mm 1.2mm; }
+      .seq-sheet-page .seq-sheet-table.seq-land-auto {
+        margin-top: var(--pad-mt, 2.5mm);
+        font-size: var(--pad-fs, 12pt);
+        line-height: var(--pad-lh, 1.25);
+      }
+      .seq-sheet-page .seq-sheet-table.seq-land-auto th {
+        font-size: var(--pad-th-fs, 11.5pt);
+        padding: var(--pad-pv, 2.2mm) 2mm;
+      }
+      .seq-sheet-page .seq-sheet-table.seq-land-auto td {
+        padding: var(--pad-pv, 2.2mm) 2mm;
+      }
       .seq-watermark {
         position: absolute;
         inset: 0;
@@ -11525,7 +11528,8 @@
         const rowCnt = (plt.rows || []).length;
         const denseCls = useA4Portrait
           ? (rowCnt >= 34 ? 'seq-dense-lg' : (rowCnt >= 24 ? 'seq-dense-md' : ''))
-          : (rowCnt >= 19 ? 'seq-land-xl' : (rowCnt >= 14 ? 'seq-land-lg' : (rowCnt >= 10 ? 'seq-land-md' : '')));
+          : '';
+        const padLandStyle = useA4Portrait ? '' : calcPadLandTableStyle(rowCnt, is12LinePadFrame);
         const titleFs = useA4Portrait ? '19pt' : '20pt';
         const infoMt = useA4Portrait ? '1.8mm' : '2mm';
         const infoFs = useA4Portrait ? '10.5pt' : '10.5pt';
@@ -11554,7 +11558,7 @@
             <div class="seq-sheet-content">
               ${topHeaderHtml}
 
-              <table class="seq-sheet-table">
+              <table class="seq-sheet-table${useA4Portrait ? '' : ' seq-land-auto'}"${padLandStyle ? ` style="${padLandStyle}"` : ''}>
                 <thead>${tableHeadHtml}</thead>
                 <tbody>${rowsHtml}</tbody>
               </table>
@@ -11819,10 +11823,10 @@
               `;
               }).join('');
             const rowCnt = (plt.rows || []).length;
-            const landDenseCls = rowCnt >= 19 ? 'seq-land-xl' : (rowCnt >= 14 ? 'seq-land-lg' : (rowCnt >= 10 ? 'seq-land-md' : ''));
+            const padLandStyle = calcPadLandTableStyle(rowCnt, is12Frame);
             const land5mmCls = (!is12Frame && has12LineFrame) ? 'seq-sheet-land-5mm' : '';
             return `
-              <div class="seq-sheet-page ${is12Frame ? 'seq-sheet-12pad-frame' : ''} ${land5mmCls} ${landDenseCls}">
+              <div class="seq-sheet-page ${is12Frame ? 'seq-sheet-12pad-frame' : ''} ${land5mmCls}">
                 <div class="seq-watermark">${wmText}</div>
                 <div class="seq-sheet-content">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start;">
@@ -11842,7 +11846,7 @@
                     </div>
                   </div>
 
-                  <table class="seq-sheet-table">
+                  <table class="seq-sheet-table seq-land-auto" style="${padLandStyle}">
                     <thead>${tableHeadHtml}</thead>
                     <tbody>${rowsHtml}</tbody>
                   </table>
@@ -11893,6 +11897,28 @@
           if (window.lucide) lucide.createIcons();
         }
       }
+    }
+
+    // 11/12/22/22-3라인 A4 가로 시트패드 서열지 표 간격 자동 계산:
+    // 기본은 2.2mm(12pt)의 넉넉한 간격을 유지하고, 행이 많아 1장을 넘길 때만 1장을 가득 채우도록 점진 축소
+    function calcPadLandTableStyle(rowCnt, is12Frame) {
+      const n = Math.max(1, Number(rowCnt || 1));
+      const totalRows = n + 1; // 헤더 1행 + 데이터 n행
+      const availMm = is12Frame ? 127 : 135;
+      const basePerRow = 9.8; // 12pt + line-height 1.25 + 상하 padding 2.2mm 기준
+      if (totalRows * basePerRow <= availMm) {
+        return '--pad-mt:2.5mm;--pad-fs:12pt;--pad-th-fs:11.5pt;--pad-lh:1.25;--pad-pv:2.2mm;';
+      }
+      const perRow = availMm / totalRows;
+      let fs = 11.5, thFs = 11.0, lh = 1.20;
+      if (perRow < 8.6) { fs = 11.0; thFs = 10.5; lh = 1.16; }
+      if (perRow < 7.6) { fs = 10.2; thFs = 9.8; lh = 1.12; }
+      if (perRow < 6.6) { fs = 9.4; thFs = 9.0; lh = 1.08; }
+      if (perRow < 5.6) { fs = 8.4; thFs = 8.0; lh = 1.04; }
+      const textMm = fs * 0.3528 * lh + 0.55; // 글자 높이 + 테두리 여유
+      const pv = Math.max(0.45, Math.min(2.15, (perRow - textMm) / 2));
+      const mt = perRow < 7.0 ? '1.2mm' : '1.8mm';
+      return `--pad-mt:${mt};--pad-fs:${fs}pt;--pad-th-fs:${thFs}pt;--pad-lh:${lh};--pad-pv:${pv.toFixed(2)}mm;`;
     }
 
     // 31/32라인 협력사(민유종합물류) 시트패드 서열지 HTML 생성 공통 헬퍼 (단건/일괄 공용)
