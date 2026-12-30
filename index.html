@@ -4032,6 +4032,9 @@
           activeSlot = getDefaultSlotForNow();
         }
       }
+      if (typeof subscribeRecentDateNodes === 'function' && window.fbRootRef) {
+        subscribeRecentDateNodes(window.fbRootRef);
+      }
       if (typeof refreshAllSlotsFromLive === 'function') refreshAllSlotsFromLive();
       return true;
     }
@@ -5023,7 +5026,14 @@
         const liveDates = Object.keys(window.LIVE_ORDERS || {})
           .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
           .sort((a, b) => b.localeCompare(a));
-        const merged = Array.from(new Set([...liveDates, ...PREV_DATES_DESC]))
+        const recent14 = [];
+        const baseToday = new Date(TODAY_STR + 'T00:00:00');
+        for (let n = 1; n <= 14; n++) {
+          const dtItem = new Date(baseToday.getTime());
+          dtItem.setDate(dtItem.getDate() - n);
+          recent14.push(_fmtLocalDate(dtItem));
+        }
+        const merged = Array.from(new Set([...liveDates, ...recent14]))
           .filter(d => d !== TODAY_STR)
           .sort((a, b) => b.localeCompare(a))
           .slice(0, 14);
@@ -5034,14 +5044,19 @@
           listEl.innerHTML = merged.map(d => {
             const dt = new Date(d + 'T00:00:00');
             const dayNm = isNaN(dt.getTime()) ? '' : `(${wd[dt.getDay()]})`;
-            const slotObj = (window.LIVE_ORDERS && window.LIVE_ORDERS[d]) || {};
+            const isLoaded = !!(window.LIVE_ORDERS && Object.prototype.hasOwnProperty.call(window.LIVE_ORDERS, d));
+            const slotObj = isLoaded ? (window.LIVE_ORDERS[d] || {}) : {};
             const slotCnt = Object.keys(slotObj).length;
             const isSel = selectedHistoryDate === d;
+            const badgeText = isLoaded ? (slotCnt > 0 ? slotCnt + '회차' : '없음') : '클릭 조회';
+            const badgeCls = isLoaded
+              ? (slotCnt > 0 ? (isSel ? 'bg-slate-900 text-white' : 'bg-blue-100 text-blue-800') : 'bg-slate-200 text-slate-500')
+              : (isSel ? 'bg-slate-900 text-white' : 'bg-amber-100 text-amber-800');
             return `
               <button type="button" onclick="applyPrevHistoryDate('${d}')"
                 class="px-3 py-2 rounded-xl border text-left transition flex items-center justify-between ${isSel ? 'bg-amber-500 text-slate-950 border-amber-600 shadow' : 'bg-slate-50 hover:bg-amber-50 text-slate-800 border-slate-200 hover:border-amber-300'}">
                 <span class="font-mono-code text-xs font-extrabold">${d} ${dayNm}</span>
-                <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full ${slotCnt > 0 ? (isSel ? 'bg-slate-900 text-white' : 'bg-blue-100 text-blue-800') : 'bg-slate-200 text-slate-500'}">${slotCnt > 0 ? slotCnt + '회차' : '없음'}</span>
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full ${badgeCls}">${badgeText}</span>
               </button>
             `;
           }).join('');
@@ -5056,7 +5071,7 @@
       if (el) el.classList.add('hidden');
     }
 
-    function applyPrevHistoryDate(dateStr) {
+    async function applyPrevHistoryDate(dateStr) {
       const d = String(dateStr || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       closePrevDatePickerModal();
@@ -5064,6 +5079,24 @@
         selectedHistoryDate = null;
         selectDaySlot('TODAY', getDefaultSlotForNow());
         return;
+      }
+      if (!window.LIVE_ORDERS) window.LIVE_ORDERS = {};
+      if (!window.LIVE_STATUS_OVERRIDES) window.LIVE_STATUS_OVERRIDES = {};
+      if (!window.LIVE_DIST_SNAPSHOTS) window.LIVE_DIST_SNAPSHOTS = {};
+      if (!Object.prototype.hasOwnProperty.call(window.LIVE_ORDERS, d) && window.fbRootRef) {
+        try {
+          const [oSnap, sSnap, dSnap] = await Promise.all([
+            window.fbRootRef.child(`orders/${d}`).once('value'),
+            window.fbRootRef.child(`status_overrides/${d}`).once('value'),
+            window.fbRootRef.child(`dist_snapshots/${d}`).once('value')
+          ]);
+          window.LIVE_ORDERS[d] = oSnap.val() || {};
+          if (sSnap.exists()) window.LIVE_STATUS_OVERRIDES[d] = sSnap.val() || {};
+          if (dSnap.exists()) window.LIVE_DIST_SNAPSHOTS[d] = dSnap.val() || {};
+        } catch (e) {
+          console.warn(`과거 오더(${d}) 조회 실패:`, e);
+          window.LIVE_ORDERS[d] = {};
+        }
       }
       selectedHistoryDate = d;
       ensureDateSlotsBuilt(d);
@@ -7733,9 +7766,7 @@
             }
           }, onErr);
 
-          rootRef.child('dist_snapshots').on('value', snap => {
-            window.LIVE_DIST_SNAPSHOTS = snap.val() || {};
-          }, onErr);
+          // dist_snapshots는 아래 subscribeRecentDateNodes에서 최근 일자(금일+전일 3일)만 실시간 구독
 
           try {
             firebase.database().ref('.info/connected').on('value', cSnap => {
@@ -7750,20 +7781,68 @@
             });
           } catch (_) {}
 
-          rootRef.child('orders').on('value', snap => {
-            window.LIVE_ORDERS = snap.val() || {};
-            if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
-            if (!userPickedSlot && activeDay === 'TODAY') {
-              activeSlot = getDefaultSlotForNow();
-            }
-            refreshAllSlotsFromLive();
-          }, onErr);
-
-          rootRef.child('status_overrides').on('value', snap => {
-            window.LIVE_STATUS_OVERRIDES = snap.val() || {};
-            if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
-            refreshAllSlotsFromLive();
-          }, onErr);
+          window.getLiveDateKeys = function() {
+            const base = new Date(TODAY_STR + 'T00:00:00');
+            return [0, 1, 2, 3].map(n => {
+              const dt = new Date(base.getTime());
+              dt.setDate(dt.getDate() - n);
+              return _fmtLocalDate(dt);
+            });
+          };
+          window.subscribeRecentDateNodes = function(refRoot) {
+            if (!refRoot) return;
+            if (!window._DATE_NODE_LISTENERS) window._DATE_NODE_LISTENERS = {};
+            if (!window.LIVE_ORDERS) window.LIVE_ORDERS = {};
+            if (!window.LIVE_STATUS_OVERRIDES) window.LIVE_STATUS_OVERRIDES = {};
+            if (!window.LIVE_DIST_SNAPSHOTS) window.LIVE_DIST_SNAPSHOTS = {};
+            const targetDates = window.getLiveDateKeys();
+            const targetSet = new Set(targetDates);
+            Object.keys(window._DATE_NODE_LISTENERS).forEach(d => {
+              if (!targetSet.has(d)) {
+                const entries = window._DATE_NODE_LISTENERS[d] || [];
+                entries.forEach(entry => { try { entry.ref.off('value', entry.cb); } catch (_) {} });
+                delete window._DATE_NODE_LISTENERS[d];
+              }
+            });
+            targetDates.forEach(d => {
+              if (window._DATE_NODE_LISTENERS[d]) return;
+              const oRef = refRoot.child(`orders/${d}`);
+              const oCb = snap => {
+                if (!window.LIVE_ORDERS) window.LIVE_ORDERS = {};
+                const val = snap.val();
+                if (val && typeof val === 'object') window.LIVE_ORDERS[d] = val;
+                else delete window.LIVE_ORDERS[d];
+                if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
+                if (!userPickedSlot && activeDay === 'TODAY') activeSlot = getDefaultSlotForNow();
+                refreshAllSlotsFromLive();
+              };
+              const sRef = refRoot.child(`status_overrides/${d}`);
+              const sCb = snap => {
+                if (!window.LIVE_STATUS_OVERRIDES) window.LIVE_STATUS_OVERRIDES = {};
+                const val = snap.val();
+                if (val && typeof val === 'object') window.LIVE_STATUS_OVERRIDES[d] = val;
+                else delete window.LIVE_STATUS_OVERRIDES[d];
+                if (typeof saveLiveSnapshotLocal === 'function') saveLiveSnapshotLocal();
+                refreshAllSlotsFromLive();
+              };
+              const dRef = refRoot.child(`dist_snapshots/${d}`);
+              const dCb = snap => {
+                if (!window.LIVE_DIST_SNAPSHOTS) window.LIVE_DIST_SNAPSHOTS = {};
+                const val = snap.val();
+                if (val && typeof val === 'object') window.LIVE_DIST_SNAPSHOTS[d] = val;
+                else delete window.LIVE_DIST_SNAPSHOTS[d];
+              };
+              window._DATE_NODE_LISTENERS[d] = [
+                { ref: oRef, cb: oCb },
+                { ref: sRef, cb: sCb },
+                { ref: dRef, cb: dCb }
+              ];
+              oRef.on('value', oCb, onErr);
+              sRef.on('value', sCb, onErr);
+              dRef.on('value', dCb, onErr);
+            });
+          };
+          window.subscribeRecentDateNodes(rootRef);
 
           rootRef.child('settings').on('value', snap => {
             const s = snap.val();
