@@ -8569,10 +8569,9 @@
       return `${lNo}|${mid}|${palletNo}`;
     }
 
-    // 31/32라인 시트패드 파렛트 연번(00~99 연속 순환, 동일 오더 재출력 시 기존 번호 유지)
+    // 31/32라인 시트패드 파렛트 연번(00~99 연속 순환, 동일 오더 재출력 시 기존 번호 유지 + 신규 최신 회차 대수 감소 시 미사용 뒷번호 자동 회수)
     async function resolve3fPadPalletSerials(lineName, itemName, dateStr, slotStr, orderNo, palletCount) {
       const count = Math.max(0, Number(palletCount || 0));
-      if (count <= 0) return [];
       const lNo = getLineNumberForPallet(lineName);
       const itemClean = String(itemName || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const seriesKey = `${lNo}_${itemClean}`;
@@ -8583,7 +8582,10 @@
         const cur = (stateObj && typeof stateObj === 'object') ? stateObj : {};
         let nextSeq = Number.isFinite(Number(cur.nextSeq)) ? ((Number(cur.nextSeq) % 100) + 100) % 100 : 0;
         const orders = (cur.orders && typeof cur.orders === 'object') ? { ...cur.orders } : {};
+        let lastOrderKey = String(cur.lastOrderKey || '').trim();
         let assigned = Array.isArray(orders[orderKey]) ? orders[orderKey].map(v => ((Number(v) % 100) + 100) % 100) : [];
+        let changed = false;
+
         if (assigned.length < count) {
           const need = count - assigned.length;
           for (let i = 0; i < need; i++) {
@@ -8591,22 +8593,48 @@
             nextSeq = (nextSeq + 1) % 100;
           }
           orders[orderKey] = assigned;
+          lastOrderKey = orderKey;
+          changed = true;
           const keys = Object.keys(orders);
           if (keys.length > 120) {
             keys.sort().slice(0, keys.length - 120).forEach(k => { delete orders[k]; });
           }
+        } else if (assigned.length > count) {
+          // 신규 발급된 최신 회차(lastOrderKey 일치 + 끝번호가 nextSeq 직전)만 미사용 뒷번호 자동 회수 (기존 과거 이력 및 후속 회차 기출력 건은 유지)
+          const tailSeq = assigned[assigned.length - 1];
+          const isLatestContiguous = (lastOrderKey === orderKey) && (((tailSeq + 1) % 100) === nextSeq);
+          if (isLatestContiguous) {
+            if (count > 0) {
+              assigned = assigned.slice(0, count);
+              orders[orderKey] = assigned;
+              nextSeq = (assigned[count - 1] + 1) % 100;
+            } else {
+              nextSeq = assigned[0];
+              delete orders[orderKey];
+              assigned = [];
+              lastOrderKey = '';
+            }
+            changed = true;
+          }
         }
-        return { nextSeq, orders, assigned: assigned.slice(0, count) };
+        return { nextSeq, orders, lastOrderKey, assigned: assigned.slice(0, count), changed };
       };
 
       if (window.fbRootRef) {
         try {
           const ref = window.fbRootRef.child(`pad_3f_plt_seq/${seriesKey}`);
+          if (count <= 0) {
+            const lkSnap = await ref.child('lastOrderKey').once('value');
+            if (String(lkSnap.val() || '').trim() !== orderKey) return [];
+          }
           let resultAssigned = null;
           await ref.transaction((currentData) => {
             const res = allocateOnState(currentData);
             resultAssigned = res.assigned;
-            return { nextSeq: res.nextSeq, orders: res.orders, updatedAt: nowTimeStr() };
+            if (!res.changed && currentData && typeof currentData === 'object') {
+              return currentData;
+            }
+            return { nextSeq: res.nextSeq, orders: res.orders, lastOrderKey: res.lastOrderKey, updatedAt: nowTimeStr() };
           });
           if (Array.isArray(resultAssigned) && resultAssigned.length === count) {
             try {
@@ -8620,11 +8648,25 @@
         }
       }
 
+      if (count <= 0) {
+        try {
+          const raw = localStorage.getItem(lsKey);
+          const parsed = raw ? JSON.parse(raw) : {};
+          if (String(parsed.lastOrderKey || '').trim() === orderKey) {
+            const res = allocateOnState(parsed);
+            if (res.changed) {
+              localStorage.setItem(lsKey, JSON.stringify({ nextSeq: res.nextSeq, orders: res.orders, lastOrderKey: res.lastOrderKey }));
+            }
+          }
+        } catch (_) {}
+        return [];
+      }
+
       try {
         const raw = localStorage.getItem(lsKey);
         const parsed = raw ? JSON.parse(raw) : {};
         const res = allocateOnState(parsed);
-        localStorage.setItem(lsKey, JSON.stringify({ nextSeq: res.nextSeq, orders: res.orders }));
+        localStorage.setItem(lsKey, JSON.stringify({ nextSeq: res.nextSeq, orders: res.orders, lastOrderKey: res.lastOrderKey }));
         return res.assigned;
       } catch (_) {
         return Array.from({ length: count }, (_, i) => i % 100);
@@ -13564,6 +13606,25 @@
         summaryParts.push(`${s.label}[${String(sNum).padStart(2, '0')}/${cTxt}대]`);
       }
 
+      const nonZeroCarryItems = PAD3F_INIT_SERIES.filter(s => carryOffsets[s.key] !== 0);
+      if (!isFullResetInit && !startDate && nonZeroCarryItems.length > 0) {
+        const defNow = getDefaultCurrentDateAndSlot();
+        const useAutoBase = confirm(
+          `[경고] 초기 이월수량이 입력된 품목이 ${nonZeroCarryItems.length}건 있지만, '적용 시작 일자'가 비어 있습니다.\n\n` +
+          `• 적용 시작 일자가 비어 있으면 입력한 초기 이월수량은 무시되고 전일 자동 이월로 계산됩니다.\n\n` +
+          `[확인]을 누르면 오늘·현재 회차(${defNow.ymd} ${defNow.slot})를 기준점으로 자동 지정해 저장을 계속합니다.\n` +
+          `[취소]를 누르면 저장을 중단하고 기준점을 직접 선택할 수 있습니다.`
+        );
+        if (!useAutoBase) {
+          if (dateEl) dateEl.focus();
+          return;
+        }
+        startDate = defNow.ymd;
+        startSlot = defNow.slot;
+        if (dateEl) dateEl.value = startDate;
+        if (slotEl) slotEl.value = startSlot;
+      }
+
       const baseSummary = startDate ? `${startDate} ${startSlot} 회차부터` : '미지정 (전일 8회차부터 자동 연결)';
       const titleMsg = isFullResetInit
         ? '31/32라인 시트패드 서열지를 초기화하고 아래 설정으로 정식 적용을 시작하시겠습니까?\n(기존 테스트 출력 연번 이력이 모두 초기화됩니다.)'
@@ -13595,9 +13656,9 @@
             const ref = window.fbRootRef.child(`pad_3f_plt_seq/${s.key}`);
             const nextSeq = seqValues[s.key];
             if (isFullResetInit) {
-              await ref.set({ nextSeq, orders: {}, updatedAt });
+              await ref.set({ nextSeq, orders: {}, lastOrderKey: '', updatedAt });
             } else {
-              await ref.update({ nextSeq, updatedAt });
+              await ref.update({ nextSeq, lastOrderKey: '', updatedAt });
             }
           }));
         }
@@ -13609,8 +13670,8 @@
             if (raw) prevObj = JSON.parse(raw) || {};
           } catch (_) {}
           const nextObj = isFullResetInit
-            ? { nextSeq: seqValues[s.key], orders: {}, updatedAt }
-            : { ...prevObj, nextSeq: seqValues[s.key], updatedAt };
+            ? { nextSeq: seqValues[s.key], orders: {}, lastOrderKey: '', updatedAt }
+            : { ...prevObj, nextSeq: seqValues[s.key], lastOrderKey: '', updatedAt };
           try { localStorage.setItem(lsKey, JSON.stringify(nextObj)); } catch (_) {}
           const sInp = document.getElementById(`cfg-pad3f-seq-${s.key}`);
           const cInp = document.getElementById(`cfg-pad3f-carry-${s.key}`);
