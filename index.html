@@ -4035,6 +4035,7 @@
       if (typeof subscribeRecentDateNodes === 'function' && window.fbRootRef) {
         subscribeRecentDateNodes(window.fbRootRef);
       }
+      if (typeof renderOvertimeSummaryTable === 'function') renderOvertimeSummaryTable();
       if (typeof refreshAllSlotsFromLive === 'function') refreshAllSlotsFromLive();
       return true;
     }
@@ -6006,7 +6007,9 @@
       </tr>`;
 
       const dowNames = ['일', '월', '화', '수', '목', '금', '토'];
+      const todayKey = (typeof TODAY_STR !== 'undefined' && TODAY_STR) ? TODAY_STR : _fmtLocalDate(new Date());
       const dates = Object.keys(OVERTIME_BY_DATE || {}).filter(d => {
+        if (String(d || '') < todayKey) return false;
         const map = OVERTIME_BY_DATE[d];
         if (!map || typeof map !== 'object') return false;
         const vals = OVERTIME_LINES.map(o => map[o.line]);
